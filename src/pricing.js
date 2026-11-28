@@ -1,30 +1,53 @@
 // Pricing page (/pricing), plan picker -> /subscribe. Until Stripe is set up, paying goes through PAYMENT_URL
 // and the admin applies the plan with "Mark as paid"; the picked plan is saved on the user as plan_request.
 const { esc } = require('./views');
-const { PLANS, BILLING, getPlan, cleanBilling, perMonth, dueNow, maxSave } = require('./plans');
+const { PLANS, FREE, COMPARE, LAUNCH_OFF, BILLING, getPlan, cleanBilling, perMonth, dueNow, maxSave } = require('./plans');
 const { eaDiscountFor } = require('./mentorship');
 
 const QUOTES = ['Every trade you don\'t journal is a lesson lost.', 'Protect the account first. Profits follow.', 'One bad day shouldn\'t cost you the challenge.'];
 
 // plan cards; `billing` picks which price shows first (the page toggle switches them client-side)
-function planCards({ billing = 'monthly', cta, selected = 'katana' }) {
-  return `<div class="pl-grid">${PLANS.map((p) => `
+function planCards({ billing = 'monthly', cta, selected = 'katana', free = false }) {
+  // the regular price, struck through while the launch price is on
+  const was = (n) => (LAUNCH_OFF ? `<s class="pl-was">$${n}</s>` : '');
+  const freeCard = free ? `
+    <div class="pl pl-free" data-plan="free">
+      <div class="pl-head">
+        <div><b class="pl-name">${esc(FREE.name)}</b><small>${esc(FREE.tagline)}</small></div>
+        <div class="pl-price"><span><b>$0</b><small>/mo</small></span></div>
+      </div>
+      <a class="pl-free-go" href="/signup?plan=free">Start free</a>
+      <div class="pl-feats"><ul>${FREE.features.map((f) => `<li>${esc(f)}</li>`).join('')}</ul></div>
+    </div>` : '';
+  return `<div class="pl-grid${free ? ' four' : ''}">${freeCard}${PLANS.map((p) => `
     <label class="pl${p.id === selected ? ' on' : ''}" data-plan="${p.id}">
       <input type="radio" name="plan" value="${p.id}" ${p.id === selected ? 'checked' : ''}>
       ${p.popular ? '<span class="pl-pop">Most popular</span>' : ''}
       <div class="pl-head">
         <div><b class="pl-name">${esc(p.name)}</b><small>${esc(p.tagline)}</small></div>
         <div class="pl-price">
-          <span data-billing="monthly"${billing === 'monthly' ? '' : ' hidden'}><b>$${p.monthly}</b><small>/mo</small></span>
-          <span data-billing="annual"${billing === 'annual' ? '' : ' hidden'}><b>$${p.annual}</b><small>/mo</small><em>Save ${Math.floor((1 - p.annual / p.monthly) * 100)}% · $${p.annual * 12}/yr</em></span>
+          <span data-billing="monthly"${billing === 'monthly' ? '' : ' hidden'}>${was(p.list.monthly)}<b>$${p.monthly}</b><small>/mo</small></span>
+          <span data-billing="annual"${billing === 'annual' ? '' : ' hidden'}>${was(p.list.annual)}<b>$${p.annual}</b><small>/mo</small><em>$${Math.round(p.annual * 12)}/yr · save ${Math.floor((1 - p.annual / p.monthly) * 100)}%</em></span>
         </div>
       </div>
+      ${LAUNCH_OFF ? `<span class="pl-launch">Launch price · ${LAUNCH_OFF}% off</span>` : ''}
       ${cta ? cta(p) : ''}
       <div class="pl-feats${p.extrasTitle ? ' extra' : ''}">
         ${p.extrasTitle ? `<span class="pl-extra">+ ${esc(p.extrasTitle)}</span>` : ''}
         <ul>${p.features.map((f) => `<li>${esc(f)}</li>`).join('')}</ul>
       </div>
     </label>`).join('')}</div>`;
+}
+
+// TradingView-style table: every feature, one column per plan
+function compareTable() {
+  const cell = (v) => (v === true ? '<span class="cmp-y" aria-label="Included">✓</span>' : v === false ? '<span class="cmp-n" aria-label="Not included">–</span>' : `<span class="cmp-t">${esc(v)}</span>`);
+  const cols = [FREE, ...PLANS];
+  return `<div class="cmp-wrap"><table class="cmp">
+    <thead><tr><th scope="col"><span class="sr">Feature</span></th>${cols.map((c) => `<th scope="col">${esc(c.name)}</th>`).join('')}</tr></thead>
+    ${COMPARE.map(([group, rows]) => `<tbody><tr class="cmp-g"><th colspan="${cols.length + 1}" scope="rowgroup">${esc(group)}</th></tr>
+      ${rows.map(([name, ...v]) => `<tr><th scope="row">${esc(name)}</th>${v.map((x) => `<td>${cell(x)}</td>`).join('')}</tr>`).join('')}</tbody>`).join('')}
+  </table></div>`;
 }
 
 function billingToggle(billing) {
@@ -44,6 +67,7 @@ module.exports = function pricing(app, { db, page, requireUser, trialDays, PAYME
     const selected = getPlan(req.query.plan) ? req.query.plan : 'katana';
     const trial = trialDays();
     page(req, res, 'Pricing', `
+    <link rel="stylesheet" href="/plans.css">
     <form class="pl-page" method="get" action="/subscribe">
       <h1>Find the plan that fits your trading</h1>
       <div class="pl-bar">
@@ -52,10 +76,15 @@ module.exports = function pricing(app, { db, page, requireUser, trialDays, PAYME
       </div>
       ${eaDiscountFor(req.user) ? `<p class="pl-ref"><span class="pl-ref-tick">✓</span> Mentorship student: ${eaDiscountFor(req.user)}% off every payment on any plan.</p>` : refs.discountFor(req.user) ? `<p class="pl-ref"><span class="pl-ref-tick">✓</span> Your ${refs.discountFor(req.user)}% referral discount is applied to your first payment.</p>` : req.session.ref ? `<p class="pl-ref"><span class="pl-ref-tick">✓</span> Referral code ${esc(req.session.ref)}: create your account to get your discount on the first payment.</p>` : ''}
       <input type="hidden" name="billing" value="${billing}">
-      ${planCards({ billing, selected })}
+      ${!(req.user && (req.user.referred_by || req.user.plan)) && !eaDiscountFor(req.user) ? `<details class="pl-code"><summary>Have a creator code?</summary>
+        <span class="row"><input name="code" form="pl-code" maxlength="16" pattern="[A-Za-z0-9]{4,16}" placeholder="e.g. JOHN" aria-label="Creator code" autocapitalize="characters"><button class="small secondary" form="pl-code">Apply</button></span></details>` : ''}
+      ${planCards({ billing, selected, free: true })}
       <button class="pl-go">${req.user && !(stripe && stripe.needsCardTrial(req.user)) ? 'Continue' : trial ? `Start ${trial}-day free trial` : 'Continue'}</button>
-      <p class="muted small center">${trial ? `Every plan starts with a ${trial}-day free trial of all EAs${stripe && stripe.cardTrial() ? '. Card needed, no charge until the trial ends' : ''}. ` : ''}Cancel anytime. Prices in USD.</p>
+      <p class="muted small center">${trial ? `Every plan starts with a ${trial}-day free trial of all EAs${process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET ? '. Sign up with Google, no card needed' : stripe && stripe.cardTrial() ? '. Card needed, no charge until the trial ends' : ''}. ` : ''}Cancel anytime. Prices in USD.</p>
+      <h2 class="cmp-h">Compare plans</h2>
+      ${compareTable()}
     </form>
+    <form id="pl-code" method="post" action="/code" hidden></form>
     <script src="/pricing.js"></script>`);
   });
 

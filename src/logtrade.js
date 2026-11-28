@@ -128,7 +128,7 @@ function routes(app, { db, page, flash, requireUser, requireJournal, money }) {
     const accs = myAccounts(u);
     const acct = (v, label, on) => `<label class="lt-chip"><input type="radio" name="account" value="${esc(v)}"${on ? ' checked' : ''}><span>${label}</span></label>`;
     page(req, res, 'Log trade', `
-    <p><a href="/journal">← Journal</a></p>
+    <p class="row between"><a href="/journal">← Journal</a><a class="small" href="/journal/import">Many trades? Import a CSV file →</a></p>
     <form method="post" action="/journal/log" class="lt-sheet" id="lt-form" data-draft="lt-draft-${u.id}">
       <div class="lt-top">
         <div><small class="muted">Journal</small><h1>Log trade</h1></div>

@@ -129,7 +129,8 @@ function html({ u, eas, allEas, accounts, full, student, hasJournal, notices, si
   const owned = new Set(eas.map((e) => e.code));
   // owned tools first, then the known tools they do not have yet (locked)
   const cards = [...eas.map((e) => ({ e, locked: false })),
-    ...allEas.filter((e) => TOOLS[e.code] && !owned.has(e.code)).map((e) => ({ e, locked: true }))];
+    // locked teaser cards; student-only tools (Compass) stay out of sight for everyone else
+    ...allEas.filter((e) => TOOLS[e.code] && !owned.has(e.code) && !(isStudentOnly && isStudentOnly(e) && !student)).map((e) => ({ e, locked: true }))];
   const now = Date.now();
   const ago = (t) => {
     const h = (now - Date.parse(String(t).replace(' ', 'T') + 'Z')) / 3600e3;

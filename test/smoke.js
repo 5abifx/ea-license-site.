@@ -21,7 +21,8 @@ function client(base, ip) {
     const headers = { cookie: Object.entries(cookies).map(([k, v]) => `${k}=${v}`).join('; ') };
     if (ip) headers['x-forwarded-for'] = ip;   // its own network, for the per-network limits
     let payload = body;
-    if (body && !(body instanceof FormData)) {
+    if (body && body.__raw !== undefined) { headers['content-type'] = body.type; payload = body.__raw; }
+    else if (body && !(body instanceof FormData)) {
       headers['content-type'] = 'application/x-www-form-urlencoded';
       payload = new URLSearchParams(body).toString();
     }
@@ -34,7 +35,7 @@ function client(base, ip) {
     }
     return { status: r.status, text, location: r.headers.get('location') };
   };
-  return { get: (u) => go('GET', u), post: (u, b) => go('POST', u, b || {}) };
+  return { get: (u) => go('GET', u), post: (u, b) => go('POST', u, b || {}), send: (u, text, type) => go('POST', u, { __raw: text, type }) };
 }
 
 (async () => {
@@ -155,20 +156,21 @@ function client(base, ip) {
     assert.match((await tia.get('/dashboard')).text, /href="\/pricing">See plans/);
     r = await client(base).get('/pricing');
     assert.match(r.text, /Most popular/);
-    assert.match(r.text, /data-billing="annual" hidden><b>\$15<\/b>/);
+    assert.match(r.text, /data-billing="annual" hidden><s class="pl-was">\$30<\/s><b>\$15<\/b>/);   // launch price: regular price struck through
+    assert.match(r.text, /Compare plans/);
     assert.match((await client(base).get('/subscribe?plan=pro')).text, /free trial|Create your account/);   // signed out: sign up first
     r = await tia.get('/subscribe?plan=journal&billing=annual');
     assert.match(r.text, /Journal · Annual/);
-    assert.match(r.text, /\$108 USD/);
+    assert.match(r.text, /\$132 USD/);
     assert.match((await tia.post('/subscribe', { plan: 'journal', billing: 'annual' })).text, /accept the Terms of service/);   // no tick, no payment
     r = await tia.post('/subscribe', { plan: 'journal', billing: 'annual', agree: '1' });
     assert.match((await admin.get('/admin')).text, /wants a plan/);
     assert.match((await admin.get(`/admin/users/${tiaId}`)).text, /Requested on the site: <strong>Journal<\/strong>, annual/);
-    // Journal plan: 1 account, only the JOURNAL EA, a year added
+    // Journal plan: 3 accounts, only the JOURNAL EA, a year added
     r = await admin.post(`/admin/users/${tiaId}/paid`, { plan: 'journal', billing: 'annual' });
     assert.match(r.text, /marked as paid on Journal \(annual\)/);
     let tu = db.prepare('SELECT * FROM users WHERE id = ?').get(tiaId);
-    assert.strictEqual(tu.max_accounts, 1);
+    assert.strictEqual(tu.max_accounts, 3);
     assert.strictEqual(tu.plan_request, '');
     assert.ok(Date.parse(tu.expires_at + 'Z') - Date.now() > 360 * 864e5);
     assert.strictEqual((await check('GOLD_SCALPER', '7777')).valid, false);       // not in the Journal plan
@@ -333,7 +335,7 @@ function client(base, ip) {
     r = await admin.post('/admin/eas', fdj);
     assert.match(r.text, /EA added/);
     assert.doesNotMatch((await bob.get('/dashboard')).text, /href="\/journal"/);   // not licensed yet
-    assert.match((await bob.get('/journal')).text, /not part of your license/);
+    assert.match((await bob.get('/journal')).text, /not part of your plan/);
     r = await admin.get('/admin');
     const bobId = r.text.match(/\/admin\/users\/(\d+)">\s*<strong>Bob/)?.[1] || r.text.match(/href="\/admin\/users\/(\d+)"><strong>Bob/)[1];
     await admin.post(`/admin/users/${bobId}`, [['name', 'Bob'], ['status', 'active'], ['max_accounts', '10'], ['expires_at', ''], ['ea', '1'], ['ea', '2']]);
@@ -553,8 +555,8 @@ function client(base, ip) {
     assert.match(tc.message, /Only for 5ABI\.FX students/);
     r = await tia.get('/dashboard');
     const compassId = db.prepare("SELECT id FROM eas WHERE code = 'COMPASS'").get().id;
-    // members who are not students see it locked, with where to unlock it, and no download
-    assert.match(r.text, /How to get access/);
+    // members who are not students do not see it at all (no teaser card), and no download
+    assert.doesNotMatch(r.text, /How to get access/);
     assert.doesNotMatch(r.text, /href="\/mentorship/);
     assert.doesNotMatch(r.text, new RegExp(`/download/${compassId}"`));
     assert.doesNotMatch(r.text, /Compass\.tpl/);
@@ -1007,6 +1009,44 @@ function client(base, ip) {
       assert.doesNotMatch((await wes.get('/dashboard')).text, /id="wn-data"/);
       assert.match((await wes.get('/whats-new')).text, /Test feature/);
       assert.strictEqual((await wes.get('/admin/whatsnew')).status, 404);
+    }
+
+    {
+      // CSV import (columns matched by name; the same file twice adds nothing) and export
+      const csv = 'Instrument,Side,Qty,Entry Price,Exit Price,Open Time,Close Time,Realized PnL\nXAUUSD,Long,0.5,2641.2,2650.1,2026.11.27 14:05,2026.11.27 14:40,445\nNQZ26,Short,1,21000,20990,11/27/2026 9:31 AM,11/27/2026 9:50 AM,(200)\n';
+      r = await admin.send('/journal/import', csv, 'text/csv');
+      assert.match(r.text, /2 trades added/);
+      assert.match((await admin.send('/journal/import', csv, 'text/csv')).text, /0 trades added.*2 already/);
+      r = await admin.get('/journal/export.csv');
+      assert.match(r.text, /^\uFEFF?account_number,symbol,side/);
+      assert.match(r.text, /Manual,NQZ26,SELL/);
+      // creators: the owner gives a member a short code and their own share; a code typed on /pricing counts like the link
+      const cre = client(base, '10.9.0.1');
+      await admin.post('/admin/users', { name: 'Cree', email: 'cree@test.com', password: 'creepass123', max_accounts: '1' });
+      r = await admin.post('/admin/affiliates/creator', { email: 'cree@test.com', code: 'cree', rate: '30' });
+      assert.match(r.text, /code CREE, 30%/);
+      assert.match((await admin.post('/admin/affiliates/creator', { email: 'admin@test.com', code: 'CREE' })).text, /already someone else/);
+      r = await cre.post('/code', { code: 'NOPE99' });
+      assert.match(r.text, /does not exist/);
+      r = await cre.post('/code', { code: 'cree' });
+      assert.match(r.text, /Code CREE saved/);
+      await cre.post('/signup', { name: 'Fan', email: 'fan@test.com', password: 'fanpass1234' });
+      const fan = db.prepare("SELECT * FROM users WHERE email = 'fan@test.com'").get();
+      const cid = db.prepare("SELECT id FROM users WHERE email = 'cree@test.com'").get().id;
+      assert.ok(fan, 'fan signed up');
+      {
+        assert.strictEqual(fan.referred_by, cid);
+        db.prepare("UPDATE users SET status = 'active' WHERE id = ?").run(fan.id);
+        await admin.post(`/admin/users/${fan.id}/paid`, { plan: 'journal', billing: 'monthly' });
+        const c = db.prepare('SELECT * FROM commissions WHERE affiliate_id = ? ORDER BY id DESC').get(cid);
+        assert.ok(c && Math.abs(c.amount - c.paid * 0.3) < 0.01, 'creator earns their own 30% share');
+        // delete my account: needs DELETE typed; the free trial is remembered
+        await cre.post('/login', { email: 'fan@test.com', password: 'fanpass1234' });
+        db.prepare("UPDATE users SET stripe_sub = NULL WHERE id = ?").run(fan.id);
+        assert.match((await cre.post('/account/delete', { confirm: 'no' })).text, /Type DELETE/);
+        await cre.post('/account/delete', { confirm: 'DELETE' });
+        assert.strictEqual(db.prepare("SELECT COUNT(*) AS n FROM users WHERE email = 'fan@test.com'").get().n, 0);
+      }
     }
 
     console.log('All smoke tests passed');

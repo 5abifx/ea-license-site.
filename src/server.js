@@ -431,7 +431,7 @@ app.get('/signup', (req, res) => {
   page(req, res, 'Create account', authShell(
     trial ? `${trial}-day free trial` : 'New account',
     trial ? `Start your ${trial}-day free trial` : 'Create your account',
-    trial ? (stripe.cardTrial() ? `Full access to every EA. Add a card to start, you are not charged for ${trial} days. Cancel anytime before.` : `Full access to every EA, no payment needed. After the trial, plans start at ${PRICE_TEXT}.`) : 'Use the same email you paid with so we can match your purchase.', `
+    trial ? (stripe.cardTrial() && !googleOn() ? `Full access to every EA. Add a card to start, you are not charged for ${trial} days. Cancel anytime before.` : googleOn() ? `Full access to every tool for ${trial} days. Sign up with Google, no card needed.` : `Full access to every EA, no payment needed. After the trial, plans start at ${PRICE_TEXT}.`) : 'Use the same email you paid with so we can match your purchase.', `
     ${googleOn() ? `${googleButton(trial ? 'Start free trial with Google' : 'Sign up with Google')}
     <p class="muted">We use your Google account to keep one free trial per person. We only receive your name and email.</p>` : `
     <form method="post" action="/signup">
@@ -449,7 +449,8 @@ app.get('/signup', (req, res) => {
 function createCustomer(req, { name, email, passwordHash, googleSub = null }) {
   const trial = trialDays();
   let info;
-  if (trial && stripe.cardTrial()) {
+  // Google sign-ups skip the card: one Google account per person already keeps it to one trial each
+  if (trial && stripe.cardTrial() && !googleSub) {
     // Card trial: the account exists but nothing works until a card is added in Stripe Checkout,
     // which starts the TRIAL_DAYS free trial (first charge after the trial)
     info = db.prepare(`INSERT INTO users (email, name, password_hash, status, max_accounts, expires_at, trial, google_sub)
@@ -464,12 +465,18 @@ function createCustomer(req, { name, email, passwordHash, googleSub = null }) {
                        VALUES (?, ?, ?, 'active', ?, datetime('now', ?), 1, ?)`)
       .run(email, name, passwordHash, TRIAL_ACCOUNTS, `+${trial} days`, googleSub);
     grantAllActiveEas(info.lastInsertRowid);
-    flash(req, 'ok', `Your ${trial}-day free trial has started. Add your MT5 account below to begin.`);
+    flash(req, 'ok', `Your ${trial}-day free trial has started, no card needed. Connect your platform on My Tools to begin.`);
   } else {
     const status = SIGNUP_MODE === 'open' ? 'active' : 'pending';
     info = db.prepare('INSERT INTO users (email, name, password_hash, status, max_accounts, google_sub) VALUES (?, ?, ?, ?, ?, ?)')
       .run(email, name, passwordHash, status, MAX_ACCOUNTS_DEFAULT, googleSub);
     if (status === 'active') grantAllActiveEas(info.lastInsertRowid);
+  }
+  // a deleted account that already had its free trial does not get a second one (src/csv.js keeps its email / Google id)
+  if (trial && db.prepare("SELECT 1 FROM sqlite_master WHERE name = 'used_trials'").get()
+    && db.prepare('SELECT 1 FROM used_trials WHERE k IN (?, ?)').get('e:' + String(email).toLowerCase(), 'g:' + (googleSub || '-'))) {
+    db.prepare("UPDATE users SET trial = 0, trial_used = 1, expires_at = datetime('now') WHERE id = ?").run(info.lastInsertRowid);
+    flash(req, 'ok', 'Welcome back. Your free trial was already used, so pick a plan to keep going.');
   }
   db.prepare('UPDATE users SET onboard = 0 WHERE id = ?').run(info.lastInsertRowid);   // guided set-up on first visit
   refs.attach(req, Number(info.lastInsertRowid));

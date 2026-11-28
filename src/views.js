@@ -3,7 +3,7 @@ const BRAND = process.env.BRAND || '5ABI.FX';
 // lowest plan price, e.g. "$12/month" (plans live in src/plans.js)
 const PRICE_TEXT = `$${Math.min(...require('./plans').PLANS.map((p) => p.monthly))}/month`;
 // Free trial for new sign ups (read on each request so it can be changed without code edits). 0 = no trial.
-const trialDays = () => Math.max(0, Number(process.env.TRIAL_DAYS ?? 15) || 0);
+const trialDays = () => Math.max(0, Number(process.env.TRIAL_DAYS ?? 7) || 0);
 
 function esc(v) {
   return String(v ?? '')

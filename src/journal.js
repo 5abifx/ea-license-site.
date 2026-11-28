@@ -42,7 +42,7 @@ module.exports = function registerJournal(app, { db, page, flash, requireUser, i
     if (req.hasJournal) return next();
     page(req, res, 'Trade Journal', `
       <div class="card narrow"><h1>Trade Journal</h1>
-      <p>The Trade Journal is not part of your license yet. Contact us to add it to your account.</p></div>`);
+      <p>The Trade Journal is not part of your plan yet. It comes with every plan, from the Journal plan up.</p><p><a class="btn" href="/pricing">See plans</a></p></div>`);
   };
 
   // ---------- API: the EA sends one closed trade ----------
@@ -907,6 +907,7 @@ module.exports = function registerJournal(app, { db, page, flash, requireUser, i
   const getTrade = (req) => db.prepare('SELECT * FROM journal_trades WHERE id = ? AND user_id = ?').get(req.params.id, req.user.id);
 
   const LTR = LT.routes(app, { db, page, flash, requireUser, requireJournal, money });
+  require('./csv')(app, { db, page, flash, requireUser, requireJournal });   // CSV export / import, delete my account
 
   app.get('/journal/:id', requireUser, requireJournal, (req, res) => {
     const t = getTrade(req);
