@@ -15,7 +15,9 @@
   var el = function (tag, cls, html) { var e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
   var wide = matchMedia('(min-width: 1280px)');   // owner: the side cards always stay on screen on a PC (was 2360px, then 1600px)
   // Appearance > Layout: 'pin' keeps the cards on screen, 'slide' gives the middle the full width and the cards slide in
-  var sidePref = (window.__LOOK && window.__LOOK.side) || 'pin';
+  // default (owner 2026-11-28): laptops and tablets get the full-width page, cards slide in from the edge; only big
+  // monitors (1920+ CSS px screen) start with them pinned. Customize > Layout changes it.
+  var sidePref = (window.__LOOK && window.__LOOK.side) || (screen.width >= 1920 ? 'pin' : 'slide');
   // the middle column's own width drives the page layout (public/fit.css): mid-m < 1180px, mid-s < 900px
   var edgeQ = [];
   function edge(c) {

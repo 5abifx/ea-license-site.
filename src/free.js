@@ -62,7 +62,11 @@ module.exports = function free(app, { db, page, isExpired }) {
   });
 
   // small strip on the journal page for Free members
-  const strip = (u) => (isFree(u) ? `<div class="notice free-strip"><span><strong>Free plan</strong> · ${Math.min(tradesUsed(u), FREE_TRADES)} of ${FREE_TRADES} trades · ${Math.min(cardsUsed(u), FREE_CARDS)} of ${FREE_CARDS} share cards this month · no auto-sync</span><a class="btn small" href="/pricing?plan=journal">Upgrade</a></div>` : '');
+  // owner: a × in the corner closes it; each time the journal opens it slides back in after a few seconds
+  const strip = (u) => (isFree(u) ? `<div class="notice free-strip" data-free-strip hidden><span><strong>Free plan</strong> · ${Math.min(tradesUsed(u), FREE_TRADES)} of ${FREE_TRADES} trades · ${Math.min(cardsUsed(u), FREE_CARDS)} of ${FREE_CARDS} share cards this month · no auto-sync</span><a class="btn small" href="/pricing?plan=journal">Upgrade</a><button type="button" class="free-x" aria-label="Close">×</button></div>
+    <style>.notice.free-strip{position:relative;padding-right:56px;animation:free-in .5s cubic-bezier(.2,.8,.2,1)}@keyframes free-in{from{opacity:0;transform:translateY(-10px)}}
+    .notice.free-strip .free-x{position:absolute;top:50%;right:12px;margin-top:-15px;width:30px;height:30px;min-width:0;min-height:0;padding:0;border-radius:50%;display:grid;place-items:center;font-size:18px;line-height:1;letter-spacing:0;text-transform:none;background:rgba(255,255,255,.08);color:#f4f4f5;border:0;box-shadow:none}.notice.free-strip .free-x:hover{background:rgba(255,255,255,.16)}</style>
+    <script>(function(){var s=document.querySelector('[data-free-strip]');if(!s)return;s.querySelector('.free-x').onclick=function(){s.hidden=true;};setTimeout(function(){s.hidden=false;},4000);})();</script>` : '');
 
   return { isFree, tradesLeft, strip, FREE_TRADES, FREE_CARDS };
 };

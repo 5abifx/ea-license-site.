@@ -44,6 +44,9 @@ html.lk .app-body .btn:not(.secondary):not(.link), html.lk .app-body button[type
 .ap { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 420px); gap: 22px; align-items: start; }
 .ap-intro h1 { margin: 0 0 6px; }
 .ap-intro p { margin: 0; max-width: 560px; }
+.ap-intro { position: relative; }
+.ap-intro .ap-guide { position: absolute; top: 2px; right: 0; }
+@media (max-width: 760px) { .ap-intro .ap-guide { position: static; margin: 0 0 8px; } }
 .ap-prev { display: grid; gap: 14px; }
 .ap-prev .card { margin: 0; }
 .ap-hero { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: 18px; align-items: center; }

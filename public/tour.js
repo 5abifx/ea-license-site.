@@ -37,7 +37,21 @@
     { sel: '.tb-bar [data-tbp="a"], .tb-dock [data-tbp="m"]', t: 'Rewatch any time', p: 'This tour lives in the Account menu at the top. Pick Beginner or Advanced again whenever you like.' },
     { end: 1, t: 'That is everything', p: 'Start with one account and a few days of trades. Insights get sharper with every trade.' }
   ];
-  var LIST = { beginner: BEGIN, advanced: ADV };
+  // Customize guide: walks the /appearance tabs (tab = the tab it opens first)
+  var CUSTOM = [
+    { path: '/appearance', sel: '.ap-intro h1', t: 'Make it yours', p: 'Everything that changes how 5ABI.FX looks for you lives here. Let us walk through it in under a minute.' },
+    { path: '/appearance', sel: '.ap-tabs', t: 'Six tabs', p: 'Background, Colours, Car, Layout, You and Access. Tap one to open it.' },
+    { path: '/appearance', tab: 'bg', sel: '[data-pane="bg"]', t: 'Background', p: 'Pick a photo, a colour or an animated background. Panels stay dark glass, so text is easy to read on every one.' },
+    { path: '/appearance', tab: 'col', sel: '[data-pane="col"]', t: 'Colours', p: 'Panel tint, your profit and loss colours, and the accent on buttons and highlights.' },
+    { path: '/appearance', tab: 'car', sel: '[data-pane="car"]', t: 'Car', p: 'The 3D car on wide computer screens. Choose the model and the paint.' },
+    { path: '/appearance', tab: 'lay', sel: '[data-pane="lay"]', t: 'Layout', p: 'Pin the side cards or let them slide in, show or hide the help button, and turn motion down.', tip: 'Laptops and iPads open full width. Pin the side cards here if you want them always on.' },
+    { path: '/appearance', tab: 'you', sel: '[data-pane="you"]', t: 'You', p: 'Your profile picture, your public page, the Live screen look and your trading profile.' },
+    { path: '/appearance', tab: 'acc', sel: '[data-pane="acc"]', t: 'Access', p: 'Colour-blind safe colours, bigger text, a bold cursor and less motion. Saved to your account.' },
+    { path: '/appearance', tab: 'bg', sel: '.ap-hero', t: 'Live preview', p: 'Every change shows here straight away, before you leave the page.' },
+    { end: 1, t: 'Changes save by themselves', p: 'No save button. Come back any time and tap Guide me to watch this again.' }
+  ];
+  var LIST = { beginner: BEGIN, advanced: ADV, custom: CUSTOM };
+  var NAME = { beginner: 'Beginner', advanced: 'Advanced', custom: 'Customize' };
   var count = function (L) { return L.filter(ok).length; };
   function ok(s) { return !s.need || has[s.need]; }
 
@@ -95,6 +109,7 @@
     if (!DEMO && s.path && location.pathname !== s.path) { location.href = s.path; return; }
     if (!scrim) { scrim = el('div', 'tr-scrim', '<div class="tr-amb"><i></i><i></i><i></i></div>'); document.body.appendChild(scrim); requestAnimationFrame(function () { scrim && scrim.classList.add('in'); }); }
     if (pick) { pick.parentNode.removeChild(pick); pick = null; }
+    if (s.tab) { var tb = document.querySelector('.ap-tabs [data-tab="' + s.tab + '"]'); if (tb && tb.getAttribute('aria-selected') !== 'true') tb.click(); }
     var target = find(s.sel);
     if (target) {
       target.scrollIntoView({ block: 'center', behavior: 'instant' in document.documentElement.style ? 'instant' : 'auto' });
@@ -103,7 +118,7 @@
     card.classList.remove('in');
     var last = i === L.length - 1;
     card.innerHTML = '<button class="tr-x" data-a="stop" aria-label="Close tour">×</button>' +
-      '<div class="tr-step"><b>' + (cur.m === 'beginner' ? 'Beginner' : 'Advanced') + '</b>' + (i + 1) + ' of ' + L.length + '</div>' +
+      '<div class="tr-step"><b>' + NAME[cur.m] + '</b>' + (i + 1) + ' of ' + L.length + '</div>' +
       '<h3>' + s.t + '</h3><p>' + s.p + '</p>' + (s.tip ? '<div class="tr-tip">' + s.tip + '</div>' : '') +
       '<div class="tr-bar"><i style="width:' + Math.round(((i + 1) / L.length) * 100) + '%"></i></div>' +
       '<div class="tr-nav">' + (last ? '' : '<button class="tr-skip" data-a="stop">Skip tour</button>') +
@@ -155,13 +170,18 @@
   addEventListener('resize', function () { if (card && cur) { var s = steps(cur.m)[cur.i]; place(find(s.sel)); } });
 
   window.Tour = { ask: ask, start: begin, stop: stop };
-  document.addEventListener('click', function (e) { var t = e.target.closest('[data-tour-open]'); if (t) { e.preventDefault(); ask(); } });
+  document.addEventListener('click', function (e) { var t = e.target.closest('[data-tour-open]'); if (t) { e.preventDefault(); ask(); } var c = e.target.closest('[data-tour-custom]'); if (c) { e.preventDefault(); begin('custom'); } });
 
   // wait for the welcome animation (public/intro.js) to finish first
   function later(f, ms) { setTimeout(function w() { if (document.querySelector('.intro, #inw')) setTimeout(w, 400); else f(); }, ms); }
   function boot() {
     if (st()) later(show, 250);              // carrying on after a page change
     else if (D.offer === '1') later(ask, 700);
+    else if (location.pathname === '/appearance' && document.querySelector('.ap-tabs')) {
+      // first time on Customize: the guide starts by itself once
+      var seen; try { seen = localStorage.getItem('tourCustom'); localStorage.setItem('tourCustom', '1'); } catch (e) { seen = '1'; }
+      if (!seen) later(function () { begin('custom'); }, 900);
+    }
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
 })();

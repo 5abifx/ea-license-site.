@@ -30,7 +30,7 @@ function clean(raw) {
     g2: HEX.test(o.g2) ? o.g2 : '#1a1033',
     paint: PAINT.has(o.paint) ? o.paint : 'original',   // 3D garage car colour (wide PC side column)
     car: CAR.has(o.car) ? o.car : 'hyper',               // which garage car
-    side: SIDE.has(o.side) ? o.side : 'pin',              // PC side cards: always on screen, or hidden at the edges (full-width middle)
+    side: SIDE.has(o.side) ? o.side : '',                 // PC side cards: 'pin' on screen, 'slide' hidden at the edges; '' = by screen size (public/side.js)
     calm: o.calm === true,
     pos: HEX.test(o.pos) ? o.pos : '',                   // own profit colour (Appearance > Colours), '' = site default / accessibility choice
     neg: HEX.test(o.neg) ? o.neg : '',                   // own loss colour                                // Reduce motion: no number sweeps or slide-ins (intro + garage stay)
@@ -50,7 +50,7 @@ module.exports = function setup(app, { db, page, requireUser }) {
   app.get('/appearance', requireUser, (req, res) => {
     page(req, res, 'Customize', `<div class="ap">
   <div class="ap-prev">
-    <div class="ap-intro"><h1>Customize</h1><p class="muted">Everything that changes how 5ABI.FX looks for you, in one place: background, colours, the car, layout, your picture, your public page and accessibility. Text and panels adjust by themselves so everything stays easy to read.</p></div>
+    <div class="ap-intro"><h1>Customize</h1><button type="button" class="btn small secondary ap-guide" data-tour-custom>Guide me</button><p class="muted">Everything that changes how 5ABI.FX looks for you, in one place: background, colours, the car, layout, your picture, your public page and accessibility. Text and panels adjust by themselves so everything stays easy to read.</p></div>
     <section class="card ap-hero" aria-label="Preview">
       <div>
         <div class="k">Total P&amp;L · preview</div>
