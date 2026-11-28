@@ -27,7 +27,7 @@ function canShareFile(file) {
 
 let lastUrl = '';
 /* opts: { status: element under the buttons, blob, name, kind: 'video' | 'picture', btn: classes for the main button, alt: classes for the others } */
-function offer(opts) {
+function offerNow(opts) {
   const kind = opts.kind || 'video', st = opts.status;
   const type = cleanType(opts.blob.type);
   const blob = opts.blob.type === type ? opts.blob : new Blob([opts.blob], { type });
@@ -79,5 +79,16 @@ function noRecord() {
     : 'This browser cannot make videos. Update it, or use Chrome, Edge or Safari.';
 }
 
+// Free plan: a few share cards a month (src/free.js counts them). Paid members get ok straight back; if the
+// check cannot be reached the card is offered anyway.
+function offer(opts) {
+  fetch('/api/card/use', { method: 'POST', credentials: 'same-origin' }).then((r) => (r.ok ? r.json() : { ok: true })).catch(() => ({ ok: true })).then((d) => {
+    if (d && d.ok === false && d.message) {
+      if (opts.status) opts.status.innerHTML = d.message.replace(/[<>&]/g, '') + ' <a href="/pricing?plan=journal">See plans</a>';
+      return;
+    }
+    offerNow(opts);
+  });
+}
 window.SaveFile = { offer, clear, noRecord, inApp };
 })();

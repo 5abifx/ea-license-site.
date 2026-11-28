@@ -206,6 +206,7 @@ ${req.user ? (req.user.id === u.id ? '<a class="pf-ghost" href="/profile">Edit m
     const input = (name, label, val, opts = {}) => `<label class="mp-field"><span>${label}</span><span class="mp-inp">${opts.pre ? `<i>${opts.pre}</i>` : ''}<input name="${name}" value="${esc(val || '')}" maxlength="${opts.max || 40}"${opts.ph ? ` placeholder="${esc(opts.ph)}"` : ''}></span></label>`;
     page(req, res, 'My public page', `<link rel="stylesheet" href="/affiliate.css">
 <div class="mp">
+  <p><a href="/appearance#you">← Customize</a></p>
   <div class="mp-head"><div><h1>Your public page</h1><p class="muted">Off until you turn it on. Only what you pick here is shown.</p></div>
     ${u.profile_on && u.handle ? `<a class="btn" href="/@${esc(u.handle)}" target="_blank" rel="noopener">Open my page ↗</a>` : ''}</div>
   <form method="post" action="/profile" class="mp-grid">

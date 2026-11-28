@@ -112,7 +112,7 @@ function insightsHtml(rows, money) {
 }
 
 // ---------- routes ----------
-function routes(app, { db, page, flash, requireUser, requireJournal, money }) {
+function routes(app, { db, page, flash, requireUser, requireJournal, money, free }) {
   const myAccounts = (u) => db.prepare(`SELECT a.account_number, MAX(t.broker) AS broker, MAX(t.currency) AS cur FROM accounts a
       LEFT JOIN journal_trades t ON t.user_id = a.user_id AND t.account_number = a.account_number WHERE a.user_id = ? GROUP BY a.account_number ORDER BY a.account_number`).all(u.id);
   const untaggedSql = `FROM journal_trades WHERE user_id = ? AND emotion = '' AND grade IS NULL AND followed = '' AND rating IS NULL
@@ -203,6 +203,7 @@ function routes(app, { db, page, flash, requireUser, requireJournal, money }) {
       flash(req, 'ok', 'No-trade day saved. Sitting out is a decision too.');
       return res.redirect(`/journal?month=${day.slice(0, 7)}`);
     }
+    if (free && free.tradesLeft(u) <= 0) return back(`The Free plan holds ${free.FREE_TRADES} trades you add yourself. Upgrade to keep logging, with auto-sync too.`);
     const account = String(b.account || MANUAL);
     if (account !== MANUAL && !db.prepare('SELECT 1 FROM accounts WHERE user_id = ? AND account_number = ?').get(u.id, account)) return back('Pick one of your accounts, or Manual.');
     const symbol = String(b.symbol || '').trim().toUpperCase().replace(/[^A-Z0-9._#-]/g, '').slice(0, 20);

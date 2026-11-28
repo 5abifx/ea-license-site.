@@ -292,8 +292,9 @@ const { studentBox: mentorBox } = require('./mentor')(app, { db, page, flash, re
 // guided first run after sign-up + Profile settings (src/onboard.js); stripe is set up further down, so it is looked up at request time
 const onboard = require('./onboard')(app, { db, page, flash, requireUser, trialDays,
   stripe: { on: () => stripe.on(), needsCardTrial: (u) => stripe.needsCardTrial(u) } });
+const free = require('./free')(app, { db, page, isExpired });   // Free plan: limits + upgrade pages (before the members routes)
 require('./study')(app, { db, page, requireUser });   // Study room: screenshots with hand-drawn marks, environments, setups playbook
-require('./journal')(app, { db, page, flash, requireUser, isExpired, cleanAccount, mentorBox, onboard, setJournalAccess: (f) => { journalAccess = f; } });
+require('./journal')(app, { db, page, flash, requireUser, isExpired, cleanAccount, mentorBox, onboard, free, setJournalAccess: (f) => { journalAccess = f; } });
 require('./welcome')(app, { db, requireUser });   // student welcome + journal result reveal
 require('./tour')(app, { db, requireUser });
 require('./look')(app, { db, page, requireUser });
@@ -623,7 +624,7 @@ app.get('/dashboard', requireUser, (req, res) => {
 
   const notices = `${needsCard ? cardStepHtml({ trial: trialDays() }) : ''}
   ${expired ? `<div class="notice error"><div><strong>${u.trial ? 'Your free trial has ended.' : 'Your license has expired.'}</strong>
-    Your EAs will stop working until you pick a plan. Plans start at $${PLANS[0].monthly}/month.</div><a class="btn" href="/pricing">See plans</a></div>` : ''}
+    Your EAs and journal auto-sync are paused until you pick a plan. Your journal stays open on the Free plan. Plans start at $${PLANS[0].monthly}/month.</div><a class="btn" href="/pricing">See plans</a></div>` : ''}
   ${u.trial && !expired ? `<div class="notice"><div><strong>Free trial: ${daysLeft(u)} day${daysLeft(u) === 1 ? '' : 's'} left</strong>
     (until ${fmtDate(u.expires_at)} UTC). Pick a plan to keep trading after that.</div><a class="btn" href="/pricing">See plans</a></div>` : ''}
   ${u.expires_at && !expired && !u.trial && !needsCard ? `<p class="muted">${getPlan(u.plan) ? `${esc(getPlan(u.plan).name)} plan (${esc(BILLING[cleanBilling(u.billing)].label.toLowerCase())}) · ` : ''}License valid until ${fmtDate(u.expires_at)} (UTC) · <a href="/pricing">Plans</a></p>` : ''}

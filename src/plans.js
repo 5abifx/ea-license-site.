@@ -20,20 +20,24 @@ const PLANS = [
     features: ['Up to 10 accounts', 'Every new EA as it is released', 'Priority support'] },
 ].map((p) => ({ ...p, monthly: sale(p.list.monthly), annual: sale(p.list.annual) }));
 // Free plan: never charged, so it is not in PLANS (Stripe, Admin "Mark as paid" and sales only see paid plans).
+// Free limits (same env as src/free.js, which enforces them)
+const FREE_TRADES = Math.max(0, Number(process.env.FREE_TRADES ?? 100) || 0);
+const FREE_CARDS = Math.max(0, Number(process.env.FREE_CARDS ?? 5) || 0);
 const FREE = { id: 'free', name: 'Free', tagline: 'to start journaling', accounts: 1,
-  features: ['Log trades by hand or import a CSV file', 'Calendar and basic stats', 'Share cards from your trades', '1 account'] };
+  features: [`Log or import up to ${FREE_TRADES} trades (CSV)`, 'Calendar and basic stats', `${FREE_CARDS} share cards a month`, 'No auto-sync'] };
 
 // What each plan has, row by row, for the compare table on /pricing. true = included, a string = included with a note.
 const COMPARE = [
   ['Journal', [
     ['Log trades by hand', true, true, true, true],
     ['Import a CSV file', true, true, true, true],
+    ['Trades you log or import', String(FREE_TRADES), 'No limit', 'No limit', 'No limit'],
     ['Auto-sync from MT5, NinjaTrader 8, Quantower', false, true, true, true],
     ['Accounts', '1', '3', '3', '10'],
     ['Calendar and basic stats', true, true, true, true],
     ['Insights: edge score, leaks and fixes', false, true, true, true],
     ['Desk, Live screen, prop firm desk', false, true, true, true],
-    ['Share Studio: cards and video clips', 'Cards', true, true, true],
+    ['Share Studio: cards and video clips', `${FREE_CARDS} cards / mo`, true, true, true],
     ['Trade plans, Study room, what-if replay', false, true, true, true],
   ]],
   ['Risk manager', [

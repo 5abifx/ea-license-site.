@@ -99,7 +99,7 @@ function mapTrades(rows) {
 const cell = (v) => { const s = v === null || v === undefined ? '' : String(v); return /[",\n\r;]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
 const EXPORT_COLS = ['account_number', 'symbol', 'side', 'lots', 'entry', 'exit', 'sl', 'tp', 'open_time', 'close_time', 'profit', 'commission', 'swap', 'net', 'r', 'risk_money', 'risk_pct', 'pips', 'currency', 'broker', 'setup', 'emotion', 'mistakes', 'grade', 'followed', 'notes'];
 
-module.exports = function csv(app, { db, page, flash, requireUser, requireJournal }) {
+module.exports = function csv(app, { db, page, flash, requireUser, requireJournal, free }) {
   db.exec('CREATE TABLE IF NOT EXISTS used_trials (k TEXT PRIMARY KEY)');
   const tcols = new Set(db.prepare('PRAGMA table_info(journal_trades)').all().map((c) => c.name));
 
@@ -145,11 +145,13 @@ module.exports = function csv(app, { db, page, flash, requireUser, requireJourna
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'USD', 'Imported', ?, ?${tcols.has('manual') ? ', 1' : ''})`);
     const digits = (t) => Math.min(5, Math.max(0, ...[t.entry, t.exit].map((v) => (String(v ?? '').split('.')[1] || '').length)));
     let added = 0;
+    const room = free ? free.tradesLeft(req.user) : Infinity;
+    if (room <= 0) return res.json({ html: `The Free plan holds ${free.FREE_TRADES} trades you add yourself, and it is full. <a href="/pricing?plan=journal">Upgrade</a> to import more, and get auto-sync too.` });
     db.transaction(() => {
-      for (const t of out) added += ins.run(req.user.id, MANUAL, t.id, t.symbol, t.side, t.lots, t.entry, t.exit, t.sl, t.tp, digits(t), t.open, t.close,
+      for (const t of out) if (added < room) added += ins.run(req.user.id, MANUAL, t.id, t.symbol, t.side, t.lots, t.entry, t.exit, t.sl, t.tp, digits(t), t.open, t.close,
         t.profit, t.commission, t.swap, t.net, t.r, t.risk, t.setup, t.notes).changes;
     })();
-    res.json({ html: `<b>${added} trade${added === 1 ? '' : 's'} added</b>${out.length - added ? `, ${out.length - added} already in your journal` : ''}${skipped.length ? `, ${skipped.length} row${skipped.length === 1 ? '' : 's'} skipped (no symbol, side, profit or date)` : ''}. <a href="/journal?account=${MANUAL}">See them in the journal →</a>` });
+    res.json({ html: `<b>${added} trade${added === 1 ? '' : 's'} added</b>${out.length - added ? `, ${out.length - added} already in your journal` : ''}${skipped.length ? `, ${skipped.length} row${skipped.length === 1 ? '' : 's'} skipped (no symbol, side, profit or date)` : ''}.${room !== Infinity && added >= room ? ` The Free plan is now full (${free.FREE_TRADES} trades): <a href="/pricing?plan=journal">upgrade</a> to import the rest.` : ''} <a href="/journal?account=${MANUAL}">See them in the journal →</a>` });
   });
 
   app.post('/account/delete', requireUser, (req, res) => {

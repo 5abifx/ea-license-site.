@@ -48,9 +48,9 @@ module.exports = function setup(app, { db, page, requireUser }) {
   if (!db.prepare('PRAGMA table_info(users)').all().some((c) => c.name === 'look')) db.exec("ALTER TABLE users ADD COLUMN look TEXT NOT NULL DEFAULT ''");
 
   app.get('/appearance', requireUser, (req, res) => {
-    page(req, res, 'Appearance', `<div class="ap">
+    page(req, res, 'Customize', `<div class="ap">
   <div class="ap-prev">
-    <div class="ap-intro"><h1>Make it yours</h1><p class="muted">Pick a background, a panel tint and your colour. Text and panels adjust by themselves so everything stays easy to read. It shows on every members page.</p></div>
+    <div class="ap-intro"><h1>Customize</h1><p class="muted">Everything that changes how 5ABI.FX looks for you, in one place: background, colours, the car, layout, your picture, your public page and accessibility. Text and panels adjust by themselves so everything stays easy to read.</p></div>
     <section class="card ap-hero" aria-label="Preview">
       <div>
         <div class="k">Total P&amp;L · preview</div>
@@ -76,6 +76,8 @@ module.exports = function setup(app, { db, page, requireUser }) {
       <button type="button" role="tab" data-tab="col" aria-selected="false">Colours</button>
       <button type="button" role="tab" data-tab="car" aria-selected="false">Car</button>
       <button type="button" role="tab" data-tab="lay" aria-selected="false">Layout</button>
+      <button type="button" role="tab" data-tab="you" aria-selected="false">You</button>
+      <button type="button" role="tab" data-tab="acc" aria-selected="false" title="Accessibility">Access</button>
     </div>
     <div class="ap-body">
     <div class="ap-sec" data-pane="bg">
@@ -99,6 +101,21 @@ module.exports = function setup(app, { db, page, requireUser }) {
         <div class="row"><label for="apDim">Dim background</label><output id="apDimO">0</output></div><input type="range" id="apDim" min="0" max="80" value="0">
         <div class="row"><label for="apBlur">Soften (blur)</label><output id="apBlurO">0</output></div><input type="range" id="apBlur" min="0" max="24" value="0">
       </div>
+    </div>
+    <div class="ap-sec" data-pane="you" hidden>
+      <div class="ap-sub">Profile picture <small>The circle on the top bar, your share cards and your public page</small></div>
+      <button type="button" class="ap-opt ap-link" data-av-open><b>Change picture</b><small>Upload a photo, pick one of ours, or use your letter</small></button>
+      <div class="ap-sub">Public page <small>5abifx.com/@you: off until you switch it on</small></div>
+      <a class="ap-opt ap-link" href="/profile"><b>My page</b><small>Username, bio, social links and the trades you choose to show</small></a>
+      <div class="ap-sub">Live screen <small>Set on each device</small></div>
+      <a class="ap-opt ap-link" href="/journal/live"><b>Live screen look</b><small>Open Live and tap Customize: background, clip or photo, and what shows</small></a>
+      <div class="ap-sub">Trading profile <small>Not looks, but yours too</small></div>
+      <a class="ap-opt ap-link" href="/settings"><b>Trading profile</b><small>Style, market, prop firm and goals the journal uses</small></a>
+    </div>
+    <div class="ap-sec" data-pane="acc" hidden>
+      <div class="ap-sub">Accessibility <small>Saved to your account, works on every device</small></div>
+      <button type="button" class="ap-opt ap-link" data-a11y-open><b>Open accessibility settings</b><small>Colour-blind safe colours, bigger text, bold cursor, less motion</small></button>
+      <p class="ap-note">Reduce motion for backgrounds is under Layout.</p>
     </div>
     <div class="ap-sec" data-pane="col" hidden>
       <div class="ap-sub">Panel tint <small>Auto picks for you</small></div>

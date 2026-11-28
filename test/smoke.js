@@ -1049,6 +1049,36 @@ function client(base, ip) {
       }
     }
 
+    {
+      // Free plan: plan or trial over -> the journal stays, with limits and upgrade pages
+      process.env.TRIAL_DAYS = '7';
+      await admin.post('/admin/users', { name: 'Fia', email: 'fia@test.com', password: 'fiapass123', max_accounts: '1' });
+      const fiaId = db.prepare("SELECT id FROM users WHERE email = 'fia@test.com'").get().id;
+      const jea = db.prepare("SELECT id FROM eas WHERE code = 'JOURNAL'").get();
+      if (jea) db.prepare('INSERT OR IGNORE INTO user_eas (user_id, ea_id) VALUES (?, ?)').run(fiaId, jea.id);
+      db.prepare("UPDATE users SET status = 'active', onboard = 1, tour = 'skip', expires_at = datetime('now', '-1 day'), journal_key = 'fiakey123' WHERE id = ?").run(fiaId);
+      const fia = client(base, '10.9.0.7');
+      await fia.post('/login', { email: 'fia@test.com', password: 'fiapass123' });
+      assert.ok(jea, 'JOURNAL EA exists');
+      {
+        r = await fia.get('/journal');
+        assert.match(r.text, /Free plan<\/strong>/);
+        assert.match((await fia.get('/journal/insights')).text, /Insights comes with a paid plan/);
+        assert.match((await fia.get('/journal/live')).text, /comes with a paid plan/);
+        const api = await fetch(`${base}/api/journal/trades`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ key: 'fiakey123', account: '123', trade: { position_id: '1', symbol: 'EURUSD' } }) });
+        assert.strictEqual(api.status, 402);   // no auto-sync on Free
+        const { FREE_CARDS, FREE_TRADES } = require('../src/free');
+        for (let i = 0; i < FREE_CARDS; i++) assert.match((await fia.post('/api/card/use')).text, /"ok":true/);
+        assert.match((await fia.post('/api/card/use')).text, /"ok":false/);
+        assert.match((await admin.post('/api/card/use')).text, /"ok":true/);   // paid / admin: no limit
+        const rows = ['Symbol,Side,Profit,Open Time'];
+        for (let i = 0; i < FREE_TRADES + 5; i++) rows.push(`EURUSD,Buy,${i + 1},2026.10.01 10:${String(i % 60).padStart(2, '0')}`);
+        r = await fia.send('/journal/import', rows.join('\n'), 'text/csv');
+        assert.match(r.text, new RegExp(`${FREE_TRADES} trades added`));
+        assert.match(r.text, /Free plan is now full/);
+      }
+    }
+
     console.log('All smoke tests passed');
   } finally {
     server.close();
