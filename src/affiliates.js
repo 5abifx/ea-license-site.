@@ -394,7 +394,7 @@ ${req.user ? (req.user.id === u.id ? '<a class="pf-ghost" href="/profile">Edit m
   </section>
   <section class="mp-glass" id="creators">
     <div class="mp-head"><h2>Creators</h2></div>
-    <p class="muted small">Give an influencer a short code they can say in a video, like JOHN. Their audience types it on the pricing page, or opens 5abifx.com/r/JOHN. Either way the sign-up is theirs, the friend's discount applies and they earn their own share. Leave the share empty to use the default ${R.ea}%.</p>
+    <p class="muted small">Give an influencer a short code they can say in a video, like JOHN. Their audience types it on the pricing page, or opens 5abifx.com/r/JOHN. Either way the sign-up is theirs, the friend's discount applies and they earn their own share. Leave the share empty to use the default ${R.ea}%. To let them try everything first, send a <a href="/admin/invites">Pro trial invite link</a>.</p>
     <form method="post" action="/admin/affiliates/creator" class="row" style="flex-wrap:wrap;gap:8px">
       <input name="email" type="email" required placeholder="Creator's account email" aria-label="Creator's account email" style="flex:2;min-width:200px">
       <input name="code" required pattern="[A-Za-z0-9]{4,16}" placeholder="Code, e.g. JOHN" aria-label="Code" style="flex:1;min-width:120px;text-transform:uppercase">

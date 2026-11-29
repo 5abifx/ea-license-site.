@@ -1,0 +1,25 @@
+/* Invite links: the influencer's landing page (/i/:token) and Admin > Invites (src/invites.js) */
+.inv .inv-pill { align-self: flex-start; font: 600 11px/1 var(--mono, ui-monospace, monospace); letter-spacing: .14em; text-transform: uppercase;
+  color: #ff5a1f; border: 1px solid rgba(255,90,31,.45); background: rgba(255,90,31,.08); border-radius: 99px; padding: 7px 12px; }
+.inv .auth-hero p { max-width: 34ch; }
+.inv-steps { list-style: none; padding: 0; margin: 16px 0 12px; display: grid; gap: 8px; text-align: left; font-size: 14px; }
+.inv-steps li { display: flex; gap: 10px; align-items: flex-start; }
+.inv-steps li::before { content: ""; flex: 0 0 8px; height: 8px; margin-top: 6px; border-radius: 50%; background: #26c6a0; box-shadow: 0 0 8px rgba(38,198,160,.6); }
+.inv-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 0 12px; margin-bottom: 14px; }
+.inv-form .inv-sel { padding: 0; border: 0; background: none; }
+.mp .inv-form .inv-sel select, .inv-form .inv-sel select { width: 100% !important; min-height: 44px; margin: 0; border-radius: 14px; }
+.inv-form select option { background: #111; }
+.inv-row { border-top: 1px solid rgba(255,255,255,.08); padding: 12px 0; display: grid; gap: 8px; min-width: 0; }
+.inv-top { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; }
+.inv-link { display: flex; gap: 8px; align-items: center; min-width: 0; }
+.inv-link code { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; background: rgba(255,255,255,.05);
+  border: 1px solid rgba(255,255,255,.09); border-radius: 10px; padding: 8px 10px; font-size: 13px; }
+.inv-who { margin: 0; padding-left: 18px; display: grid; gap: 4px; font-size: 14px; }
+.inv-row form.inline { justify-self: start; }
+/* phone: the invite headline first, then the one-tap button; the feature tiles are left out to keep it short */
+@media (max-width: 860px) {
+  .inv .auth-hero { order: -2; padding: 28px 16px 4px; gap: 12px; border-right: 0; }
+  .inv .auth-hero h1 { font-size: 44px; }
+  .inv .feats { display: none; }
+  .inv .auth-form { order: -1; padding: 8px 16px 28px; }
+}

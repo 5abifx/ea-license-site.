@@ -278,6 +278,8 @@ function finishSignIn(req, res, u, codeDone = false) {
   }
   req.session.pv = null;
   req.session.uid = u.id;
+  // an influencer invite link opened in this browser: their Pro trial starts now (src/invites.js)
+  if (invites.afterSignIn(req, u.id)) return res.redirect('/journal/desk');
   // Journal members (owner included) land on the Share Studio after sign-in; others on My EAs (admins without a journal: Admin)
   res.redirect(takeNext(req, journalAccess(u) ? '/journal/desk' : u.is_admin ? '/admin' : '/dashboard'));
 }
@@ -295,6 +297,7 @@ app.use((req, res, next) => { if (req.method === 'GET' && (req.socket.destroyed 
 require('./features').setup(app, { db, express, requireAdmin, page });
 require('./bugs')(app, { db, express, page, requireUser, requireAdmin });   // Report a bug: note + screenshot -> Admin > Bug reports (public/bug.js)
 const storage = require('./storage').setup(app, { db, requireAdmin, page, DATA_DIR });   // Admin > Storage: disk used per member
+const invites = require('./invites')(app, { db, page, flash, requireAdmin, startTrial: (...a) => startTrial(...a), googleOn: () => googleOn(), googleButton: (l) => googleButton(l) });   // Admin > Invites: influencer links that start a Pro trial with no card
 require('./dayplan')(app, { db, page, flash, requireUser, requireAdmin });   // Day plan: pre-market plan + post-market review, Mentor > Day plans (before /mentor/:uid and /journal/:id)
 const dna = require('./dna-routes')(app, { db, page, flash, requireUser, requireAdmin });   // before /mentor/:uid and /journal/:id
 const { studentBox: mentorBox } = require('./mentor')(app, { db, page, flash, requireUser, requireAdmin });
@@ -459,9 +462,10 @@ app.get('/signup', (req, res) => {
 // Creates a customer account: a free trial when TRIAL_DAYS is set, otherwise SIGNUP_MODE decides. Returns the new user id.
 function createCustomer(req, { name, email, passwordHash, googleSub = null }) {
   const trial = trialDays();
+  const inv = invites.pending(req);   // an invite link: no card step, the Pro trial starts after sign-in (src/invites.js)
   let info;
   // Google sign-ups skip the card: one Google account per person already keeps it to one trial each
-  if (trial && stripe.cardTrial() && !googleSub) {
+  if (trial && stripe.cardTrial() && !googleSub && !inv) {
     // Card trial: the account exists but nothing works until a card is added in Stripe Checkout,
     // which starts the TRIAL_DAYS free trial (first charge after the trial)
     info = db.prepare(`INSERT INTO users (email, name, password_hash, status, max_accounts, expires_at, trial, google_sub)
@@ -484,7 +488,7 @@ function createCustomer(req, { name, email, passwordHash, googleSub = null }) {
     if (status === 'active') grantAllActiveEas(info.lastInsertRowid);
   }
   // a deleted account that already had its free trial does not get a second one (src/csv.js keeps its email / Google id)
-  if (trial && db.prepare("SELECT 1 FROM sqlite_master WHERE name = 'used_trials'").get()
+  if (trial && !inv && db.prepare("SELECT 1 FROM sqlite_master WHERE name = 'used_trials'").get()
     && db.prepare('SELECT 1 FROM used_trials WHERE k IN (?, ?)').get('e:' + String(email).toLowerCase(), 'g:' + (googleSub || '-'))) {
     db.prepare("UPDATE users SET trial = 0, trial_used = 1, expires_at = datetime('now') WHERE id = ?").run(info.lastInsertRowid);
     flash(req, 'ok', 'Welcome back. Your free trial was already used, so pick a plan to keep going.');
@@ -522,6 +526,7 @@ app.post('/signup', async (req, res) => {
   }
   req.session.pv = null;
   req.session.uid = createCustomer(req, { name, email, passwordHash: bcrypt.hashSync(password, 10) });
+  if (invites.afterSignIn(req, req.session.uid)) return res.redirect('/journal/desk');
   res.redirect(takeNext(req, '/dashboard'));
 });
 
