@@ -28,3 +28,5 @@
 .inv-acts form.inv-give { display: flex; flex-wrap: nowrap; gap: 8px; align-items: center; }
 .inv-acts .inv-give .mp-inp { min-height: 36px; width: 110px;  flex: 0 0 110px; }
 .inv-acts .inv-give .mp-inp input { margin: 0; border: 0; background: none; box-shadow: none; padding: 0; min-width: 0; }
+.inv-msg summary { cursor: pointer; font-size: 13px; color: var(--muted); }
+.inv-msg p { margin: 8px 0; padding: 10px 12px; font-size: 13px; line-height: 1.5; background: rgba(255,255,255,.04); border: 1px solid rgba(255,255,255,.08); border-radius: 10px; overflow-wrap: anywhere; }

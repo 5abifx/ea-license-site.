@@ -41,6 +41,8 @@ const user = (email) => db.prepare('SELECT * FROM users WHERE email = ?').get(em
     assert.match(r.text, /Invite ready for John/);
     const token = db.prepare('SELECT token FROM invites ORDER BY id DESC').get().token;
     assert.match(r.text, new RegExp(`/i/${token}`));
+    assert.match(r.text, /Copy message \+ link/);
+    assert.match(r.text, /Hey John/);
 
     // new person: open the link, sign up, Pro trial on, no card step
     const john = client(base);
