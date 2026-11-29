@@ -44,8 +44,7 @@ window.StudioOwner = function (S) {
   q.className = 'so-panel';
   q.innerHTML = `<div class="so-tabs" id="soSub" role="tablist">${[['bg', 'Background'], ['adj', 'Adjust'], ['fmt', 'Format'], ['txt', 'Text']].map(([k, l]) => `<button type="button" data-sub="${k}">${l}</button>`).join('')}</div>
     <div id="soBody"></div>
-    <button type="button" class="so-share" id="soShare">${ico(I.share)}Share</button>
-    <div class="so-out"><button type="button" class="so-btn" id="soVid">${ico(I.video)}Video</button><button type="button" class="so-btn" id="soGif">${ico(I.gif)}GIF</button><button type="button" class="so-btn" id="soPng">${ico(I.photo)}Photo</button></div>
+    <div class="so-act"><button type="button" class="so-share" id="soShare">${ico(I.share)}Share</button><button type="button" class="so-btn" id="soVid">${ico(I.video)}Video</button><button type="button" class="so-btn" id="soGif">${ico(I.gif)}GIF</button><button type="button" class="so-btn" id="soPng">${ico(I.photo)}Photo</button></div>
     <p class="ss-note" id="st" role="status"></p>`;
 
   function paintTabs() {
@@ -198,7 +197,9 @@ window.StudioOwner = function (S) {
   };
 
   wrap.classList.toggle('is-wide', cc.get().size === 'wide');
-  if (window.CardGallery) window.CardGallery.mount(wrap);
+  // My gallery sits beside the card as a third column on wide screens (under it on smaller ones)
+  if (window.CardGallery) { window.CardGallery.mount(wrap); const g = $('gallery'); if (g) { wrap.appendChild(g); wrap.classList.add('has-g'); } }
+  const ssBox = document.querySelector('.ss'); if (ssBox) ssBox.classList.add('so-ss');
   if (D.stock && !BUILT.some(([k]) => k === bg)) setBg(bg); else { if (BUILT.some(([k]) => k === bg)) cc.set({ art: bg }); }
   paintTabs(); choose(tab === 'day' ? 'd:' + DEF.day : A.pick[tab] || DEF[tab] || (OPTS[tab][0] || {}).k);
   (document.fonts ? document.fonts.ready : Promise.resolve()).then(() => cc.play());

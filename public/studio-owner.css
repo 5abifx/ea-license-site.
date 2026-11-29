@@ -57,3 +57,24 @@
 .so-dots i{width:6px;height:6px;border-radius:50%;background:rgba(255,255,255,.22)}
 .so-dots i.on{background:#fff}
 @media(max-width:420px){.so-pager{grid-template-columns:28px minmax(0,1fr) 28px;gap:5px}.so-arrow{width:28px;height:28px;font-size:18px}}
+
+/* one screen: card | settings | My gallery (no long page). Panels stay dark glass so any Appearance background reads */
+.ss.so-ss{max-width:1320px}
+.so-panel{padding:16px 18px 18px;border-radius:20px;background:rgba(12,12,16,.78);border:1px solid rgba(255,255,255,.08);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}
+#soBody{min-height:0}
+.so-act{display:grid;grid-template-columns:minmax(0,1.4fr) repeat(3,minmax(0,1fr));gap:8px;padding-top:14px;border-top:1px solid rgba(255,255,255,.07)}
+.so-act .so-share{padding:10px 14px;border-radius:12px;font:700 14px Manrope,system-ui,sans-serif;box-shadow:none}
+.so-act .so-btn{padding:10px 8px}
+.ss-wrap.so .cg{margin:0;max-width:none;min-width:0}
+@media(min-width:1240px){
+  .ss-wrap.so.has-g{grid-template-columns:minmax(0,400px) minmax(0,580px) minmax(0,280px);gap:28px}
+  .ss-wrap.so.has-g .cg{position:sticky;top:16px;display:flex;flex-direction:column;max-height:calc(100vh - 110px);padding:14px 12px 12px 14px;border-radius:20px;background:rgba(12,12,16,.78);border:1px solid rgba(255,255,255,.08);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}
+  .ss-wrap.so.has-g .cg-h{margin:0 2px 10px}
+  .ss-wrap.so.has-g .cg-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;overflow-y:auto;padding-right:4px;scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.2) transparent}
+  .ss-wrap.so.has-g .cg-t.wide{grid-column:span 2}
+  .ss-wrap.so.has-g .cg-empty{font-size:12px;padding:14px}
+}
+@media(min-width:1240px) and (max-width:1599px){.ss-wrap.so.has-g.is-wide{grid-template-columns:minmax(0,560px) minmax(0,1fr)}.ss-wrap.so.has-g.is-wide .cg{grid-column:1/-1;position:static;max-height:none}}
+@media(min-width:1600px){.ss-wrap.so.has-g.is-wide{grid-template-columns:minmax(0,560px) minmax(0,560px) minmax(0,280px)}}
+@media(max-width:1239px){.ss-wrap.so.has-g .cg{grid-column:1/-1}}
+@media(max-width:480px){.so-act{grid-template-columns:repeat(3,minmax(0,1fr))}.so-act .so-share{grid-column:1/-1}}
