@@ -22,5 +22,7 @@
   { "id": "2026-11-29-gaming-clips", "name": "Gaming backgrounds", "line": "New Gaming clips for your share cards", "link": "/journal/studio", "icon": "video" },
   { "id": "2026-11-29-sports-clips", "name": "Sports backgrounds", "line": "Football and Sports clips for share cards", "link": "/journal/studio", "icon": "video" },
   { "id": "2026-11-29-trader-dna", "name": "Trader DNA", "line": "Take the test, see what kind of trader you are", "link": "/journal/insights?tab=dna", "icon": "user", "audience": "students" },
-  { "id": "2026-11-29-dna-behaviour", "name": "Your habits, read for you", "line": "Revenge trades and changes after a loss", "link": "/journal/insights?tab=dna", "icon": "shield", "audience": "students" }
+  { "id": "2026-11-29-dna-behaviour", "name": "Your habits, read for you", "line": "Revenge trades and changes after a loss", "link": "/journal/insights?tab=dna", "icon": "shield", "audience": "students" },
+  { "id": "2026-11-29-clip-moves", "name": "Clips keep moving", "line": "Shuffled clips no longer freeze in your video", "link": "/journal/studio", "icon": "video" },
+  { "id": "2026-11-29-bg-arrows", "name": "Backgrounds with arrows", "line": "4 at a time, arrows for the next ones", "link": "/journal/studio", "icon": "video" }
 ]
