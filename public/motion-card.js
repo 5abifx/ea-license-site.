@@ -73,6 +73,45 @@ function candlesOf(t) {
   return k;
 }
 
+/* ---------- text colour on a member's photo ---------- */
+const hexRgb = (h) => { const m = /^#?([0-9a-f]{6})$/i.exec(String(h || '')); if (!m) return null; const n = parseInt(m[1], 16); return [n >> 16, (n >> 8) & 255, n & 255]; };
+const rgbHex = (c) => '#' + c.map(v => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0')).join('');
+const lumOf = (c) => { const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }; return 0.2126 * f(c[0]) + 0.7152 * f(c[1]) + 0.0722 * f(c[2]); };
+const contrast = (a, b) => { const x = lumOf(a), y = lumOf(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+const hueOf = (c) => { const [r, g, b] = c.map(v => v / 255), mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn; if (!d) return { h: 0, s: 0 };
+  const h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4; return { h: (h * 60 + 360) % 360, s: d / (1 - Math.abs(mx + mn - 1) || 1) }; };
+const hueGap = (a, b) => { const d = Math.abs(a - b) % 360; return d > 180 ? 360 - d : d; };
+const hslHex = (h, sat, l) => { const a = sat * Math.min(l, 1 - l), f = (n) => { const k = (n + h / 30) % 12; return 255 * (l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1))); }; return rgbHex([f(0), f(8), f(4)]); };
+// the colours a member can pick from; the suggestions are ranked from these plus the photo's own opposite colour
+const SWATCHES = [['#ffffff', 'White'], ['#2fd3a6', 'Teal'], ['#ffd166', 'Gold'], ['#8fe3ff', 'Ice'], ['#c6ff4a', 'Lime'], ['#ff7ab8', 'Pink'], ['#ff8a3d', 'Orange'], ['#b69cff', 'Violet'], ['#ff5a64', 'Red']];
+/* what the photo looks like in the band behind the number and the facts (30% to 75% down) */
+function palette(src) {
+  const sw = src && (src.videoWidth || src.naturalWidth || src.width), sh = src && (src.videoHeight || src.naturalHeight || src.height);
+  if (!sw || !sh) return null;
+  const w = 54, h = 96, cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+  const x = cv.getContext('2d', { willReadFrequently: true }), k = Math.max(w / sw, h / sh);
+  let d;
+  try { x.drawImage(src, (w - sw * k) / 2, (h - sh * k) / 2, sw * k, sh * k); d = x.getImageData(0, Math.round(h * 0.3), w, Math.round(h * 0.45)).data; } catch (e) { return null; }
+  let r = 0, g = 0, b = 0, hx = 0, hy = 0, n = 0;
+  for (let i = 0; i < d.length; i += 4) {
+    r += d[i]; g += d[i + 1]; b += d[i + 2]; n++;
+    const q = hueOf([d[i], d[i + 1], d[i + 2]]); hx += Math.cos(q.h * Math.PI / 180) * q.s; hy += Math.sin(q.h * Math.PI / 180) * q.s;
+  }
+  if (!n) return null;
+  return { avg: [r / n, g / n, b / n], hue: (Math.atan2(hy, hx) * 180 / Math.PI + 360) % 360, chroma: Math.hypot(hx, hy) / n };
+}
+/* rank colours for a photo: easy to read on the darkened photo, and far from the photo's main colour */
+function suggestFor(pal, dark) {
+  if (!pal) return [];
+  const bg = pal.avg.map(v => v * dark), seen = new Set();
+  const list = SWATCHES.concat([[hslHex((pal.hue + 180) % 360, 0.9, 0.68), 'Opposite']]);
+  return list.map(([hex, name]) => {
+    const c = hexRgb(hex), q = hueOf(c), ct = contrast(c, bg);
+    const far = q.s < 0.15 ? 0.6 : hueGap(q.h, pal.hue) / 180;   // white and greys stand out by brightness only
+    return { hex, name, score: Math.min(ct, 12) / 12 + far * Math.min(1, pal.chroma * 3) * 0.9, ct };
+  }).filter(z => z.ct >= 4.5 && !seen.has(z.hex) && seen.add(z.hex)).sort((a, b) => b.score - a.score);
+}
+
 function create(canvas, trade, opts) {
   // story 9:16 (1080x1920) or feed post 4:5 (1080x1350)
   let H = opts && opts.size === 'post' ? 1350 : K.H;
@@ -80,7 +119,7 @@ function create(canvas, trade, opts) {
   const c = canvas.getContext('2d');
   const o = Object.assign({ mode: 'money', scene: 'ember', rm: true, dim: 0.55 }, opts || {});
   const kc = candlesOf(trade);
-  let media = null, raf = 0, t0 = 0, frozen = null;
+  let media = null, raf = 0, t0 = 0, frozen = null, pal = null;
   const len = () => (o.scene === 'replay' ? RLEN : LEN);
 
   /* the static glow is drawn once and then drifted, so each frame stays cheap on phones */
@@ -151,6 +190,17 @@ function create(canvas, trade, opts) {
   };
   const dot = (x, y, col, r, glow) => { c.fillStyle = col; c.globalAlpha *= 0.3; c.beginPath(); c.arc(x, y, r * glow, 0, 7); c.fill(); c.globalAlpha /= 0.3; c.beginPath(); c.arc(x, y, r, 0, 7); c.fill(); };
   /* own photo: a darker band behind the words (number, facts, footer) so busy, bright art never eats the text */
+  const darkness = () => (o.scene === 'replay' ? 1 - (0.45 + o.dim * 0.45) : 1 - o.dim * 0.65) * 0.55;
+  // the number's colour on a photo: the member's pick, or the win/loss colour unless it blends in, then the best suggestion
+  function numCol(base) {
+    if (o.tcol) return o.tcol;
+    if (!pal) return base;
+    const c = hexRgb(base), q = c && hueOf(c);
+    if (c && contrast(c, pal.avg.map(v => v * darkness())) >= 4.5 && (pal.chroma < 0.12 || hueGap(q.h, pal.hue) >= 45)) return base;
+    const best = suggestFor(pal, darkness()).find(z => z.hex !== '#ffffff');
+    return best ? best.hex : base;
+  }
+  const txtCol = () => o.tcol || INK;
   function photoEdge() {
     const g = c.createLinearGradient(0, 0, 0, H);
     g.addColorStop(0, 'rgba(5,5,7,.55)'); g.addColorStop(0.16, 'rgba(5,5,7,.12)'); g.addColorStop(0.3, 'rgba(5,5,7,.4)');
@@ -296,7 +346,7 @@ function create(canvas, trade, opts) {
     if (tm >= OUT + 0.3) live = val.v;
     const ny = mini ? Math.round(H * (post ? 0.4 : 0.4)) : Math.round(H * (post ? 0.745 : 0.715)), full = val.f(val.v);
     const size = fitSize(c, full, W - 2 * PAD, mini ? (post ? 210 : 240) : post ? 170 : 200, DF, WN, term ? -2 : -6);
-    const ncol = tm >= OUT ? col : live > 0 ? WIN : live < 0 ? LOSS : INK;
+    const ncol0 = tm >= OUT ? col : live > 0 ? WIN : live < 0 ? LOSS : INK, ncol = ph ? numCol(ncol0) : ncol0;
     c.globalAlpha = ease(seg(tm, 0.6, 1.2));
     const clockTxt = (() => { const a = tsOf(trade.open), b = tsOf(trade.close); if (a === null || b === null || b < a) return ''; const sec = Math.round((b - a) / 1000 * (tm >= OUT ? 1 : run)); return [Math.floor(sec / 3600), Math.floor(sec / 60) % 60, sec % 60].map(v => String(v).padStart(2, '0')).join(':'); })();
     const lab = tm >= OUT ? (win ? 'RESULT' : 'RESULT · RISK KEPT') : term && clockTxt ? `LIVE P&L  ·  IN TRADE ${clockTxt}` : 'LIVE P&L';
@@ -309,14 +359,14 @@ function create(canvas, trade, opts) {
     const a2 = ease(seg(tm, OUT + 0.5, OUT + 1.2));
     c.globalAlpha = a2;
     const sub = subLine(trade, o.mode);
-    if (sub) T(c, sub, W / 2, ny + 74, { fam: M, w: WM, size: fitSize(c, sub, W - 2 * PAD, ph ? 40 : 36, M, WM), color: INK, align: 'center' });
+    if (sub) T(c, sub, W / 2, ny + 74, { fam: M, w: WM, size: fitSize(c, sub, W - 2 * PAD, ph ? 40 : 36, M, WM), color: ph ? txtCol() : INK, align: 'center' });
     const cells = hide ? [['SIDE', trade.side], ['RESULT', F.rTxt(F.num(trade.r)) || '—'], ['HELD', F.duration(trade)]] : [['ENTRY', trade.entry], ['EXIT', trade.exit], ['HELD', F.duration(trade)]];
     const cw2 = (W - 2 * PAD) / 3, ry = Math.round(H * (post ? 0.86 : 0.83));
     c.fillStyle = 'rgba(255,255,255,.14)'; c.fillRect(PAD, ry - 64, (W - 2 * PAD) * a2, 2);
     cells.forEach(([k, v], i) => {
       const x = PAD + cw2 * i + cw2 / 2, s = String(v ?? '—');
       T(c, k, x, ry, { fam: M, w: ph ? 700 : 400, size: ph ? 24 : 20, color: ph ? SOFT : DIM, align: 'center', ls: 5 });
-      T(c, s, x, ry + 48, { fam: M, w: WM, size: fitSize(c, s, cw2 - 20, ph ? 40 : 36, M, WM), align: 'center' });
+      T(c, s, x, ry + 48, { fam: M, w: WM, size: fitSize(c, s, cw2 - 20, ph ? 40 : 36, M, WM), color: ph ? txtCol() : INK, align: 'center' });
     });
     c.globalAlpha = ease(seg(tm, OUT + 0.8, OUT + 1.4));
     const y = H - (post ? 50 : PAD);
@@ -352,7 +402,7 @@ function create(canvas, trade, opts) {
     SCENES[o.scene](tm); shade(); if (ph) photoEdge();
     // a soft dark edge keeps small text readable on bright photos
     c.shadowColor = 'rgba(0,0,0,.9)'; c.shadowBlur = ph ? 8 : 0; c.shadowOffsetY = ph ? 2 : 0;
-    const win = F.isWin(trade), col = win ? WIN : LOSS;
+    const win = F.isWin(trade), col = ph ? numCol(win ? WIN : LOSS) : win ? WIN : LOSS;
     // top: brand and handle
     c.globalAlpha = ease(seg(tm, 0, 0.6));
     K.brand(c, PAD, 140);
@@ -383,14 +433,14 @@ function create(canvas, trade, opts) {
     const a2 = ease(seg(tm, 2.1, 2.8));
     c.globalAlpha = a2;
     const sub = subLine(trade, o.mode);
-    if (sub) T(c, sub, W / 2, cy + 100, { fam: M, w: WM, size: fitSize(c, sub, W - 2 * PAD, ph ? 44 : 40, M, WM), color: INK, align: 'center' });
+    if (sub) T(c, sub, W / 2, cy + 100, { fam: M, w: WM, size: fitSize(c, sub, W - 2 * PAD, ph ? 44 : 40, M, WM), color: ph ? txtCol() : INK, align: 'center' });
     const cells = o.cells || [['ENTRY', trade.entry], ['EXIT', trade.exit], ['HELD', F.duration(trade)]];
     const cw = (W - 2 * PAD) / 3, ry = Math.round(H * 0.693) + 40 * (1 - a2);
     c.fillStyle = 'rgba(255,255,255,.14)'; c.fillRect(PAD, ry - 80, (W - 2 * PAD) * a2, 2);
     cells.forEach(([k, v], i) => {
       const x = PAD + cw * i + cw / 2, s = String(v ?? '—');
       T(c, k, x, ry, { fam: M, w: ph ? 700 : 400, size: ph ? 24 : 22, color: ph ? SOFT : DIM, align: 'center', ls: 5 });
-      T(c, s, x, ry + 54, { fam: M, w: WM, size: fitSize(c, s, cw - 20, ph ? 44 : 40, M, WM), align: 'center' });
+      T(c, s, x, ry + 54, { fam: M, w: WM, size: fitSize(c, s, cw - 20, ph ? 44 : 40, M, WM), color: ph ? txtCol() : INK, align: 'center' });
     });
     // bottom: KATANA line and the site
     c.globalAlpha = ease(seg(tm, 2.8, 3.4));
@@ -416,7 +466,7 @@ function create(canvas, trade, opts) {
   function setBackground(file) {
     if (media && media.pause) media.pause();
     if (media && media.src) URL.revokeObjectURL(media.src);
-    media = null;
+    media = null; pal = null;
     if (!file) { play(); return Promise.resolve(); }
     const url = URL.createObjectURL(file);
     return new Promise((res, rej) => {
@@ -424,11 +474,11 @@ function create(canvas, trade, opts) {
         const v = document.createElement('video');
         Object.assign(v, { muted: true, loop: true, playsInline: true, src: url });
         v.setAttribute('playsinline', ''); v.setAttribute('muted', '');
-        v.onloadeddata = () => { media = v; o.scene = 'own'; play(); res(); };
+        v.onloadeddata = () => { media = v; pal = palette(v); o.scene = 'own'; play(); res(); setTimeout(() => { if (media === v) pal = palette(v) || pal; }, 700); };   // again once it plays: a clip can open on a black frame
         v.onerror = () => rej(new Error('This video cannot be played in your browser. Try an MP4.'));
       } else {
         const im = new Image();
-        im.onload = () => { media = im; o.scene = 'own'; play(); res(); };
+        im.onload = () => { media = im; pal = palette(im); o.scene = 'own'; play(); res(); };
         im.onerror = () => rej(new Error('This picture cannot be opened. Try a JPG or PNG.'));
         im.src = url;
       }
@@ -482,6 +532,8 @@ function create(canvas, trade, opts) {
     },
     setBackground, play, stop, record, canRecord: () => format() !== null && !!canvas.captureStream,
     still(sec) { frozen = sec; }, // for screenshots
+    // colours that stand out on the member's photo: auto = what Auto draws for this trade's number, list = best first
+    suggest() { if (!pal) return null; const base = F.isWin(trade) ? WIN : LOSS, keep = o.tcol; o.tcol = ''; const auto = numCol(base); o.tcol = keep; return { auto, list: suggestFor(pal, darkness()).filter(z => z.hex !== '#ffffff').slice(0, 3) }; },
   };
 }
 
@@ -531,5 +583,5 @@ function mount(trade, extra, fileTag) {
   return { sync, card: mc };
 }
 
-window.MotionCard = { create, mount, scenes: SCENES0, sizes: SIZES, length: LEN };
+window.MotionCard = { create, mount, scenes: SCENES0, sizes: SIZES, length: LEN, swatches: SWATCHES };
 })();
