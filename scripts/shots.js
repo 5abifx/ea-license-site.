@@ -3,6 +3,8 @@
 //   node scripts/shots.js --public / /mentorship        signed out
 //   node scripts/shots.js --look ph-gt /journal           same, with a members Appearance background (names: BG list in src/look.js)
 //   node scripts/shots.js --out /mnt/project-files/shots/my-change /journal
+//   add --full for whole-page shots instead of the first screen
+//   node scripts/shots.js --dna /journal/insights?tab=dna /mentor/journey   + Trader DNA demo (test, behaviour, students)
 // Starts its own server on a throwaway database (never touches real data). Needs Playwright (preinstalled in cloud sessions).
 // Prints FAIL lines when content is not centred on wide screens, a round icon is off-centre, or a phone page scrolls sideways.
 const fs = require('fs'), os = require('os'), path = require('path');
@@ -13,6 +15,7 @@ const oi = args.indexOf('--out');
 const out = oi >= 0 ? args[oi + 1] : path.join(os.tmpdir(), 'shots');
 const li = args.indexOf('--look');
 const look = li >= 0 ? args[li + 1] : '';
+const dnaDemo = args.includes('--dna');
 const pages = args.filter((a, i) => a.startsWith('/') && !(oi >= 0 && i === oi + 1) && !(li >= 0 && i === li + 1));
 if (!pages.length) { console.log('usage: node scripts/shots.js [--public] [--out dir] /page [/page ...]'); process.exit(1); }
 fs.mkdirSync(out, { recursive: true });
@@ -54,6 +57,59 @@ for (let d = 6; d >= 0; d--) {
     .run(uid, 'NT' + d, t, t.replace(':00:00', ':20:00'), r * 40, r * 40, r);
 }
 
+
+// --dna: a test result, an account with revenge trades and style switches, and four students for the mentor's journey
+if (dnaDemo) {
+  const D = require('../src/dna');
+  const put = db.prepare(`INSERT INTO journal_trades (user_id, account_number, position_id, symbol, side, lots, entry, exit, sl, tp, digits,
+    open_time, close_time, profit, net, r, risk_pct, setup, currency, broker) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`);
+  const iso = (ms) => new Date(ms).toISOString().slice(0, 19);
+  let pid = 0, sd = 11; const rr = () => (sd = (sd * 16807) % 2147483647) / 2147483647;
+  const trade = (uid, acct, o, holdMin, lots, R, risk, setup, tpR = 3) => {
+    put.run(uid, acct, 'd' + pid++, 'XAUUSD', rr() < 0.5 ? 'BUY' : 'SELL', lots, 2650, 2650 + R * 5, 2645, 2650 + tpR * 5, 2,
+      iso(o), iso(o + holdMin * 6e4), R * 100 * lots / 0.5, R * 100 * lots / 0.5, R, risk, setup, 'USD', 'FundedNext');
+  };
+  db.prepare("INSERT INTO accounts (user_id, account_number, label) VALUES (?, '7654321', 'FundedNext')").run(uid);
+  const start = Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth(), new Date().getUTCDate()) - 45 * 864e5;
+  for (let d = 0; d < 45; d++) {
+    const day0 = start + d * 864e5; if ([0, 6].includes(new Date(day0).getUTCDay())) continue;
+    let t = day0 + 15 * 36e5;   // NY morning in broker time
+    const scalpDay = d % 3 === 1;
+    // before the first loss: patient trend trades, tagged, normal size
+    const first = rr() < 0.55 ? 2.4 : -1;
+    trade(uid, '7654321', t, 95, 0.5, first, 0.5, 'Trend pullback');
+    t += 95 * 6e4;
+    if (first < 0) {   // after a loss: fast, bigger, untagged
+      trade(uid, '7654321', t + 3 * 6e4, 6, rr() < 0.5 ? 1.0 : 0.8, rr() < 0.3 ? 1 : -1, 1.0, '');
+      trade(uid, '7654321', t + 14 * 6e4, 5, 0.5, rr() < 0.35 ? 0.8 : -1, 0.5, '');
+    } else if (scalpDay) {
+      for (let k = 0; k < 4; k++) trade(uid, '7654321', t + (20 + k * 9) * 6e4, 4, 0.5, rr() < 0.45 ? 0.7 : -1, 0.5, '', 1);
+    } else trade(uid, '7654321', t + 60 * 6e4, 120, 0.5, rr() < 0.5 ? 2.8 : -1, 0.5, 'Trend', 3);
+  }
+  db.prepare("INSERT INTO dna_accounts (user_id, account_number, style, rules) VALUES (?, '7654321', 'trend', ?)").run(uid, JSON.stringify({ risk: 0.5, target: 3, session: 'ny', maxday: 3 }));
+  const T1 = D.scoreTest('A', D.SETS.A.map((q, i) => (i % 4 === 3 ? q.a[0][1] : (q.a.find((a) => a[1] === 'scalp') || q.a[0])[1])));
+  const T2 = D.scoreTest('B', D.SETS.B.map((q) => (q.a.find((a) => a[1] === 'trend') || q.a[0])[1]));
+  const addT = db.prepare("INSERT INTO dna_tests (user_id, set_code, style, share, confidence, colours, answers, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
+  addT.run(uid, 'A', T1.style, T1.share, T1.confidence, JSON.stringify(T1.colours), '[]', iso(Date.now() - 100 * 864e5).replace('T', ' '));
+  addT.run(uid, 'B', T2.style, T2.share, T2.confidence, JSON.stringify(T2.colours), '[]', iso(Date.now() - 8 * 864e5).replace('T', ' '));
+  db.prepare("INSERT INTO dna_fix (user_id, code) VALUES (?, 'revenge')").run(uid);
+  // students: different roads over ~4 months
+  const roads = [['Ranjeet S.', 0.55, 0.62, 'trend'], ['Karam', 0.35, 0.58, 'counter'], ['Daytona_FX', 0.3, 0.42, 'scalp'], ['Rajinder', 0.25, 0.33, 'swing']];
+  roads.forEach(([name, w0, w1, style], k) => {
+    const id = db.prepare("INSERT INTO users (email, name, password_hash, status, student, mentor_share) VALUES (?, ?, 'x', 'active', 1, 1)").run(`s${k}@test.com`, name).lastInsertRowid;
+    const T = D.scoreTest('A', D.SETS.A.map((q) => (q.a.find((a) => a[1] === style) || q.a[0])[1]));
+    addT.run(id, 'A', T.style, T.share, T.confidence, JSON.stringify(T.colours), '[]', iso(Date.now() - 110 * 864e5).replace('T', ' '));
+    if (k === 2) db.prepare("INSERT INTO dna_fix (user_id, code) VALUES (?, 'revenge')").run(id);
+    const s0 = Date.now() - (120 - k * 18) * 864e5;
+    for (let d = 0; d < 120 - k * 18; d++) {
+      const day0 = s0 + d * 864e5; if ([0, 6].includes(new Date(day0).getUTCDay())) continue;
+      const w = w0 + (w1 - w0) * (d / 120);
+      for (let j = 0; j < 2; j++) trade(id, '99' + k, day0 + (14 + j * 2) * 36e5, 40, 0.5, rr() < w ? 2 : -1, 0.5, '');
+      if (k === 2 && d % 6 === 0) { trade(id, '99' + k, day0 + 17 * 36e5, 20, 0.5, -1, 0.5, ''); trade(id, '99' + k, day0 + 17 * 36e5 + 23 * 6e4, 3, 1.2, -1, 1.2, ''); }
+    }
+  });
+}
+
 const SIZES = [['pc-2560', 2560, 1300], ['laptop-1366', 1366, 768], ['phone-390', 390, 844]];
 
 const server = app.listen(0, async () => {
@@ -93,7 +149,7 @@ const server = app.listen(0, async () => {
         if (m.sideways) bad.push('page scrolls sideways');
         if (m.icons.some((x) => x > 1)) bad.push(`round icon off-centre by ${Math.max(...m.icons)}px`);
         const file = path.join(out, `${u.replace(/^\/$/, '/home').replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '')}-${name}.png`);
-        await p.screenshot({ path: file });
+        await p.screenshot({ path: file, fullPage: args.includes('--full') && !phone });   // phones scroll inside the app frame
         console.log(`${bad.length ? 'FAIL' : 'ok  '} ${name} ${u}${bad.length ? '  ' + bad.join('; ') : ''}  -> ${file}`);
         fails += bad.length ? 1 : 0;
       }

@@ -11,5 +11,7 @@
   { "id": "2026-11-27-pl-colours", "name": "Your P&L colours", "line": "Pick your own profit and loss colours", "link": "/appearance", "icon": "spark" },
   { "id": "2026-11-27-live-backgrounds", "name": "Live backgrounds", "line": "A look, clip or photo for PC, iPad and phone", "link": "/journal/live", "icon": "video" },
   { "id": "2026-11-27-live-hide", "name": "Clean Live screen", "line": "Hide the checklist, accounts or any stat", "link": "/journal/live", "icon": "phone" },
-  { "id": "2026-11-27-live-pulse", "name": "Live open trades", "line": "Live shows your open trade (Journal EA 1.35)", "link": "/journal/live", "icon": "bolt" }
+  { "id": "2026-11-27-live-pulse", "name": "Live open trades", "line": "Live shows your open trade (Journal EA 1.35)", "link": "/journal/live", "icon": "bolt" },
+  { "id": "2026-11-29-trader-dna", "name": "Trader DNA", "line": "Take the test, see what kind of trader you are", "link": "/journal/insights?tab=dna", "icon": "user", "audience": "students" },
+  { "id": "2026-11-29-dna-behaviour", "name": "Your habits, read for you", "line": "Revenge trades and changes after a loss", "link": "/journal/insights?tab=dna", "icon": "shield", "audience": "students" }
 ]
