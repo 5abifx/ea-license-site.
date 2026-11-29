@@ -991,7 +991,7 @@ function client(base, ip) {
       // lines in src/whatsnew-notes.json are published by themselves on start-up
       const notes = require('../src/whatsnew-notes.json');
       assert.strictEqual(db.prepare('SELECT COUNT(*) AS n FROM whatsnew WHERE note_id IS NOT NULL AND published_at IS NOT NULL').get().n, notes.length);
-      notes.forEach((n) => { assert.ok(n.line.length <= 50 && n.name.length <= 30, 'What\'s new line too long: ' + n.id); assert.ok(n.audience === 'students' || !/compass/i.test(n.name + n.line), 'Compass is students only: ' + n.id); });
+      notes.forEach((n) => { assert.ok(n.line.length <= 50 && n.name.length <= 30, 'What\'s new line too long: ' + n.id); assert.ok(n.audience === 'students' || !/compass/i.test(n.name + n.line), 'Compass is students only: ' + n.id); assert.ok(n.audience !== 'admins' && !/^\/admin/.test(n.link || ''), 'No owner-only lines in What\'s new: ' + n.id); });
       assert.match((await wes.get('/dashboard')).text, /id="wn-data"/);
       // profile picture: a site picture, an upload, back to the letter
       assert.ok((await wes.post('/api/avatar', { pick: 'katana' })).text.includes('/look/katana.jpg'));
