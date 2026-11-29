@@ -40,12 +40,17 @@ function syncNotes() {
   let notes = [];
   try { notes = JSON.parse(require('fs').readFileSync(require('path').join(__dirname, 'whatsnew-notes.json'), 'utf8')); } catch (e) { console.error('whatsnew-notes.json:', e.message); return; }
   const have = new Set(db.prepare('SELECT note_id FROM whatsnew WHERE note_id IS NOT NULL').all().map((r) => r.note_id));
-  const fresh = notes.filter((n) => n && n.id && n.name && n.line && !have.has(String(n.id)));
+  // a line taken out of the file (owner-only change, small fix) disappears for everyone, from the popup and /whats-new
+  const ids = new Set(notes.map((n) => n && String(n.id)));
+  const gone = [...have].filter((id) => !ids.has(id));
+  if (gone.length) db.prepare(`DELETE FROM whatsnew WHERE note_id IN (${gone.map(() => '?').join(',')})`).run(...gone);
+  // members only hear about what they can use: owner/admin lines are never published from the file
+  const fresh = notes.filter((n) => n && n.id && n.name && n.line && n.audience !== 'admins' && !have.has(String(n.id)));
   if (!fresh.length) return;
   const at = db.prepare("SELECT datetime('now') AS t").get().t;
   const ins = db.prepare('INSERT INTO whatsnew (note_id, name, line, link, icon, audience, pos, published_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)');
   fresh.forEach((n, i) => ins.run(String(n.id), String(n.name).slice(0, MAX_NAME), String(n.line).slice(0, MAX_LINE), cleanLink(n.link),
-    ICONS[n.icon] ? n.icon : 'spark', AUD[n.audience] ? n.audience : 'all', i, at));
+    ICONS[n.icon] ? n.icon : 'spark', n.audience === 'students' ? 'students' : 'all', i, at));
   console.log(`What's new: published ${fresh.length} line(s) from whatsnew-notes.json`);
 }
 

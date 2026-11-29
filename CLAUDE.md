@@ -23,9 +23,12 @@ Each of these broke once, got fixed, then came back in a later redesign. Read be
 - KATANA is named on broker/help pages; never name 5ABI.FX there. Never name "Bookmap" (say "heatmap") and never reveal the mentorship method publicly.
 
 ## What's new (automatic, the owner never writes it)
-- Every PR that changes something members can see adds 1-3 lines to `src/whatsnew-notes.json`
+- Only MAIN updates members can use go in (owner rule, 2026-11-29): a new feature or page, or a big change to one.
+  Never owner/Admin-only changes (invite links, admin tools), small fixes, tweaks, layout nudges or speed-ups.
+  Usually 1 line per PR, often none. Add it to `src/whatsnew-notes.json`
   (`id` unique like `2026-11-26-my-tools`, `name` ≤30 chars, `line` ≤50 chars in plain words, optional `link`, `icon`
-  from src/whatsnew.js ICONS, `audience` all/students/admins). They publish by themselves on the next deploy.
+  from src/whatsnew.js ICONS, `audience` all/students). They publish by themselves on the next deploy.
+- Removing a line from the file removes it for everyone on the next deploy.
 - Anything about Compass gets `"audience": "students"`. Never edit or reuse an old id (members would see it twice).
 
 ## How we work (saves credits)
