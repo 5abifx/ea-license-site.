@@ -14,6 +14,8 @@ const TOPICS = {
   supercars: { q: ['supercar', 'lamborghini', 'ferrari', 'sports car night', 'luxury car'], must: ['supercar', 'lamborghini', 'ferrari', 'porsche', 'sports car', 'luxury car', 'car'] },
   money: { q: ['money cash', 'dollar bills', 'gold bars', 'money counting', 'luxury lifestyle', 'private jet', 'yacht'], must: ['money', 'cash', 'dollar', 'gold', 'banknote', 'luxury', 'jet', 'yacht', 'rich', 'wealth'] },
   watches: { q: ['luxury watch', 'wrist watch', 'gold watch', 'watch mechanism'], must: ['watch', 'wristwatch', 'clock'] },
+  football: { q: ['soccer goal', 'football stadium', 'soccer player kick', 'football free kick', 'soccer ball net', 'stadium crowd cheering'], must: ['soccer', 'football', 'goal', 'stadium', 'kick', 'ball', 'striker', 'crowd'] },
+  sports: { q: ['basketball dunk', 'formula 1 race', 'sprinter running track', 'stadium crowd', 'tennis serve', 'american football', 'cricket', 'athlete training'], must: ['basketball', 'formula', 'race', 'sprint', 'running', 'stadium', 'tennis', 'football', 'cricket', 'athlete', 'sport'] },
   gaming: { q: ['gamer playing video game', 'game controller', 'gaming setup neon', 'esports', 'retro arcade', 'neon city night', 'cyberpunk city', 'rgb keyboard'], must: ['gaming', 'gamer', 'video game', 'controller', 'gamepad', 'joystick', 'esports', 'arcade', 'console', 'neon', 'cyberpunk', 'synthwave', 'rgb'] },
   fire: { q: ['fire flames', 'explosion fire', 'lightning storm', 'sparks', 'burning'], must: ['fire', 'flame', 'explosion', 'lightning', 'spark', 'burn', 'storm'] },
 };

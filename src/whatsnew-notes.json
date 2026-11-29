@@ -19,5 +19,6 @@
   { "id": "2026-11-28-customize-guide", "name": "Customize guide", "line": "Tap Guide me on Customize for a quick tour", "link": "/appearance", "icon": "star" },
   { "id": "2026-11-29-video-text", "name": "Sharper video cards", "line": "Bolder text on your own photo or clip", "link": "/journal", "icon": "video" },
   { "id": "2026-11-29-text-colour", "name": "Text colour on videos", "line": "Pick a colour, or Auto picks one for your photo", "link": "/journal", "icon": "video" },
-  { "id": "2026-11-29-gaming-clips", "name": "Gaming backgrounds", "line": "New Gaming clips for your share cards", "link": "/journal/studio", "icon": "video" }
+  { "id": "2026-11-29-gaming-clips", "name": "Gaming backgrounds", "line": "New Gaming clips for your share cards", "link": "/journal/studio", "icon": "video" },
+  { "id": "2026-11-29-sports-clips", "name": "Sports backgrounds", "line": "Football and Sports clips for share cards", "link": "/journal/studio", "icon": "video" }
 ]

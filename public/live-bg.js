@@ -21,7 +21,7 @@
 
   var BUILT = [['none', 'None', 'linear-gradient(135deg,#141416,#0a0a0b)'], ['smoke', 'Smoke', 'radial-gradient(circle at 35% 40%,#6b6b72,#141416 70%)'],
     ['ember', 'Ember', 'radial-gradient(circle at 50% 70%,#ff5a1f,#3a1206 60%,#0a0a0b)'], ['floor', 'Trading floor', 'linear-gradient(180deg,#0a0a0b 40%,#3a3a40)']];
-  var TOPICS = D.stock ? [['racing', 'Racing'], ['dark', 'Dark city'], ['war', 'War'], ['beast', 'Beasts'], ['fight', 'Fight'], ['supercars', 'Supercars'], ['money', 'Money'], ['watches', 'Watches'], ['gaming', 'Gaming'], ['fire', 'Fire & storm']] : [];
+  var TOPICS = D.stock ? [['racing', 'Racing'], ['dark', 'Dark city'], ['war', 'War'], ['beast', 'Beasts'], ['fight', 'Fight'], ['supercars', 'Supercars'], ['money', 'Money'], ['watches', 'Watches'], ['football', 'Football'], ['sports', 'Sports'], ['gaming', 'Gaming'], ['fire', 'Fire & storm']] : [];
   var thumbs = {};
 
   /* ---------- own file kept in this browser ---------- */
