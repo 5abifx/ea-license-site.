@@ -152,14 +152,16 @@ module.exports = function invites(app, { db, page, flash, requireAdmin, startTri
     const first = inv.max_uses > 1 ? '' : String(inv.label || '').split(/[\s(]+/)[0];
     return [`Hey${first ? ' ' + first : ''} 👋`,
       '',
-      "We're the team behind 5ABI.FX, and we'd love you to be one of the first to try it.",
-      "We're hand-picking a few of the best traders in the community, and you're one of them.",
+      "We're the 5ABI.FX team, and we're hand-picking a few of the best traders in the community. You're one of them.",
       '',
-      `Your invite gives you ${inv.days} days of Pro: trade journal, KATANA risk manager, Share Studio, Copier and Insights. No card, nothing to pay.`,
+      'Use it the way you trade:',
+      '• Journal only? Log trades by hand or import a file, see your stats and make share cards.',
+      '• MT5? Your journal syncs by itself, plus the KATANA risk manager and Copier.',
+      '• NinjaTrader or Quantower? Your journal syncs by itself too.',
       '',
-      "Have a look around and tell us what you think. Your feedback shapes what we build next.",
+      `${inv.days} days of Pro, no card, nothing to pay. Try it and tell us what you think.`,
       '',
-      `Sign in with Google here: ${link}`,
+      `Sign in with Google: ${link}`,
       '',
       '- The 5ABI.FX team'].join('\n');
   };
