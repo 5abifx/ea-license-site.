@@ -6,6 +6,7 @@
 //   add --full for whole-page shots instead of the first screen
 //   node scripts/shots.js --copier /copier                     + 5ABI Copier demo (Master, 2 Followers, copies)
 //   node scripts/shots.js --dayplan /journal/day /mentor/plans   + Day plan demo (plan, review, students)
+//   node scripts/shots.js --invite --public /i/DEMO2345     + invite demo (link DEMO2345 for "John", used and waiting invites)
 //   node scripts/shots.js --dna /journal/insights?tab=dna /mentor/journey   + Trader DNA demo (test, behaviour, students)
 // Starts its own server on a throwaway database (never touches real data). Needs Playwright (preinstalled in cloud sessions).
 // Prints FAIL lines when content is not centred on wide screens, a round icon is off-centre, or a phone page scrolls sideways.
@@ -54,6 +55,19 @@ for (let d = 40; d >= 0; d--) {
 
 if (copierDemo) require('./copier-demo')(db, uid);
 if (dayDemo) require('./dayplan-demo')(db, uid);
+if (args.includes('--invite')) {
+  // invites table is made when the server starts (src/invites.js)
+  const ins = db.prepare("INSERT INTO invites (token, label, days, max_uses, expires_at) VALUES (?, ?, ?, ?, datetime('now', '+14 days'))");
+  ins.run('DEMO2345', 'John (YouTube)', 30, 1);
+  const used = ins.run('USED2345', 'Sara (Instagram)', 30, 1).lastInsertRowid;
+  ins.run('GROUP234', 'Discord giveaway', 14, 20);
+  const sara = db.prepare("INSERT INTO users (email, name, password_hash, status, trial, expires_at, max_accounts) VALUES ('sara@test.com', 'Sara K', 'x', 'active', 1, datetime('now', '+27 days'), 10)").run().lastInsertRowid;
+  db.prepare("INSERT INTO invite_uses (invite_id, user_id, at) VALUES (?, ?, datetime('now', '-3 days'))").run(used, sara);
+  const old = ins.run('ENDED234', 'Mike (TikTok)', 30, 1).lastInsertRowid;
+  db.prepare("UPDATE invites SET expires_at = datetime('now', '-2 days') WHERE id = ?").run(old);
+  const mike = db.prepare("INSERT INTO users (email, name, password_hash, status, trial, expires_at) VALUES ('mike@test.com', 'Mike T', 'x', 'active', 0, datetime('now'))").run().lastInsertRowid;
+  db.prepare("INSERT INTO invite_late (invite_id, user_id, at) VALUES (?, ?, datetime('now', '-1 hour'))").run(old, mike);
+}
 
 // a NinjaTrader account too, so the platform tags on the account tabs show
 db.prepare("INSERT INTO accounts (user_id, account_number, label) VALUES (?, 'Sim101', 'NinjaTrader')").run(uid);
