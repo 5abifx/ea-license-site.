@@ -435,14 +435,34 @@ function create(canvas, data, opts) {
       const v = document.createElement('video'); Object.assign(v, { muted: true, loop: true, playsInline: true, preload: 'auto' }); v.setAttribute('playsinline', ''); v.setAttribute('muted', '');
       if (cors) v.crossOrigin = 'anonymous';
       v.onloadeddata = () => res(v); v.onerror = () => rej(new Error('This clip could not be loaded. Try Shuffle again.')); v.src = src;
+      v._urls = [url, fallback].filter(Boolean);   // for record(): the whole file is fetched once before export
     });
     return tryLoad(url, true).catch((e) => (fallback ? tryLoad(fallback, false) : Promise.reject(e)))
       .then((v) => { media = v; o.art = 'own'; play(); });
   }
   function format() { const l = ['video/mp4;codecs=avc1.42E01F', 'video/mp4;codecs=avc1', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm']; return window.MediaRecorder ? l.find(m => MediaRecorder.isTypeSupported(m)) || '' : null; }
   /* frame by frame through VideoOut (exact start, no lag, sharp MP4); the live recorder only where that is missing */
+  /* A shuffled clip streams from Pixabay / Pexels. The export seeks it 30 times a second, and each seek over the
+     network could take longer than VideoOut waits, so the background froze in the saved video. Before exporting,
+     the whole clip is fetched once and played from memory, where every seek is instant. */
+  function localClip() {
+    const v = media;
+    if (!v || v.tagName !== 'VIDEO' || /^blob:/.test(v.src) || !v._urls) return Promise.resolve();
+    const get = (i) => (i >= v._urls.length ? Promise.reject(new Error('no clip'))
+      : fetch(v._urls[i], { credentials: 'same-origin' }).then((r) => (r.ok ? r.blob() : Promise.reject(new Error('http ' + r.status)))).catch(() => get(i + 1)));
+    return get(0).then((b) => new Promise((res) => {
+      const l = document.createElement('video'); Object.assign(l, { muted: true, loop: true, playsInline: true, preload: 'auto' }); l.setAttribute('playsinline', ''); l.setAttribute('muted', '');
+      l.onloadeddata = () => { if (media === v) { v.pause(); media = l; } res(); };
+      l.onerror = () => res();
+      l.src = URL.createObjectURL(b);
+    })).catch(() => {});   // could not fetch it: export from the stream as before
+  }
   function record(onProgress) {
     if (!(window.VideoOut && VideoOut.supported())) return recordLive(onProgress);
+    if (onProgress) onProgress(0);
+    return localClip().then(() => recordFrames(onProgress));
+  }
+  function recordFrames(onProgress) {
     cancelAnimationFrame(raf); raf = 0;
     if (media && media.pause) media.pause();
     toFull(1);
