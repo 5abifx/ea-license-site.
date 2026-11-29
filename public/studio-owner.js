@@ -26,7 +26,7 @@ window.StudioOwner = function (S) {
   let tab = OPTS.trade.length ? 'trade' : 'day';
 
   // ---------- backgrounds ----------
-  const TOPICS = [['racing', 'Racing'], ['dark', 'Dark city'], ['war', 'War'], ['beast', 'Beasts'], ['fight', 'Fight'], ['supercars', 'Supercars'], ['money', 'Money'], ['watches', 'Watches'], ['fire', 'Fire & storm']];
+  const TOPICS = [['racing', 'Racing'], ['dark', 'Dark city'], ['war', 'War'], ['beast', 'Beasts'], ['fight', 'Fight'], ['supercars', 'Supercars'], ['money', 'Money'], ['watches', 'Watches'], ['gaming', 'Gaming'], ['fire', 'Fire & storm']];
   const BUILT = [['smoke', 'Smoke'], ['ember', 'Ember'], ['floor', 'Trading floor']];
   const thumbs = {}; let bg = store.get('so.bg') || (D.stock ? 'racing' : 'smoke'), clip = null, more = false, sub = 'bg';
 
