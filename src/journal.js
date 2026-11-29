@@ -21,7 +21,7 @@ const JOURNAL_CODE = process.env.JOURNAL_EA_CODE || 'JOURNAL';
 const PLATFORMS = ['MT5', 'NinjaTrader', 'Quantower'];   // what the journal plugins send as "platform"
 const KEEP_IF_EDITED = ['sl', 'r', 'risk_money', 'risk_pct'];   // columns the trader can correct
 
-module.exports = function registerJournal(app, { db, page, flash, requireUser, isExpired, cleanAccount, mentorBox, setJournalAccess, onboard, free }) {
+module.exports = function registerJournal(app, { db, page, flash, requireUser, isExpired, cleanAccount, mentorBox, setJournalAccess, onboard, free, dna }) {
   TP.init(db);
   // the journal pages: also on the Free plan (expired, src/free.js limits it); auto-sync only with a plan or trial running
   const hasJournal = (u) => !!u && (u.is_admin || (u.status === 'active' && !!db.prepare(`
@@ -635,14 +635,15 @@ module.exports = function registerJournal(app, { db, page, flash, requireUser, i
       ? new Date(Date.parse(latest.slice(0, 10) + 'T00:00:00Z') - (Number(period) - 1) * 864e5).toISOString().slice(0, 10) : '';
     const rows = latest ? db.prepare(`SELECT ${INS_COLS} FROM journal_trades WHERE ${where}${since ? ' AND close_time >= ?' : ''} ORDER BY close_time`)
       .all(...args, ...(since ? [since] : [])) : [];
-    const TABS = { overview: 'Overview', time: 'Time', habits: 'Habits', prop: 'Prop firm' };
+    const TABS = { overview: 'Overview', dna: 'Trader DNA', time: 'Time', habits: 'Habits', prop: 'Prop firm' };
     const tab = Object.keys(TABS).includes(String(req.query.tab)) ? String(req.query.tab) : 'overview';
     const tz = req.query.tz === 'mt5' ? 'mt5' : 'ny';
     const qs = (o) => '?' + new URLSearchParams(Object.entries({ account: sel ? sel.account_number : '', days: period, tab: tab === 'overview' ? '' : tab, tz: tz === 'mt5' ? 'mt5' : '', ...o }).filter(([, v]) => v)).toString();
     const insHref = (a2) => `/journal/insights${qs({ tab: 'prop', account: a2.account_number })}`;
 
     let body = '';
-    if (!latest) body = `<section class="card"><p class="muted">No trades yet. Connect the Trade Journal EA on the <a href="/journal">Journal</a> page; insights start after ${MIN_TRADES} closed trades.</p></section>`;
+    if (tab === 'dna' && dna) body = dna.tabHtml(req, { sel, where, args, since, money: m, back: `/journal/insights${qs({})}` });
+    else if (!latest) body = `<section class="card"><p class="muted">No trades yet. Connect the Trade Journal EA on the <a href="/journal">Journal</a> page; insights start after ${MIN_TRADES} closed trades.</p></section>`;
     else if (tab === 'overview') {
       const pr = desk.prepRows(rows);
       const wiData = JSON.stringify({ cur, ...desk.tagTrades(pr, u.ny_offset ?? desk.NY_DEFAULT) }).replace(/</g, '\\u003c');

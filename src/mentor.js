@@ -158,7 +158,8 @@ module.exports = function registerMentor(app, { db, page, flash, requireUser, re
       WHERE t.review_req = 1 AND u.mentor_share = 1 ORDER BY asked LIMIT 50`).all();
     const total = rows.reduce((s, r) => s + r.waiting, 0);
     page(req, res, 'Mentor', `
-    <div class="row between page-head"><h1>Mentor</h1><span class="muted small">Students who share their journal with you</span></div>
+    <div class="row between page-head"><h1>Mentor</h1><span class="head-btns"><a class="btn small" href="/mentor/journey">Student journey</a></span></div>
+    <p class="muted small">Students who share their journal with you</p>
     <div class="stats">
       <div><span>Sharing students</span><strong>${rows.length}</strong></div>
       <div><span>Waiting for review</span><strong class="${total ? 'warn' : ''}">${total}</strong></div>

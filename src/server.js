@@ -288,13 +288,14 @@ app.use((req, res, next) => { if (req.method === 'GET' && (req.socket.destroyed 
 require('./features').setup(app, { db, express, requireAdmin, page });
 require('./bugs')(app, { db, express, page, requireUser, requireAdmin });   // Report a bug: note + screenshot -> Admin > Bug reports (public/bug.js)
 const storage = require('./storage').setup(app, { db, requireAdmin, page, DATA_DIR });   // Admin > Storage: disk used per member
+const dna = require('./dna-routes')(app, { db, page, flash, requireUser, requireAdmin });   // before /mentor/:uid and /journal/:id
 const { studentBox: mentorBox } = require('./mentor')(app, { db, page, flash, requireUser, requireAdmin });
 // guided first run after sign-up + Profile settings (src/onboard.js); stripe is set up further down, so it is looked up at request time
 const onboard = require('./onboard')(app, { db, page, flash, requireUser, trialDays,
   stripe: { on: () => stripe.on(), needsCardTrial: (u) => stripe.needsCardTrial(u) } });
 const free = require('./free')(app, { db, page, isExpired });   // Free plan: limits + upgrade pages (before the members routes)
 require('./study')(app, { db, page, requireUser });   // Study room: screenshots with hand-drawn marks, environments, setups playbook
-require('./journal')(app, { db, page, flash, requireUser, isExpired, cleanAccount, mentorBox, onboard, free, setJournalAccess: (f) => { journalAccess = f; } });
+require('./journal')(app, { db, page, flash, requireUser, isExpired, cleanAccount, mentorBox, onboard, free, dna, setJournalAccess: (f) => { journalAccess = f; } });
 require('./welcome')(app, { db, requireUser });   // student welcome + journal result reveal
 require('./tour')(app, { db, requireUser });
 require('./look')(app, { db, page, requireUser });
