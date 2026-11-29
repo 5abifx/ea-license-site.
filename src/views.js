@@ -30,6 +30,7 @@ const ICONS = {
   journal: '<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/>',
   insights: '<path d="M4 20V10M10 20V4M16 20v-8M22 20H2"/>',
   studio: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M10 9l5 3-5 3z"/>',
+  day: '<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4M8 15l2.5 2.5L16 13"/>',
   plan: '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M12 1v4M12 19v4M1 12h4M19 12h4"/>',
   plans: '<rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20"/>',
   gift: '<path d="M20 12v9H4v-9M2 7h20v5H2zM12 21V7M12 7C10 3 7 3 7 5s5 2 5 2 5 0 5-2-3-2-5 2"/>',
@@ -150,8 +151,8 @@ function appShell(req, u, flashHtml, body, title) {
   const adminPage = req.path.startsWith('/admin');
   const wnNew = require('./whatsnew').count(u);   // What's new lines this member has not seen (orange dot)
   const wnDot = wnNew ? '<em class="wn-dot" aria-label="new"></em>' : '';
-  const jOn = { desk: on('/journal/desk'), plan: on('/journal/plan'), ins: on('/journal/insights'), studio: on('/journal/studio'), mentor: on('/journal/mentor'), study: on('/journal/study'), live: on('/journal/live') };
-  const journalOn = on('/journal') && !jOn.desk && !jOn.plan && !jOn.ins && !jOn.studio && !jOn.mentor && !jOn.study && !jOn.live;
+  const jOn = { desk: on('/journal/desk'), plan: on('/journal/plan'), day: on('/journal/day'), ins: on('/journal/insights'), studio: on('/journal/studio'), mentor: on('/journal/mentor'), study: on('/journal/study'), live: on('/journal/live') };
+  const journalOn = on('/journal') && !jOn.desk && !jOn.plan && !jOn.day && !jOn.ins && !jOn.studio && !jOn.mentor && !jOn.study && !jOn.live;
   const mentor = req.mentorEligible && (req.hasJournal || u.mentor_share);
   // 5ABI Copier owners (plan or Pro) and admins get the Copier page in the menu
   const hasCopier = u.is_admin || !!require('./db').db.prepare(`SELECT 1 FROM user_eas ue JOIN eas e ON e.id = ue.ea_id WHERE ue.user_id = ? AND e.code = 'COPIER'`).get(u.id);
@@ -159,6 +160,7 @@ function appShell(req, u, flashHtml, body, title) {
   const journalTiles = req.hasJournal ? `${tile('/journal/desk', 'desk', 'Desk', 'Today: plan, live trades, clock', jOn.desk)}
       ${tile('/journal/live', 'pulse', 'Live', 'Second screen while you trade', jOn.live)}
       ${tile('/journal', 'journal', 'Journal', 'Calendar and every trade', journalOn)}
+      ${tile('/journal/day', 'day', 'Day plan', 'Pre-market plan, post-market review', jOn.day)}
       ${tile('/journal/plan', 'plan', 'Plan a trade', 'Entry, stop and size before you click', jOn.plan)}
       ${tile('/journal/insights', 'insights', 'Insights', 'Edge score, leaks, what works', jOn.ins)}
       ${tile('/journal/studio', 'studio', 'Share Studio', 'Cards and clips for socials', jOn.studio)}
@@ -183,7 +185,8 @@ function appShell(req, u, flashHtml, body, title) {
       ${tile('/admin/requests', 'chat', 'Requests', 'Features members asked for', on('/admin/requests'))}
       ${tile('/admin/bugs', 'bug', 'Bug reports', 'Problems members reported', on('/admin/bugs'), req.bugsNew)}
       ${tile('/admin/affiliates', 'gift', 'Affiliates', 'Partners and payouts', on('/admin/affiliates'))}
-      ${tile('/mentor', 'cap', 'Mentor', 'Student questions', on('/mentor'), req.mentorWaiting)}` : '';
+      ${tile('/mentor', 'cap', 'Mentor', 'Student questions', on('/mentor') && !on('/mentor/plans'), req.mentorWaiting)}
+      ${tile('/mentor/plans', 'day', 'Day plans', "Students' plans and reviews", on('/mentor/plans'))}` : '';
 
   const acctOn = ['/settings', '/appearance', '/mentorship', '/pricing', '/profile', '/affiliate', '/password', '/faq', '/whats-new'].some(on);
   const ownOn = adminPage || on('/mentor');

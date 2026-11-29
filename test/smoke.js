@@ -1079,6 +1079,23 @@ function client(base, ip) {
       }
     }
 
+    // Day plan: save a pre-market plan, add a chart, review the day, note, mentor page
+    {
+      r = await admin.post('/journal/day', { symbol: 'xauusd', read: 'b shape', ctrl: 'Sellers', a_idea: 'sell the retest', a_e: '2648.5', a_s: '2655', a_t: '2629', max: '2', risk: '0.5', mind: 'Calm' });
+      assert.equal(r.status, 200);
+      const dp = db.prepare("SELECT * FROM day_plans WHERE user_id = (SELECT id FROM users WHERE email = 'admin@test.com')").get();
+      assert.equal(dp.symbol, 'XAUUSD'); assert.equal(JSON.parse(dp.a).e, 2648.5); assert.ok(dp.saved_at);
+      r = await admin.send('/journal/day/chart', Buffer.concat([Buffer.from([0xff, 0xd8]), Buffer.alloc(200)]), 'image/jpeg');
+      assert.match(r.text, /"ok":true/);
+      r = await admin.post('/journal/day/review', { market: 'A', entry: 'ontime', manage: 'yes', rules: 'yes', lesson: 'limit order' });
+      assert.match(r.text, /You planned it and you did it/);
+      assert.equal((await admin.get('/journal/day?tab=pre')).status, 200);
+      assert.match((await admin.get('/journal/day?tab=history')).text, /Disciplined/);
+      r = await admin.post(`/journal/day/${dp.id}/note`, { body: 'hello' });
+      assert.match(r.text, /hello/);
+      assert.equal((await admin.get('/mentor/plans')).status, 200);
+    }
+
     console.log('All smoke tests passed');
   } finally {
     server.close();
