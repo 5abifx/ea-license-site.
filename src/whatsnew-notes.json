@@ -16,5 +16,6 @@
   { "id": "2026-11-28-live-side", "name": "Live fits your cards", "line": "Live narrows between your side cards", "link": "/journal/live", "icon": "phone" },
   { "id": "2026-11-28-your-data", "name": "Download your trades", "line": "Profile: get every trade as a CSV file", "link": "/settings", "icon": "user" },
   { "id": "2026-11-28-customize", "name": "Customize in one place", "line": "Looks, picture, my page and access together", "link": "/appearance#you", "icon": "spark" },
-  { "id": "2026-11-28-customize-guide", "name": "Customize guide", "line": "Tap Guide me on Customize for a quick tour", "link": "/appearance", "icon": "star" }
+  { "id": "2026-11-28-customize-guide", "name": "Customize guide", "line": "Tap Guide me on Customize for a quick tour", "link": "/appearance", "icon": "star" },
+  { "id": "2026-11-29-video-text", "name": "Sharper video cards", "line": "Bolder text on your own photo or clip", "link": "/journal", "icon": "video" }
 ]

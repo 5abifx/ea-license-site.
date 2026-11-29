@@ -150,24 +150,32 @@ function create(canvas, trade, opts) {
     T(c, txt, bx + tw / 2, y + 8, { fam: M, size: 22, color: col, align: 'center', w: 500 });
   };
   const dot = (x, y, col, r, glow) => { c.fillStyle = col; c.globalAlpha *= 0.3; c.beginPath(); c.arc(x, y, r * glow, 0, 7); c.fill(); c.globalAlpha /= 0.3; c.beginPath(); c.arc(x, y, r, 0, 7); c.fill(); };
+  /* own photo: a darker band behind the words (number, facts, footer) so busy, bright art never eats the text */
+  function photoEdge() {
+    const g = c.createLinearGradient(0, 0, 0, H);
+    g.addColorStop(0, 'rgba(5,5,7,.55)'); g.addColorStop(0.16, 'rgba(5,5,7,.12)'); g.addColorStop(0.3, 'rgba(5,5,7,.4)');
+    g.addColorStop(0.55, 'rgba(5,5,7,.5)'); g.addColorStop(0.68, 'rgba(5,5,7,.35)'); g.addColorStop(1, 'rgba(5,5,7,.8)');
+    c.fillStyle = g; c.fillRect(0, 0, W, H);
+  }
   function frameReplay(tm) {
     const R = RP, win = F.isWin(trade), col = win ? WIN : LOSS, val = valueOf(trade, o.mode);
     const st = o.rstyle || 'candles', hide = !!o.hide, mini = st === 'minimal', term = st === 'terminal', lineSt = st === 'line' || mini;
     const post = H < 1500, x0 = 60, x1 = W - 60, gut = mini ? 0 : 210;
     const y0 = mini ? Math.round(H * 0.47) : post ? 300 : 340, y1 = mini ? Math.round(H * (post ? 0.64 : 0.62)) : Math.round(H * 0.6);
-    const DF = term ? M : D;   // the terminal style uses the mono font for the big number too
+    const DF = term ? M : D, ph = !!(o.rphoto && media), WN = ph ? 600 : 300, WM = ph ? 500 : 400;   // ph: own photo behind, so heavier type   // the terminal style uses the mono font for the big number too
     // background: dark with a soft glow, or the member's own photo / clip behind the chart
     c.fillStyle = term ? '#020403' : '#050507'; c.fillRect(0, 0, W, H);
-    if (o.rphoto && media) { sceneOwn(tm); c.fillStyle = `rgba(5,5,7,${(0.45 + o.dim * 0.45).toFixed(2)})`; c.fillRect(0, 0, W, H); }
+    if (o.rphoto && media) { sceneOwn(tm); c.fillStyle = `rgba(5,5,7,${(0.45 + o.dim * 0.45).toFixed(2)})`; c.fillRect(0, 0, W, H); photoEdge(); }
     else if (!term) { c.globalAlpha = 0.35; c.drawImage(glow, 30 * Math.sin(tm * 0.4), 0); c.globalAlpha = 1; }
     if (term) {   // scan lines
       c.fillStyle = 'rgba(47,211,166,.035)'; for (let yy = 0; yy < H; yy += 6) c.fillRect(0, yy, W, 2);
     }
+    if (ph) { c.shadowColor = 'rgba(0,0,0,.9)'; c.shadowBlur = 8; c.shadowOffsetY = 2; }
     // top: brand, handle, what was traded
     c.globalAlpha = ease(seg(tm, 0, 0.6));
     K.brand(c, PAD, 140);
     const hd = trade.handle || '5abifx.com';
-    T(c, hd, W - PAD, 153, { fam: M, size: fitSize(c, hd, 420, 26, M, 400, 2), color: SOFT, align: 'right', ls: 2 });
+    T(c, hd, W - PAD, 153, { fam: M, w: WM, size: fitSize(c, hd, 420, ph ? 30 : 26, M, WM, 2), color: ph ? INK : SOFT, align: 'right', ls: 2 });
     const top = [trade.symbol, trade.side, R && R.tfName, F.dayTxt(trade.close)].filter(Boolean).join('  ·  ');
     const ty = mini ? Math.round(H * (post ? 0.2 : 0.24)) : y0 - 60;
     if (term) {
@@ -287,37 +295,37 @@ function create(canvas, trade, opts) {
     if (tm < GO) live = 0;
     if (tm >= OUT + 0.3) live = val.v;
     const ny = mini ? Math.round(H * (post ? 0.4 : 0.4)) : Math.round(H * (post ? 0.745 : 0.715)), full = val.f(val.v);
-    const size = fitSize(c, full, W - 2 * PAD, mini ? (post ? 210 : 240) : post ? 170 : 200, DF, 300, term ? -2 : -6);
+    const size = fitSize(c, full, W - 2 * PAD, mini ? (post ? 210 : 240) : post ? 170 : 200, DF, WN, term ? -2 : -6);
     const ncol = tm >= OUT ? col : live > 0 ? WIN : live < 0 ? LOSS : INK;
     c.globalAlpha = ease(seg(tm, 0.6, 1.2));
     const clockTxt = (() => { const a = tsOf(trade.open), b = tsOf(trade.close); if (a === null || b === null || b < a) return ''; const sec = Math.round((b - a) / 1000 * (tm >= OUT ? 1 : run)); return [Math.floor(sec / 3600), Math.floor(sec / 60) % 60, sec % 60].map(v => String(v).padStart(2, '0')).join(':'); })();
     const lab = tm >= OUT ? (win ? 'RESULT' : 'RESULT · RISK KEPT') : term && clockTxt ? `LIVE P&L  ·  IN TRADE ${clockTxt}` : 'LIVE P&L';
-    T(c, lab, W / 2, ny - size * 0.82, { fam: M, size: 22, color: DIM, align: 'center', ls: 6 });
+    T(c, lab, W / 2, ny - size * 0.82, { fam: M, w: ph ? 700 : 400, size: ph ? 24 : 22, color: ph ? SOFT : DIM, align: 'center', ls: 6 });
     const txt = val.f(live);
-    c.save(); c.shadowColor = ncol; c.shadowBlur = tm >= OUT ? 40 + 30 * Math.sin(tm * 2.4) : 18;
-    T(c, txt, W / 2, ny, { fam: DF, w: 300, size, color: ncol, align: 'center', ls: term ? -2 : -6 }); c.restore();
-    T(c, txt, W / 2, ny, { fam: DF, w: 300, size, color: ncol, align: 'center', ls: term ? -2 : -6 });
+    c.save(); c.shadowColor = ph ? 'rgba(0,0,0,.85)' : ncol; c.shadowBlur = ph ? 28 : tm >= OUT ? 40 + 30 * Math.sin(tm * 2.4) : 18;
+    T(c, txt, W / 2, ny, { fam: DF, w: WN, size, color: ncol, align: 'center', ls: term ? -2 : -6 }); c.restore();
+    T(c, txt, W / 2, ny, { fam: DF, w: WN, size, color: ncol, align: 'center', ls: term ? -2 : -6 });
     // after the exit: second line, facts, KATANA line
     const a2 = ease(seg(tm, OUT + 0.5, OUT + 1.2));
     c.globalAlpha = a2;
     const sub = subLine(trade, o.mode);
-    if (sub) T(c, sub, W / 2, ny + 74, { fam: M, size: fitSize(c, sub, W - 2 * PAD, 36, M, 400), color: INK, align: 'center' });
+    if (sub) T(c, sub, W / 2, ny + 74, { fam: M, w: WM, size: fitSize(c, sub, W - 2 * PAD, ph ? 40 : 36, M, WM), color: INK, align: 'center' });
     const cells = hide ? [['SIDE', trade.side], ['RESULT', F.rTxt(F.num(trade.r)) || '—'], ['HELD', F.duration(trade)]] : [['ENTRY', trade.entry], ['EXIT', trade.exit], ['HELD', F.duration(trade)]];
     const cw2 = (W - 2 * PAD) / 3, ry = Math.round(H * (post ? 0.86 : 0.83));
     c.fillStyle = 'rgba(255,255,255,.14)'; c.fillRect(PAD, ry - 64, (W - 2 * PAD) * a2, 2);
     cells.forEach(([k, v], i) => {
       const x = PAD + cw2 * i + cw2 / 2, s = String(v ?? '—');
-      T(c, k, x, ry, { fam: M, size: 20, color: DIM, align: 'center', ls: 5 });
-      T(c, s, x, ry + 48, { fam: M, size: fitSize(c, s, cw2 - 20, 36, M, 400), align: 'center' });
+      T(c, k, x, ry, { fam: M, w: ph ? 700 : 400, size: ph ? 24 : 20, color: ph ? SOFT : DIM, align: 'center', ls: 5 });
+      T(c, s, x, ry + 48, { fam: M, w: WM, size: fitSize(c, s, cw2 - 20, ph ? 40 : 36, M, WM), align: 'center' });
     });
     c.globalAlpha = ease(seg(tm, OUT + 0.8, OUT + 1.4));
     const y = H - (post ? 50 : PAD);
     if (o.rm && !post) {
       const rk = F.num(trade.risk), s = rk !== null ? `RISK ${rk.toFixed(2)}% · PROTECTED BY KATANA` : 'PROTECTED BY KATANA';
-      T(c, s, W / 2, y - 60, { fam: M, size: 24, color: ORANGE, align: 'center', ls: 4 });
+      T(c, s, W / 2, y - 60, { fam: M, w: ph ? 700 : 400, size: ph ? 26 : 24, color: ORANGE, align: 'center', ls: 4 });
     }
-    T(c, 'JOURNALED ON 5ABIFX.COM', W / 2, y, { fam: M, size: 22, color: FAINT, align: 'center', ls: 5 });
-    c.globalAlpha = 1;
+    T(c, 'JOURNALED ON 5ABIFX.COM', W / 2, y, { fam: M, w: WM, size: ph ? 24 : 22, color: ph ? SOFT : FAINT, align: 'center', ls: 5 });
+    c.globalAlpha = 1; c.shadowBlur = 0; c.shadowOffsetY = 0;
     if (term && price !== null && !hide) {   // a price ticker running along the top edge
       const dg = String(trade.entry || '').split('.')[1]?.length ?? 2, up = R && (R.buy ? price >= R.e : price <= R.e);
       const item = `${trade.symbol} ${Number(price).toFixed(dg)} ${up ? '▲' : '▼'}      `;
@@ -340,58 +348,59 @@ function create(canvas, trade, opts) {
 
   function frame(tm) {
     if (o.scene === 'replay') return frameReplay(tm);
-    SCENES[o.scene](tm); shade();
+    const ph = o.scene === 'own' && !!media, WN = ph ? 600 : 300, WM = ph ? 500 : 400;   // own photo: heavier type
+    SCENES[o.scene](tm); shade(); if (ph) photoEdge();
     // a soft dark edge keeps small text readable on bright photos
-    c.shadowColor = 'rgba(0,0,0,.75)'; c.shadowBlur = o.scene === 'own' ? 14 : 0;
+    c.shadowColor = 'rgba(0,0,0,.9)'; c.shadowBlur = ph ? 8 : 0; c.shadowOffsetY = ph ? 2 : 0;
     const win = F.isWin(trade), col = win ? WIN : LOSS;
     // top: brand and handle
     c.globalAlpha = ease(seg(tm, 0, 0.6));
     K.brand(c, PAD, 140);
     const hd = trade.handle || '5abifx.com';
-    T(c, hd, W - PAD, 153, { fam: M, size: fitSize(c, hd, 420, 26, M, 400, 2), color: SOFT, align: 'right', ls: 2 });
+    T(c, hd, W - PAD, 153, { fam: M, w: WM, size: fitSize(c, hd, 420, ph ? 30 : 26, M, WM, 2), color: ph ? INK : SOFT, align: 'right', ls: 2 });
     // what was traded
     const a1 = ease(seg(tm, 0.2, 0.9)), cy = Math.round(H * 0.484);
     c.globalAlpha = a1;
     const top = o.top || [trade.symbol, trade.side, F.dayTxt(trade.close)].filter(Boolean).join('  ·  ');
-    T(c, top, W / 2, cy - 250 + 30 * (1 - a1), { fam: M, size: fitSize(c, top, W - 2 * PAD, 34, M, 400, 6), color: SOFT, align: 'center', ls: 6 });
+    T(c, top, W / 2, cy - 250 + 30 * (1 - a1), { fam: M, w: WM, size: fitSize(c, top, W - 2 * PAD, 34, M, WM, 6), color: ph ? INK : SOFT, align: 'center', ls: 6 });
     // the big number counts up
     const val = valueOf(trade, o.mode), p = expo(seg(tm, 0.5, 2.3));
     const txt = p >= 1 ? val.f(val.v) : val.f(val.v * p);
-    const full = val.f(val.v), size = fitSize(c, full, W - 2 * PAD, 230, D, 300, -8);
+    const full = val.f(val.v), size = fitSize(c, full, W - 2 * PAD, 230, D, WN, -8);
     c.globalAlpha = ease(seg(tm, 0.4, 0.8));
-    c.save(); c.shadowColor = col; c.shadowBlur = 40 + 30 * Math.sin(tm * 2.4);
-    T(c, txt, W / 2, cy, { fam: D, w: 300, size, color: col, align: 'center', ls: -8 }); c.restore();
-    T(c, txt, W / 2, cy, { fam: D, w: 300, size, color: col, align: 'center', ls: -8 });
+    c.save(); c.shadowColor = ph ? 'rgba(0,0,0,.85)' : col; c.shadowBlur = ph ? 28 : 40 + 30 * Math.sin(tm * 2.4);
+    T(c, txt, W / 2, cy, { fam: D, w: WN, size, color: col, align: 'center', ls: -8 }); c.restore();
+    T(c, txt, W / 2, cy, { fam: D, w: WN, size, color: col, align: 'center', ls: -8 });
     // light sweep across the number once it lands
     const sw = seg(tm, 2.6, 3.6);
     if (sw > 0 && sw < 1) {
       const sx = -300 + sw * (W + 600), g = c.createLinearGradient(sx - 160, 0, sx + 160, 0);
       g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(0.5, 'rgba(255,255,255,.75)'); g.addColorStop(1, 'rgba(255,255,255,0)');
-      c.font = `300 ${size}px ${D}`; c.textAlign = 'center'; if ('letterSpacing' in c) c.letterSpacing = '-8px';
+      c.font = `${WN} ${size}px ${D}`; c.textAlign = 'center'; if ('letterSpacing' in c) c.letterSpacing = '-8px';
       c.fillStyle = g; c.fillText(txt, W / 2, cy); if ('letterSpacing' in c) c.letterSpacing = '0px';
     }
     // second line and the small facts
     const a2 = ease(seg(tm, 2.1, 2.8));
     c.globalAlpha = a2;
     const sub = subLine(trade, o.mode);
-    if (sub) T(c, sub, W / 2, cy + 100, { fam: M, size: fitSize(c, sub, W - 2 * PAD, 40, M, 400), color: INK, align: 'center' });
+    if (sub) T(c, sub, W / 2, cy + 100, { fam: M, w: WM, size: fitSize(c, sub, W - 2 * PAD, ph ? 44 : 40, M, WM), color: INK, align: 'center' });
     const cells = o.cells || [['ENTRY', trade.entry], ['EXIT', trade.exit], ['HELD', F.duration(trade)]];
     const cw = (W - 2 * PAD) / 3, ry = Math.round(H * 0.693) + 40 * (1 - a2);
     c.fillStyle = 'rgba(255,255,255,.14)'; c.fillRect(PAD, ry - 80, (W - 2 * PAD) * a2, 2);
     cells.forEach(([k, v], i) => {
       const x = PAD + cw * i + cw / 2, s = String(v ?? '—');
-      T(c, k, x, ry, { fam: M, size: 22, color: DIM, align: 'center', ls: 5 });
-      T(c, s, x, ry + 54, { fam: M, size: fitSize(c, s, cw - 20, 40, M, 400), align: 'center' });
+      T(c, k, x, ry, { fam: M, w: ph ? 700 : 400, size: ph ? 24 : 22, color: ph ? SOFT : DIM, align: 'center', ls: 5 });
+      T(c, s, x, ry + 54, { fam: M, w: WM, size: fitSize(c, s, cw - 20, ph ? 44 : 40, M, WM), align: 'center' });
     });
     // bottom: KATANA line and the site
     c.globalAlpha = ease(seg(tm, 2.8, 3.4));
     const y = H - PAD;
     if (o.rm) {
       const rk = F.num(trade.risk), s = rk !== null ? `RISK ${rk.toFixed(2)}% · PROTECTED BY KATANA` : 'PROTECTED BY KATANA';
-      T(c, s, W / 2, y - 60, { fam: M, size: 24, color: ORANGE, align: 'center', ls: 4 });
+      T(c, s, W / 2, y - 60, { fam: M, w: ph ? 700 : 400, size: ph ? 26 : 24, color: ORANGE, align: 'center', ls: 4 });
     }
-    T(c, 'JOURNALED ON 5ABIFX.COM', W / 2, y, { fam: M, size: 22, color: FAINT, align: 'center', ls: 5 });
-    c.globalAlpha = 1; c.shadowBlur = 0;
+    T(c, 'JOURNALED ON 5ABIFX.COM', W / 2, y, { fam: M, w: WM, size: ph ? 24 : 22, color: ph ? SOFT : FAINT, align: 'center', ls: 5 });
+    c.globalAlpha = 1; c.shadowBlur = 0; c.shadowOffsetY = 0;
   }
 
   function loop(now) {
