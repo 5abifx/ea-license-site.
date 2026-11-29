@@ -1072,7 +1072,7 @@ app.get('/admin/eas', requireAdmin, (req, res) => {
       ${e.code === 'JOURNAL' ? `<label>NinjaTrader 8 file (exported .zip)${e.nt_file_name ? ` <span class="muted">current: ${esc(e.nt_file_name)}</span>` : ''}<input type="file" name="nt_file" accept=".zip"></label>
       <label>Quantower file (.zip with the 5ABI Journal folder)${e.qt_file_name ? ` <span class="muted">current: ${esc(e.qt_file_name)}</span>` : ''}<input type="file" name="qt_file" accept=".zip,.dll"></label>` : ''}
       <label class="check"><input type="checkbox" name="active" value="1" ${e.id === undefined || e.active ? 'checked' : ''}> Active</label>
-      ${e.id ? '' : '<label class="check"><input type="checkbox" name="grant_all" value="1" checked> Give to all active users</label>'}
+      ${e.id ? '' : '<label class="check"><input type="checkbox" name="grant_all" value="1"> Give to all active users <span class="muted">(never for COPIER: it comes with Pro and the Copier plan)</span></label>'}
       <div><button>${e.id ? 'Save' : 'Add EA'}</button></div>
     </form>`;
 
@@ -1083,7 +1083,10 @@ app.get('/admin/eas', requireAdmin, (req, res) => {
     <div class="row between"><h2>${esc(e.name)} <span class="tag">v${esc(e.version)}</span> ${e.active ? '' : '<span class="tag warn">inactive</span>'}</h2>
     <span class="muted">${e.n_users} users · code <code>${esc(e.code)}</code></span></div>
     ${eaForm(e)}
-    <form method="post" action="/admin/eas/${e.id}/grant-all" class="inline"><button class="small secondary">Give to all active users</button></form>
+    ${PLAN_ONLY.includes(String(e.code).toUpperCase())
+    ? `<form method="post" action="/admin/eas/${e.id}/match-plans" class="inline" onsubmit="return confirm('Give ${esc(e.code)} only to members whose plan includes it (Pro and its own plan) and remove it from everyone else? Admins keep it.')"><button class="small secondary">Match plans (Pro + own plan)</button></form>`
+    : `<form method="post" action="/admin/eas/${e.id}/grant-all" class="inline"><button class="small secondary">Give to all active users</button></form>`}
+    <form method="post" action="/admin/eas/${e.id}/remove-all" class="inline" onsubmit="return confirm('Remove ${esc(e.code)} from every member? Admins keep it. You can give it back with the button next to this one.')"><button class="small secondary">Remove from all users</button></form>
     <form method="post" action="/admin/eas/${e.id}/delete" class="inline" onsubmit="return confirm('Delete this EA? Customers lose access to it.')"><button class="small danger">Delete EA</button></form>
   </section>`).join('')}
   <section class="card"><h2>Add a new EA</h2>
@@ -1151,6 +1154,35 @@ app.post('/admin/eas/:id/grant-all', requireAdmin, (req, res) => {
   }
   const r = db.prepare(`INSERT OR IGNORE INTO user_eas (user_id, ea_id) SELECT id, ? FROM users WHERE status = 'active'`).run(req.params.id);
   flash(req, 'ok', `Access given to ${r.changes} more users.`);
+  res.redirect('/admin/eas');
+});
+
+// undo "Give to all": take the EA away from every member (admins keep it)
+app.post('/admin/eas/:id/remove-all', requireAdmin, (req, res) => {
+  const r = db.prepare('DELETE FROM user_eas WHERE ea_id = ? AND user_id IN (SELECT id FROM users WHERE is_admin = 0)').run(req.params.id);
+  flash(req, 'ok', `Access removed from ${r.changes} users.`);
+  res.redirect('/admin/eas');
+});
+
+// plan-only tools (the Copier): exactly the members whose plan includes it (Pro via addEas, its own plan), admins keep it
+const planHas = (p, code) => !!p && ((p.eas === 'all' && !PLAN_ONLY.includes(code)) || (Array.isArray(p.eas) && p.eas.includes(code)) || (p.addEas || []).includes(code));
+app.post('/admin/eas/:id/match-plans', requireAdmin, (req, res) => {
+  const e = db.prepare('SELECT * FROM eas WHERE id = ?').get(req.params.id);
+  if (!e) return res.redirect('/admin/eas');
+  const code = String(e.code).toUpperCase();
+  const users = db.prepare("SELECT * FROM users WHERE status = 'active' AND is_admin = 0").all();
+  const del = db.prepare('DELETE FROM user_eas WHERE user_id = ? AND ea_id = ?');
+  const add = db.prepare('INSERT OR IGNORE INTO user_eas (user_id, ea_id) VALUES (?, ?)');
+  let given = 0, removed = 0;
+  db.transaction(() => {
+    for (const u of users) {
+      if (planHas(getPlan(u.plan), code)) given += add.run(u.id, e.id).changes;
+      else removed += del.run(u.id, e.id).changes;
+    }
+    // suspended / pending members never keep it either
+    removed += db.prepare("DELETE FROM user_eas WHERE ea_id = ? AND user_id IN (SELECT id FROM users WHERE status != 'active' AND is_admin = 0)").run(e.id).changes;
+  })();
+  flash(req, 'ok', `${e.code}: given to ${given}, removed from ${removed}. Only plan members (and admins) have it now.`);
   res.redirect('/admin/eas');
 });
 
