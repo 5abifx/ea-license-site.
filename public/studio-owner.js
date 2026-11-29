@@ -3,7 +3,7 @@
    clip tiles (free Pixabay / Pexels clips by topic, never stored), own upload, Share + Video / GIF / Photo.
    Called from public/studio.js with its state (only when the page says owner). */
 window.StudioOwner = function (S) {
-  const { D, cc, A, OPTS, DEF, load, store, show, noTick, md, byDay } = S;
+  const { D, cc, A, OPTS, DEF, load, store, show, md, byDay } = S;
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const ico = (p) => `<svg viewBox="0 0 24 24" aria-hidden="true">${p}</svg>`;
@@ -200,6 +200,6 @@ window.StudioOwner = function (S) {
   wrap.classList.toggle('is-wide', cc.get().size === 'wide');
   if (window.CardGallery) window.CardGallery.mount(wrap);
   if (D.stock && !BUILT.some(([k]) => k === bg)) setBg(bg); else { if (BUILT.some(([k]) => k === bg)) cc.set({ art: bg }); }
-  paintTabs(); choose(tab === 'day' ? 'd:' + DEF.day : DEF[tab] || (OPTS[tab][0] || {}).k);
+  paintTabs(); choose(tab === 'day' ? 'd:' + DEF.day : A.pick[tab] || DEF[tab] || (OPTS[tab][0] || {}).k);
   (document.fonts ? document.fonts.ready : Promise.resolve()).then(() => cc.play());
 };

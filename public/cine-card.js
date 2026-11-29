@@ -13,12 +13,12 @@ const GRADE_COL = { ember: '#ff6a2a', blood: '#c3141d', teal: '#13a88a', gold: '
 const ARTS = { smoke: 'Smoke', ember: 'Ember glow', floor: 'Trading floor' };
 /* every line on the card is optional; members pick what they are happy to show */
 const FIELDS = {
-  trade: { title: 'Symbol and side', date: 'Date', line: 'Price line', quote: 'Quote', alt: 'Second unit', entry: 'Entry', exit: 'Exit', size: 'Size', held: 'Time held', risk: 'Risk %', handle: 'Name tag', synced: 'MT5 synced tick' },
-  period: { title: 'Period name', quote: 'Quote', alt: 'Second unit', bars: 'Day-by-day bars', trades: 'Trades', winrate: 'Win rate', green: 'Green days', best: 'Best day / trade', handle: 'Name tag', synced: 'MT5 synced tick' },
+  trade: { title: 'Symbol and side', date: 'Date', line: 'Price line', quote: 'Quote', alt: 'Second unit', entry: 'Entry', exit: 'Exit', size: 'Size', held: 'Time held', risk: 'Risk %', handle: 'Name tag' },
+  period: { title: 'Period name', quote: 'Quote', alt: 'Second unit', bars: 'Day-by-day bars', trades: 'Trades', winrate: 'Win rate', green: 'Green days', best: 'Best day / trade', handle: 'Name tag' },
 };
 const DEFAULTS = {
-  trade: { title: true, date: true, line: true, quote: true, alt: false, entry: false, exit: false, size: false, held: false, risk: false, handle: true, synced: true },
-  period: { title: true, quote: true, alt: false, bars: true, trades: false, winrate: false, green: false, best: false, handle: true, synced: true },
+  trade: { title: true, date: true, line: true, quote: true, alt: false, entry: false, exit: false, size: false, held: false, risk: false, handle: true },
+  period: { title: true, quote: true, alt: false, bars: true, trades: false, winrate: false, green: false, best: false, handle: true },
 };
 const kindOf = d => (d && d.kind === 'trade' ? 'trade' : 'period');
 
@@ -241,12 +241,12 @@ function create(canvas, data, opts) {
   }
   // the corner mark: always on, small and faint, cannot be hidden
   function corner() { text(c, '5ABIFX', W > H ? 56 : 60, W > H ? 64 : 76, { fam: BIG, size: 24, w: 700, ls: 6, color: 'rgba(255,255,255,.4)', align: 'left' }); }
-  // footer: logo, KATANA, × name, optional photo and the MT5 synced tick (only when every trade came from the EA)
+  // footer: logo, KATANA, × name, optional photo and the MT5 synced tick (automatic: shows only when every trade came from the EA, cannot be switched off or faked)
   function footer(tm, x, fy, align, noName) {
     c.globalAlpha = A(tm, 0.1, 0.6); // brand shows at first glance
     const lw2 = 60, brand = o.brand || 'KATANA', S = o.show;
     const hd = !noName && S.handle ? String(o.tag || data.handle || '').trim() : '';
-    const av = hd && avatar && S.avatar !== false ? 52 : 0, tick = hd && S.synced && data.synced ? 40 : 0;
+    const av = hd && avatar && S.avatar !== false ? 52 : 0, tick = data.synced === true ? 40 : 0;
     const wOf = (s) => { c.font = `700 38px ${BIG}`; if ('letterSpacing' in c) c.letterSpacing = '4px'; const m = c.measureText(s).width; if ('letterSpacing' in c) c.letterSpacing = '0px'; return m; };
     const bwid = wOf(brand), hw = hd ? wOf(hd) + 64 + (av ? av + 14 : 0) : 0;
     const total = lw2 + 14 + bwid + hw + tick;
@@ -266,7 +266,7 @@ function create(canvas, data, opts) {
       }
       text(c, hd, nx, fy, { fam: BIG, size: 38, w: 700, align: 'left', ls: 4 }); nx += wOf(hd);
     }
-    if (tick) syncedTick(nx + 26, fy - 13, 15);
+    if (tick) syncedTick(nx + (hd ? 26 : 30), fy - 13, 15);
     c.globalAlpha = 1; c.shadowBlur = 0;
   }
   // teal seal with a check: "these trades came straight from MT5, not typed in"
