@@ -1071,7 +1071,7 @@ app.get('/admin/eas', requireAdmin, (req, res) => {
       ${e.code === 'JOURNAL' ? `<label>NinjaTrader 8 file (exported .zip)${e.nt_file_name ? ` <span class="muted">current: ${esc(e.nt_file_name)}</span>` : ''}<input type="file" name="nt_file" accept=".zip"></label>
       <label>Quantower file (.zip with the 5ABI Journal folder)${e.qt_file_name ? ` <span class="muted">current: ${esc(e.qt_file_name)}</span>` : ''}<input type="file" name="qt_file" accept=".zip,.dll"></label>` : ''}
       <label class="check"><input type="checkbox" name="active" value="1" ${e.id === undefined || e.active ? 'checked' : ''}> Active</label>
-      ${e.id ? '' : '<label class="check"><input type="checkbox" name="grant_all" value="1" checked> Give to all active users</label>'}
+      ${e.id ? '' : '<label class="check"><input type="checkbox" name="grant_all" value="1"> Give to all active users <span class="muted">(never for COPIER: it comes with Pro and the Copier plan)</span></label>'}
       <div><button>${e.id ? 'Save' : 'Add EA'}</button></div>
     </form>`;
 
