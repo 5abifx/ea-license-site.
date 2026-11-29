@@ -26,5 +26,7 @@
   { "id": "2026-11-29-clip-moves", "name": "Clips keep moving", "line": "Shuffled clips no longer freeze in your video", "link": "/journal/studio", "icon": "video" },
   { "id": "2026-11-29-bg-arrows", "name": "Backgrounds with arrows", "line": "4 at a time, arrows for the next ones", "link": "/journal/studio", "icon": "video" },
   { "id": "2026-11-29-verified-tick", "name": "Verified tick is automatic", "line": "Shows only on trades synced from MT5", "link": "/journal/studio", "icon": "shield" },
-  { "id": "2026-11-29-gallery-side", "name": "Gallery beside your card", "line": "Share Studio fits one screen, no scrolling", "link": "/journal/studio", "icon": "video" }
+  { "id": "2026-11-29-gallery-side", "name": "Gallery beside your card", "line": "Share Studio fits one screen, no scrolling", "link": "/journal/studio", "icon": "video" },
+  { "id": "2026-11-29-copier", "name": "5ABI Copier", "line": "Copy trades to every account, each with its limits", "link": "/copier", "icon": "split" },
+  { "id": "2026-11-29-copier-phone", "name": "Copier on your phone", "line": "Pause or close every copy from the Copier page", "link": "/copier", "icon": "phone" }
 ]

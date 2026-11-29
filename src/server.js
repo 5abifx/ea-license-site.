@@ -301,7 +301,8 @@ const { studentBox: mentorBox } = require('./mentor')(app, { db, page, flash, re
 const onboard = require('./onboard')(app, { db, page, flash, requireUser, trialDays,
   stripe: { on: () => stripe.on(), needsCardTrial: (u) => stripe.needsCardTrial(u) } });
 const free = require('./free')(app, { db, page, isExpired });   // Free plan: limits + upgrade pages (before the members routes)
-require('./study')(app, { db, page, requireUser });   // Study room: screenshots with hand-drawn marks, environments, setups playbook
+require('./study')(app, { db, page, requireUser });
+require('./copier')(app, { db, page, requireUser, isExpired });   // /copier: phone control, payout planner, copy check (5ABI Copier)   // Study room: screenshots with hand-drawn marks, environments, setups playbook
 require('./journal')(app, { db, page, flash, requireUser, isExpired, cleanAccount, mentorBox, onboard, free, dna, setJournalAccess: (f) => { journalAccess = f; } });
 require('./welcome')(app, { db, requireUser });   // student welcome + journal result reveal
 require('./tour')(app, { db, requireUser });
@@ -1107,7 +1108,7 @@ app.post('/admin/eas', requireAdmin, upload.single('file'), (req, res) => {
   const info = db.prepare('INSERT INTO eas (code, name, version, description, file_name, file_path, active) VALUES (?, ?, ?, ?, ?, ?, ?)')
     .run(code, String(req.body.name || code).trim(), String(req.body.version || '1.0').trim(),
       String(req.body.description || '').trim(), f.file_name || null, f.file_path || null, req.body.active ? 1 : 0);
-  if (req.body.grant_all) {
+  if (req.body.grant_all && !PLAN_ONLY.includes(code.toUpperCase())) {
     db.prepare(`INSERT OR IGNORE INTO user_eas (user_id, ea_id) SELECT id, ? FROM users WHERE status = 'active'`).run(info.lastInsertRowid);
   }
   flash(req, 'ok', 'EA added.');
@@ -1141,6 +1142,12 @@ app.post('/admin/eas/:id', requireAdmin, eaUploads, (req, res) => {
 });
 
 app.post('/admin/eas/:id/grant-all', requireAdmin, (req, res) => {
+  // plan-only tools (the Copier) are never handed to everyone
+  const pe = db.prepare('SELECT code FROM eas WHERE id = ?').get(req.params.id);
+  if (pe && PLAN_ONLY.includes(String(pe.code).toUpperCase())) {
+    flash(req, 'error', `${pe.code} is sold in its own plan: give it per user (or through the plan), not to everyone.`);
+    return res.redirect('/admin/eas');
+  }
   const r = db.prepare(`INSERT OR IGNORE INTO user_eas (user_id, ea_id) SELECT id, ? FROM users WHERE status = 'active'`).run(req.params.id);
   flash(req, 'ok', `Access given to ${r.changes} more users.`);
   res.redirect('/admin/eas');

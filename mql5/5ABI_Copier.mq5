@@ -14,9 +14,14 @@
 //| v1.20: glass card panel, Master sees every Follower and can      |
 //| pause one, pause all or close all copies. Licence code COPIER:   |
 //| the Master and every Follower account need a licence slot.       |
+//| v1.30: KATANA link, profit target stop, day profit cap, filters  |
+//| (sides, hours, spread, skip list, only with SL), phone alerts,   |
+//| and Role "Phone link": put it on a 2nd chart of the Master MT5   |
+//| to control everything from 5abifx.com. Website calls only run    |
+//| on that chart, so copying never waits for the internet.          |
 //+------------------------------------------------------------------+
 #property copyright "5ABI.FX"
-#property version   "1.20"
+#property version   "1.30"
 #property description "5ABI.FX Copier: Master shares trades, Follower copies them"
 #property description "with its own lot size and daily / max loss guards."
 
@@ -26,10 +31,16 @@
 #define EA_CODE        "COPIER"                // licence code in Admin > EAs
 #define LICENSE_SERVER "https://5abifx.com"
 #define LICENSE_SALT   6610457
+#define LICENSE_TIMEOUT_MS 2500             // licence check waits at most 2.5 s, once an hour, never mid-copy
 #include "LicenseCheck.mqh"
 
 enum ENUM_ROLE     { ROLE_MASTER = 0,   // Master (send my trades)
-                     ROLE_FOLLOWER = 1  // Follower (copy trades here)
+                     ROLE_FOLLOWER = 1, // Follower (copy trades here)
+                     ROLE_LINK = 2      // Phone link (2nd chart on the Master MT5)
+                   };
+enum ENUM_SIDES    { SIDES_BOTH = 0,    // Buys and sells
+                     SIDES_BUY = 1,     // Buys only
+                     SIDES_SELL = 2     // Sells only
                    };
 enum ENUM_LOT_MODE { LOT_MATCH = 5,     // Same risk % as Master (recommended)
                      LOT_BALANCE = 0,   // Balance ratio (my balance / Master balance)
@@ -43,6 +54,7 @@ input group "Main"
 input ENUM_ROLE     Role            = ROLE_FOLLOWER; // Role
 input string        Channel         = "MAIN";        // Channel (same name on Master and Follower)
 input long          OnlyAccount     = 0;             // Only run on this account number (0 = any)
+input string        LinkKey         = "";            // Phone link key (5abifx.com > Copier). Phone link role only
 
 input group "Follower: lot size"
 input ENUM_LOT_MODE LotMode         = LOT_MATCH;     // Lot mode
@@ -62,18 +74,34 @@ input int           MaxTradeAgeSec  = 30;            // Skip Master trades older
 input int           MaxEntryGapPts  = 0;             // Skip if price moved more than N points (0 = off)
 input int           SlippagePoints  = 30;            // Max slippage when opening / closing (points)
 input long          MasterAccount   = 0;             // Master account number to accept (0 = first seen)
+input ENUM_SIDES    CopySides       = SIDES_BOTH;    // Which Master trades to copy
+input string        SkipSymbols     = "";            // Never copy these symbols, e.g. BTCUSD,US30
+input bool          OnlyWithSL      = false;         // Only copy trades that have a stop loss
+input int           CopyFromHour    = 0;             // Copy from this hour (broker time, 0-23)
+input int           CopyToHour      = 24;            // Copy until this hour (broker time, 1-24)
+input int           MaxSpreadPts    = 0;             // Wait while spread is above N points (0 = off)
 
 input group "Follower: prop firm guards"
 input double        RulesAccountSize = 100000;       // Account size the firm's rules use (0 = start balance)
 input double        StopDailyLossPct = 4.0;          // Stop for the day at this daily loss % (0 = off)
 input double        StopMaxLossPct   = 9.0;          // Stop for good at this total loss % (0 = off)
 input bool          CloseOnStop      = true;         // Close copied trades when a guard stops copying
+input double        TargetPct        = 0;            // Stop at this profit target % (0 = off), e.g. 10
+input bool          CloseOnTarget    = true;         // Close copied trades when the target is reached
+input double        DayProfitCapPct  = 0;            // Consistency: stop for the day at this profit % (0 = off)
+input bool          CloseOnDayCap    = false;        // Close copied trades when the day cap is reached
+input bool          FollowKatana     = true;         // Pause new copies while KATANA locks this account
+input bool          CloseOnKatana    = false;        // Close copied trades when KATANA locks
+
+input group "Alerts"
+input bool          PushAlerts       = true;         // Push to the MT5 phone app (needs MetaQuotes ID in Options)
+input bool          PopupAlerts      = false;        // Also show a pop-up on this PC
 
 input group "Panel"
 input bool          ShowPanel       = true;          // Show the panel on the chart
 input int           TimerMs         = 100;           // Check every N milliseconds
 
-#define CP_VER       "1.20"
+#define CP_VER       "1.30"
 #define CP_MAGIC     55102026
 #define CP_DIR       "5ABI_Copier\\"
 #define CP_TAG       "5C"
@@ -124,6 +152,12 @@ int      g_delayN      = 0;
 datetime g_lastLog     = 0;
 string   g_lastRisk    = "-";
 bool     g_remotePaused = false;
+bool     g_targetStop  = false;
+bool     g_dayCapStop  = false;
+bool     g_katanaLock  = false;
+uint     g_activityMs  = 0;      // last copy action (the licence check waits for a quiet moment)
+datetime g_offSince    = 0;      // Follower: when the Master went offline
+string   g_wait        = "";     // Follower: why a young trade is waiting (spread, no SL)
 
 //+------------------------------------------------------------------+
 //| helpers                                                          |
@@ -140,6 +174,7 @@ bool AccountAllowed()
 void Log(const string s)
   {
    g_lastEvent = s;
+   g_activityMs = GetTickCount();
    Print("5ABI Copier: ", s);
   }
 
@@ -153,6 +188,62 @@ string Trim(string s)
    StringTrimLeft(s);
    StringTrimRight(s);
    return s;
+  }
+
+//+------------------------------------------------------------------+
+//| alerts: phone push / pop-up, each kind at most once a minute     |
+//| (MT5 allows ~10 pushes a minute; SendNotification never waits)   |
+//+------------------------------------------------------------------+
+string   g_ntKey[];
+datetime g_ntAt[];
+void Notify(const string key, const string text, const int everySec = 60)
+  {
+   if(!PushAlerts && !PopupAlerts) return;
+   int n = ArraySize(g_ntKey), k = -1;
+   for(int i = 0; i < n; i++) if(g_ntKey[i] == key) { k = i; break; }
+   if(k >= 0 && TimeLocal() - g_ntAt[k] < everySec) return;
+   if(k < 0)
+     {
+      if(n >= 40) { ArrayRemove(g_ntKey, 0, 1); ArrayRemove(g_ntAt, 0, 1); n--; }
+      ArrayResize(g_ntKey, n + 1); ArrayResize(g_ntAt, n + 1);
+      k = n; g_ntKey[k] = key;
+     }
+   g_ntAt[k] = TimeLocal();
+   string msg = "Copier " + IntegerToString(AccountInfoInteger(ACCOUNT_LOGIN) % 100, 2, '0') + ": " + text;
+   if(PushAlerts && TerminalInfoInteger(TERMINAL_NOTIFICATIONS_ENABLED)) SendNotification(msg);
+   if(PopupAlerts) Alert(msg);
+  }
+
+bool InList(const string list, const string sym)
+  {
+   if(Trim(list) == "") return false;
+   string p[];
+   int n = StringSplit(list, ',', p);
+   for(int i = 0; i < n; i++)
+      if(Trim(p[i]) == sym) return true;
+   return false;
+  }
+
+bool SideWanted(const int masterType)
+  {
+   return CopySides == SIDES_BOTH || (CopySides == SIDES_BUY && masterType == 0) || (CopySides == SIDES_SELL && masterType == 1);
+  }
+
+bool HourWanted()
+  {
+   if(CopyFromHour <= 0 && CopyToHour >= 24) return true;
+   MqlDateTime t;
+   TimeToStruct(TimeCurrent(), t);
+   if(CopyFromHour <= CopyToHour) return t.hour >= CopyFromHour && t.hour < CopyToHour;
+   return t.hour >= CopyFromHour || t.hour < CopyToHour;     // e.g. 22 -> 6 over midnight
+  }
+
+// KATANA keeps its lock time in a terminal global variable: RM_SH_<login>_LOCK
+bool KatanaLocked()
+  {
+   if(!FollowKatana) return false;
+   string n = "RM_SH_" + Login() + "_LOCK";
+   return GlobalVariableCheck(n) && TimeCurrent() < (datetime)GlobalVariableGet(n);
   }
 
 //+------------------------------------------------------------------+
@@ -200,6 +291,7 @@ void MasterTick()
    datetime now = TimeGMT();
    // write when something changed, plus a heartbeat every second
    if(state == g_lastSnapshot && now == g_lastWrite) return;
+   if(state != g_lastSnapshot) g_activityMs = GetTickCount();
 
    g_seq++;
    string head = StringFormat("H;%s;%I64d;%I64d;%I64d;%I64d;%.2f;%.2f;%d;%d;%d\n",
@@ -302,6 +394,7 @@ bool ReadMaster()
 //+------------------------------------------------------------------+
 bool SymbolWanted(const string masterSym)
   {
+   if(InList(SkipSymbols, masterSym)) return false;
    if(Trim(CopySymbols) == "") return true;
    string list[];
    int n = StringSplit(CopySymbols, ',', list);
@@ -470,12 +563,15 @@ void UpdateDay()
    GlobalVariableSet(nk, (double)key);
    GlobalVariableSet(ns, g_dayStart);
    g_dailyStop = false;
+   g_dayCapStop = false;
    g_copiedToday = 0;
   }
 
 double DailyFloor() { return StopDailyLossPct > 0 ? g_dayStart - RulesBase() * StopDailyLossPct / 100.0 : -DBL_MAX; }
 double MaxFloor()   { return StopMaxLossPct   > 0 ? RulesBase() * (1.0 - StopMaxLossPct / 100.0)   : -DBL_MAX; }
 double GuardFloor() { return MathMax(DailyFloor(), MaxFloor()); }
+double TargetLevel() { return TargetPct > 0 ? RulesBase() * (1.0 + TargetPct / 100.0) : DBL_MAX; }
+double DayCapMoney() { return RulesBase() * DayProfitCapPct / 100.0; }
 
 void CloseAllCopies(const string why)
   {
@@ -506,6 +602,33 @@ void CheckGuards()
       Log("Daily loss guard hit. Stopped until tomorrow.");
       if(CloseOnStop) CloseAllCopies("daily loss guard");
      }
+   if(g_maxStop)   Notify("max", "max loss guard hit, copying stopped", 3600);
+   if(g_dailyStop) Notify("daily", "daily loss guard hit, stopped for today", 3600);
+
+   double bal = AccountInfoDouble(ACCOUNT_BALANCE);
+   if(!g_targetStop && TargetPct > 0 && MathMax(eq, bal) >= TargetLevel())
+     {
+      g_targetStop = true;
+      Log("Profit target reached. Copying stopped.");
+      Notify("target", "profit target reached, copying stopped", 3600);
+      if(CloseOnTarget) CloseAllCopies("profit target");
+     }
+   if(!g_dayCapStop && DayProfitCapPct > 0 && eq - g_dayStart >= DayCapMoney())
+     {
+      g_dayCapStop = true;
+      Log("Day profit cap reached. Stopped until tomorrow.");
+      Notify("daycap", "day profit cap reached, stopped for today", 3600);
+      if(CloseOnDayCap) CloseAllCopies("day profit cap");
+     }
+   bool kl = KatanaLocked();
+   if(kl && !g_katanaLock)
+     {
+      Log("KATANA locked this account: no new copies");
+      Notify("katana", "KATANA locked the account, copies paused", 600);
+      if(CloseOnKatana) CloseAllCopies("KATANA lock");
+     }
+   else if(!kl && g_katanaLock) Log("KATANA unlocked: copying again");
+   g_katanaLock = kl;
   }
 
 //+------------------------------------------------------------------+
@@ -537,13 +660,20 @@ void FollowerTick()
    if(TimeGMT() - g_mGmt > CP_STALE_SEC || !g_mConnected)
      {
       g_status = "Master offline";
+      if(g_offSince == 0) g_offSince = TimeLocal();
+      if(TimeLocal() - g_offSince >= 30) Notify("offline", "Master offline, copies held as they are", 900);
       return;   // hold everything as it is; never close on old data
      }
+   g_offSince = 0;
 
-   bool canOpen = !g_userPaused && !g_remotePaused && !g_mPaused && !g_dailyStop && !g_maxStop && LicenseIsValid();
+   bool canOpen = !g_userPaused && !g_remotePaused && !g_mPaused && !g_dailyStop && !g_maxStop &&
+                  !g_targetStop && !g_dayCapStop && !g_katanaLock && LicenseIsValid();
    g_status = g_maxStop ? "Stopped: max loss" :
               g_dailyStop ? "Stopped for today" :
+              g_targetStop ? "Target reached" :
+              g_dayCapStop ? "Day cap reached" :
               !LicenseIsValid() ? "Not licensed" :
+              g_katanaLock ? "KATANA locked" :
               g_userPaused ? "Paused" :
               g_remotePaused ? "Paused by Master" :
               g_mPaused ? "Master paused" : "Copying";
@@ -610,18 +740,33 @@ void FollowerTick()
      }
 
    // 2) open new Master trades
+   g_wait = "";
    for(int i = 0; i < g_mCount; i++)
      {
       MasterPos m = g_m[i];
       if(IsDone(m.ticket)) continue;
       if(!SymbolWanted(m.symbol)) { MarkDone(m.ticket); continue; }
+      if(!SideWanted(m.type))
+        {
+         MarkDone(m.ticket);
+         Log("Skipped " + (m.type == 0 ? "buy" : "sell") + " " + m.symbol + " (side filter)");
+         continue;
+        }
+      if(!HourWanted())
+        {
+         MarkDone(m.ticket);
+         Log("Skipped " + m.symbol + ": outside copy hours");
+         continue;
+        }
       if(g_mNow - m.opened > MaxTradeAgeSec)
         {
          MarkDone(m.ticket);
          Log("Skipped old trade #" + IntegerToString((long)m.ticket));
+         if(canOpen) Notify("miss" + IntegerToString((long)m.ticket), "missed " + m.symbol + " (too old to copy)", 3600);
          continue;
         }
       if(!canOpen) continue;   // still young: copy it if we resume in time
+      if(OnlyWithSL && m.sl <= 0) { g_wait = "Waiting for SL"; continue; }   // the age rule skips it if none comes
       if(openCopies >= MaxOpenCopies) { g_status = "Max copies open"; continue; }
 
       string sym = MapSymbol(m.symbol);
@@ -638,6 +783,11 @@ void FollowerTick()
       if(entry <= 0) continue;   // no price yet
 
       double pt = SymbolInfoDouble(sym, SYMBOL_POINT);
+      if(MaxSpreadPts > 0 && SymbolInfoInteger(sym, SYMBOL_SPREAD) > MaxSpreadPts)
+        {
+         g_wait = "Spread too wide";   // try again next check while the trade is young
+         continue;
+        }
       if(MaxEntryGapPts > 0 && pt > 0 && MathAbs(entry - m.price) / pt > MaxEntryGapPts)
         {
          MarkDone(m.ticket);
@@ -703,6 +853,7 @@ void FollowerTick()
            {
             g_lastLog = TimeCurrent();
             Log("Open failed " + sym + ": " + g_trade.ResultRetcodeDescription());
+            Notify("fail" + IntegerToString((long)m.ticket), "could not copy " + sym + ": " + g_trade.ResultRetcodeDescription(), 3600);
            }
         }
      }
@@ -760,12 +911,14 @@ void WriteFollowerStatus()
    int n; double pl;
    CopiesPL(n, pl);
    double eq = AccountInfoDouble(ACCOUNT_EQUITY);
-   string line = StringFormat("S;%I64d;%s;%s;%d;%s;%.0f;%.0f;%d;%.2f;%I64d\n",
+   string line = StringFormat("S;%I64d;%s;%s;%d;%s;%.0f;%.0f;%d;%.2f;%I64d;%.2f;%.2f;%.0f;%.2f;%.2f;%s;%.2f;%.2f\n",
                               AccountInfoInteger(ACCOUNT_LOGIN), ShortCompany(), g_status, g_copiedToday,
                               g_lastRisk,
                               StopDailyLossPct > 0 ? eq - DailyFloor() : -1,
                               StopMaxLossPct > 0 ? eq - MaxFloor() : -1,
-                              n, pl, (long)TimeGMT());
+                              n, pl, (long)TimeGMT(),
+                              AccountInfoDouble(ACCOUNT_BALANCE), eq, RulesBase(), TargetPct, eq - g_dayStart,
+                              AccountInfoString(ACCOUNT_CURRENCY), StopDailyLossPct, StopMaxLossPct);
    int h = FileOpen(StatusFile(AccountInfoInteger(ACCOUNT_LOGIN)), FILE_WRITE | FILE_TXT | FILE_ANSI | FILE_COMMON | FILE_SHARE_READ);
    if(h == INVALID_HANDLE) return;
    FileWriteString(h, line + "E\n");
@@ -926,6 +1079,158 @@ void ReadControl()
       seen = seq;
   }
 
+// Master: close copies on every Follower (target 0) or on one
+void SendClose(const long target)
+  {
+   if(target == 0) SetMasterPaused(true);
+   g_closeSeq = MathMax((long)TimeLocal(), g_closeSeq + 1);
+   g_closeTarget = target;
+   WriteControl();
+   Log(target == 0 ? "Close all copies sent" : "Close copies sent to " + Mask(target));
+  }
+
+void SetFollowerPause(const long login, const bool p)
+  {
+   if(FollowerPausedByMaster(login) != p) ToggleFollowerPause(login);
+  }
+
+//+------------------------------------------------------------------+
+//| phone control. The Phone link chart talks to the website and     |
+//| writes <ch>_phone.txt; the Master only reads that file (fast).   |
+//| Each command has an id; the last one done is kept in 5C_PH_<ch>. |
+//+------------------------------------------------------------------+
+string PhoneFile()  { return CP_DIR + Channel + "_phone.txt"; }
+string PhoneDoneGv(){ return "5C_PH_" + Channel; }
+
+void ReadPhone()
+  {
+   static datetime last = 0;
+   if(TimeLocal() == last) return;
+   last = TimeLocal();
+   int h = FileOpen(PhoneFile(), FILE_READ | FILE_TXT | FILE_ANSI | FILE_COMMON | FILE_SHARE_READ | FILE_SHARE_WRITE);
+   if(h == INVALID_HANDLE) return;
+   string lines[];
+   int n = 0;
+   bool done = false;
+   long written = 0;
+   while(!FileIsEnding(h) && n < 50)
+     {
+      string line = FileReadString(h);
+      if(line == "E") { done = true; break; }
+      if(StringFind(line, "T;") == 0) { written = StringToInteger(StringSubstr(line, 2)); continue; }
+      ArrayResize(lines, n + 1);
+      lines[n++] = line;
+     }
+   FileClose(h);
+   if(!done) return;                       // half-written: read it again next second
+   if((long)TimeLocal() - written > 30) return;   // the Phone link is not running: nothing new to do
+   long applied = GlobalVariableCheck(PhoneDoneGv()) ? (long)GlobalVariableGet(PhoneDoneGv()) : 0;
+   bool changed = false;
+   for(int i = 0; i < n; i++)
+     {
+      string f[];
+      if(StringSplit(lines[i], ';', f) < 3 || f[0] != "C") continue;
+      long id = StringToInteger(f[1]);
+      if(id <= applied) continue;
+      string c = f[2], arg = "";
+      int colon = StringFind(c, ":");
+      if(colon > 0) { arg = StringSubstr(c, colon + 1); c = StringSubstr(c, 0, colon); }
+      long who = StringToInteger(arg);
+      if(c == "pause_all")       { SetMasterPaused(true);  Log("Phone: paused all"); }
+      else if(c == "resume_all") { SetMasterPaused(false); Log("Phone: resumed all"); }
+      else if(c == "pause" && who > 0)  SetFollowerPause(who, true);
+      else if(c == "resume" && who > 0) SetFollowerPause(who, false);
+      else if(c == "close_all")  SendClose(0);
+      else if(c == "close" && who > 0)  SendClose(who);
+      applied = id;
+      changed = true;
+     }
+   if(changed)
+     {
+      GlobalVariableSet(PhoneDoneGv(), (double)applied);
+      WriteControl();
+     }
+  }
+
+//+------------------------------------------------------------------+
+//| PHONE LINK role: every 3 s send the Copier state to the website  |
+//| and bring back phone commands. Runs on its own chart, so its     |
+//| WebRequest wait never touches the Master or a Follower.          |
+//+------------------------------------------------------------------+
+string   g_lkState = "Starting";
+datetime g_lkLast  = 0;
+string   g_lkCmd   = "-";
+int      g_lkFollowers = 0;
+
+string ReadAll(const string file, const int maxLines = 60)
+  {
+   int h = FileOpen(file, FILE_READ | FILE_TXT | FILE_ANSI | FILE_COMMON | FILE_SHARE_READ | FILE_SHARE_WRITE);
+   if(h == INVALID_HANDLE) return "";
+   string out = "";
+   int n = 0;
+   while(!FileIsEnding(h) && n++ < maxLines) out += FileReadString(h) + "\n";
+   FileClose(h);
+   return out;
+  }
+
+void LinkTick()
+  {
+   static uint last = 0;
+   if(last != 0 && GetTickCount() - last < 3000) return;
+   last = GetTickCount();
+   if(MQLInfoInteger(MQL_TESTER)) { g_lkState = "Not in tester"; return; }
+
+   // what we send: Master file, control file (who is paused) and every Follower's status line
+   string body = "#M\n" + ReadAll(FileName()) + "#C\n" + ReadAll(CtlFile()) + "#F\n";
+   int nf = 0;
+   string fname;
+   long fh = FileFindFirst(CP_DIR + Channel + "_F_*.txt", fname, FILE_COMMON);
+   if(fh != INVALID_HANDLE)
+     {
+      do { body += ReadAll(CP_DIR + fname, 2); nf++; }
+      while(FileFindNext(fh, fname) && nf < 20);
+      FileFindClose(fh);
+     }
+   g_lkFollowers = nf;
+   long applied = GlobalVariableCheck(PhoneDoneGv()) ? (long)GlobalVariableGet(PhoneDoneGv()) : 0;
+   body += "#A;" + IntegerToString(applied) + "\n";
+
+   string url = LICENSE_SERVER + "/api/copier/sync?account=" + Login() + "&channel=" + Channel;
+   string hdr = "Content-Type: text/plain\r\nX-Link-Key: " + Trim(LinkKey) + "\r\n";
+   char data[], result[];
+   string resHeaders;
+   StringToCharArray(body, data, 0, StringLen(body), CP_UTF8);
+   ResetLastError();
+   int http = WebRequest("POST", url, hdr, 4000, data, result, resHeaders);
+   if(http == -1)
+     {
+      g_lkState = GetLastError() == 4014 ? "Allow WebRequest" : "No internet";
+      return;
+     }
+   string reply = CharArrayToString(result, 0, WHOLE_ARRAY, CP_UTF8);
+   if(http == 401 || http == 403) { g_lkState = StringFind(reply, "key") >= 0 ? "Check link key" : "Not licensed"; return; }
+   if(http != 200) { g_lkState = "Website busy"; return; }
+   g_lkState = "Online";
+   g_lkLast = TimeLocal();
+
+   // write the commands for the Master (C;id;cmd lines, then E)
+   string out = "";
+   string ln[];
+   int k = StringSplit(reply, '\n', ln);
+   for(int i = 0; i < k; i++)
+      if(StringFind(ln[i], "C;") == 0)
+        {
+         out += ln[i] + "\n";
+         string f[];
+         if(StringSplit(ln[i], ';', f) >= 3 && StringToInteger(f[1]) > applied) g_lkCmd = f[2];
+        }
+   int h = FileOpen(PhoneFile(), FILE_WRITE | FILE_TXT | FILE_ANSI | FILE_COMMON | FILE_SHARE_READ);
+   if(h == INVALID_HANDLE) return;
+   // T line: the Master ignores the file if the link stopped writing it (old taps never fire later)
+   FileWriteString(h, "T;" + IntegerToString((long)TimeLocal()) + "\n" + out + "E\n");
+   FileClose(h);
+  }
+
 //+------------------------------------------------------------------+
 //| glass card panel (CCanvas). Keep every text short: MT5 cuts      |
 //| chart labels at 63 chars; we keep lines far below that.          |
@@ -1040,6 +1345,18 @@ void Fuel(const int x, const int y, const int w, const string label, const doubl
      }
   }
 
+// profit target bar: fills orange as profit grows, teal when reached
+void Goal(const int x, const int y, const int w, const double made, const double goal)
+  {
+   bool hit = made >= goal;
+   Txt(x, y, "Target", CMuted, 8);
+   Txt(x + w, y, hit ? "Reached" : Money(goal - made) + " to go", hit ? CGood : CText, 8, true, TA_RIGHT | TA_TOP);
+   int by = y + S(17);
+   RR(x, by, w, S(5), S(3), A(C'40,40,46'));
+   double f = goal > 0 ? MathMax(0.0, MathMin(1.0, made / goal)) : 0;
+   if(f > 0) RR(x, by, (int)MathMax(S(5), w * f), S(5), S(3), A(hit ? CGood : COr));
+  }
+
 color Mix(const color a, const color b, const double t)
   {
    int ar = a & 0xFF, ag = (a >> 8) & 0xFF, ab = (a >> 16) & 0xFF;
@@ -1054,9 +1371,40 @@ color StatusColor(const string s)
    return k == 0 ? CGood : (k == 1 ? CWarn : CBad);
   }
 
+void DrawLinkPanel()
+  {
+   int W = S(260), H = S(134), pad = S(16);
+   string nm = PFX + "card";
+   if(!g_cvOk)
+     {
+      g_cvOk = g_cv.CreateBitmapLabel(0, 0, nm, g_px, g_py, W, H, COLOR_FORMAT_ARGB_NORMALIZE);
+      if(!g_cvOk) return;
+      ObjectSetInteger(0, nm, OBJPROP_HIDDEN, true);
+      ObjectSetInteger(0, nm, OBJPROP_SELECTABLE, false);
+     }
+   else if(g_cv.Width() != W || g_cv.Height() != H) g_cv.Resize(W, H);
+   Glass(W, H);
+   int x = pad, y = S(14), w = W - 2 * pad;
+   Txt(x, y, "5ABI COPIER", CText, 10, true);
+   PillR(x + w, y + S(1), "PHONE LINK", COr2, Tint(COr));
+   y += S(30);
+   bool on = g_lkState == "Online" && TimeLocal() - g_lkLast < 15;
+   g_cv.FillCircle(x + S(4), y + S(8), S(4), A(on ? CGood : CWarn));
+   Txt(x + S(14), y, on ? "Online" : g_lkState, CText, 9, true);
+   Txt(x + w, y + S(1), g_lkLast > 0 ? IntegerToString((long)(TimeLocal() - g_lkLast)) + " s ago" : "", CMuted, 8, false, TA_RIGHT | TA_TOP);
+   y += S(26);
+   Txt(x, y, "Channel " + Channel + " · " + IntegerToString(g_lkFollowers) + (g_lkFollowers == 1 ? " follower" : " followers"), CMuted, 8);
+   y += S(20);
+   Txt(x, y, "Last phone tap: " + g_lkCmd, CMuted, 8);
+   y += S(20);
+   Txt(x, y, Trim(LinkKey) == "" ? "Paste your link key in the inputs" : "Control it on 5abifx.com/copier", CDim, 7);
+   g_cv.Update();
+  }
+
 void DrawPanel()
   {
    if(!ShowPanel) return;
+   if(Role == ROLE_LINK) { DrawLinkPanel(); return; }
    ArrayResize(g_hits, 0);
    bool master = (Role == ROLE_MASTER);
    int W = S(300), pad = S(16);
@@ -1078,7 +1426,7 @@ void DrawPanel()
    if(g_folded) { W = S(150); H = S(34); }
    else if(master) H = S(44 + 30 + 66 + 12) + (shownTrades > 0 ? S(10 + 22 * shownTrades) : 0) +
                        S(26) + (shownF > 0 ? S(40 * shownF) : S(24)) + S(12 + 30 + 22);
-   else H = S(44 + 30 + 66 + 12 + 54) + (shownTrades > 0 ? S(10 + 22 * shownTrades) : 0) + S(12 + 30 + 22);
+   else H = S(44 + 30 + 66 + 12 + 54 + (TargetPct > 0 ? 27 : 0)) + (shownTrades > 0 ? S(10 + 22 * shownTrades) : 0) + S(12 + 30 + 22);
 
    string nm = PFX + "card";
    if(!g_cvOk)
@@ -1114,6 +1462,7 @@ void DrawPanel()
    if(!master && g_status == "Copying" && g_mLogin > 0) st = "Copying " + Mask(g_mLogin);
    if(master && g_status == "Sending") st = "Sending to " + IntegerToString(g_fCount) + (g_fCount == 1 ? " follower" : " followers");
    if(!master && g_remotePaused && g_status != "Copying") st = "Paused by Master";
+   if(!master && g_status == "Copying" && g_wait != "") st = g_wait;
    Txt(x + S(14), y, st, CText, 9, true);
    string sub = master ? (g_lastWrite > 0 ? IntegerToString((long)(TimeGMT() - g_lastWrite)) + " s ago" : "")
                        : (g_delayN > 0 ? (g_delaySum / g_delayN < 1 ? "under 1 s" : DoubleToString(g_delaySum / g_delayN, 1) + " s") : "");
@@ -1155,6 +1504,13 @@ void DrawPanel()
       Fuel(x, y, w, "Daily room", StopDailyLossPct > 0 ? eq - DailyFloor() : -1, RulesBase() * StopDailyLossPct / 100.0);
       Fuel(x, y + S(27), w, "Total room", StopMaxLossPct > 0 ? eq - MaxFloor() : -1, RulesBase() * StopMaxLossPct / 100.0);
       y += S(54);
+      if(TargetPct > 0)
+        {
+         double goal = RulesBase() * TargetPct / 100.0;
+         // bar fills as profit grows: "left" = profit made so far
+         Goal(x, y, w, MathMax(0.0, eq - RulesBase()), goal);
+         y += S(27);
+        }
      }
 
    //--- open trades
@@ -1260,11 +1616,7 @@ void OnPanelClick(const int cx, const int cy)
             g_closeArm = 0;
             if(Role == ROLE_MASTER)
               {
-               SetMasterPaused(true);
-               g_closeSeq = (long)TimeLocal();
-               g_closeTarget = 0;
-               WriteControl();
-               Log("Close all copies sent");
+               SendClose(0);
               }
             else
               {
@@ -1294,6 +1646,8 @@ int OnInit()
       Alert("5ABI Copier: Channel cannot be empty");
       return INIT_PARAMETERS_INCORRECT;
      }
+   if(Role == ROLE_LINK && Trim(LinkKey) == "")
+      Print("5ABI Copier: Phone link needs your link key from 5abifx.com/copier");
    int lic = LicenseOnInit();
    if(lic != INIT_SUCCEEDED) return lic;
    g_scale = MathMax(1.0, TerminalInfoInteger(TERMINAL_SCREEN_DPI) / 96.0);
@@ -1306,9 +1660,10 @@ int OnInit()
       UpdateDay();
       CleanOldDone();
      }
-   else
+   else if(Role == ROLE_MASTER)
       LoadMasterControls();
-   EventSetMillisecondTimer(MathMax(50, TimerMs));   // replaces the licence's 60 s timer; it still runs below
+   // the Phone link only needs a slow timer; Master and Follower check every TimerMs
+   EventSetMillisecondTimer(Role == ROLE_LINK ? 500 : MathMax(50, TimerMs));   // replaces the licence's 60 s timer; it still runs below
    g_status = "Starting";
    DrawPanel();
    return INIT_SUCCEEDED;
@@ -1325,12 +1680,25 @@ void OnDeinit(const int reason)
 
 void OnTimer()
   {
-   static uint lastDraw = 0;
-   LicenseOnTimer();
+   static uint lastDraw = 0, deferFrom = 0;
+   // The hourly licence check can wait up to 2.5 s for the website. Never run it in the
+   // 15 s after a copy action: wait for a quiet moment (at most 5 minutes late).
+   if(TimeLocal() >= g_licNextCheck)
+     {
+      bool busy = Role != ROLE_LINK && g_activityMs != 0 && GetTickCount() - g_activityMs < 15000;
+      if(busy && deferFrom == 0) deferFrom = GetTickCount();
+      if(!busy || GetTickCount() - deferFrom > 300000) { deferFrom = 0; LicenseOnTimer(); }
+     }
    if(AccountAllowed() && AccountInfoInteger(ACCOUNT_LOGIN) > 0)
      {
-      if(Role == ROLE_MASTER)
+      if(Role == ROLE_LINK)
         {
+         if(LicenseIsValid()) LinkTick();
+         else g_lkState = "Not licensed";
+        }
+      else if(Role == ROLE_MASTER)
+        {
+         ReadPhone();
          if(LicenseIsValid()) MasterTick();
          ReadFollowers();
         }

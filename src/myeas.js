@@ -45,6 +45,16 @@ const TOOLS = {
       'Drag it onto any one chart (one chart is enough), paste the key, switch on Algo Trading.', 'Close a trade: it shows in your journal within a minute.'],
     unlock: { href: '/pricing', label: 'See plans' }, extra: { href: '/journal', label: 'Open journal' },
   },
+  COPIER: {
+    kind: 'Trade copier', glow: 'rgba(255,176,122,.45)', icon: 'copy',
+    why: 'Trade once on your main account and every other account copies it, each with its own size and its own loss limits.',
+    feats: ['Same risk % on every account, even across brokers', 'Daily loss, max loss, profit target and day cap per account', 'Pauses by itself while KATANA locks an account', 'Pause, resume or close every copy from your phone'],
+    steps: ['Each account needs its own MT5 (install the broker MT5 twice, on the same PC or VPS). Add every account number below.',
+      'Put the file in MQL5 → Experts in every MT5 and refresh the Navigator.',
+      'Main account: drag it on one chart, Role = Master. Other accounts: Role = Follower, same Channel name.',
+      'Phone control: on a 2nd chart of the Master MT5 set Role = Phone link and paste the key from the Copier page.'],
+    unlock: { href: '/pricing', label: 'See plans' }, extra: { href: '/copier', label: 'Open Copier' },
+  },
   COMPASS: {
     kind: 'Directional bias', glow: 'rgba(120,140,255,.4)', icon: 'compass',
     why: 'Shows where the day is likely to go before you take a trade, on the chart you already use.',
@@ -61,6 +71,7 @@ const ICONS = {
   compass: '<circle cx="12" cy="12" r="9"/><path d="m15.5 8.5-2 5-5 2 2-5z"/>',
   lock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
   palette: '<path d="M3 3v18h18"/><path d="M7 15v-4M11 15V7M15 15v-6M19 15v-3"/>',
+  copy: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/>',
   bot: '<rect x="4" y="8" width="16" height="12" rx="3"/><path d="M12 4v4M9 13h.01M15 13h.01"/>',
 };
 const icon = (k) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[k] || ICONS.bot}</svg>`;

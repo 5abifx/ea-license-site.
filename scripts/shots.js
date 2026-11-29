@@ -4,6 +4,7 @@
 //   node scripts/shots.js --look ph-gt /journal           same, with a members Appearance background (names: BG list in src/look.js)
 //   node scripts/shots.js --out /mnt/project-files/shots/my-change /journal
 //   add --full for whole-page shots instead of the first screen
+//   node scripts/shots.js --copier /copier                     + 5ABI Copier demo (Master, 2 Followers, copies)
 //   node scripts/shots.js --dna /journal/insights?tab=dna /mentor/journey   + Trader DNA demo (test, behaviour, students)
 // Starts its own server on a throwaway database (never touches real data). Needs Playwright (preinstalled in cloud sessions).
 // Prints FAIL lines when content is not centred on wide screens, a round icon is off-centre, or a phone page scrolls sideways.
@@ -16,6 +17,7 @@ const out = oi >= 0 ? args[oi + 1] : path.join(os.tmpdir(), 'shots');
 const li = args.indexOf('--look');
 const look = li >= 0 ? args[li + 1] : '';
 const dnaDemo = args.includes('--dna');
+const copierDemo = args.includes('--copier');   // + 5ABI Copier demo (live board, planner, copy check)
 const pages = args.filter((a, i) => a.startsWith('/') && !(oi >= 0 && i === oi + 1) && !(li >= 0 && i === li + 1));
 if (!pages.length) { console.log('usage: node scripts/shots.js [--public] [--out dir] /page [/page ...]'); process.exit(1); }
 fs.mkdirSync(out, { recursive: true });
@@ -47,6 +49,8 @@ for (let d = 40; d >= 0; d--) {
     ins.run(uid, '1234567', 'p' + n++, 'XAUUSD', k % 2 ? 'BUY' : 'SELL', 0.5, 2650, 2655, 2645, 2660, 2, t, t.replace(':00:00', ':30:00'), r * 100, r * 100, r, 'USD', 'Demo');
   }
 }
+
+if (copierDemo) require('./copier-demo')(db, uid);
 
 // a NinjaTrader account too, so the platform tags on the account tabs show
 db.prepare("INSERT INTO accounts (user_id, account_number, label) VALUES (?, 'Sim101', 'NinjaTrader')").run(uid);
