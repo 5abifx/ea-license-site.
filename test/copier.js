@@ -92,6 +92,17 @@ const { parseBody } = require('../src/copier');
     await go('POST', `/admin/eas/${eid}/grant-all`, {});
     assert.equal(db.prepare('SELECT COUNT(*) AS n FROM user_eas WHERE ea_id = ?').get(eid).n, 0);
 
+    // undo a mass grant: Match plans keeps only Pro / Copier plan members (admins keep it)
+    const mk = (email, plan) => db.prepare("INSERT INTO users (email, password_hash, status, plan) VALUES (?, 'x', 'active', ?)").run(email, plan).lastInsertRowid;
+    const pro = mk('pro@test.com', 'pro'), kat = mk('kat@test.com', 'katana'), cop = mk('cop@test.com', 'copier');
+    db.prepare("INSERT OR IGNORE INTO user_eas (user_id, ea_id) SELECT id, ? FROM users WHERE status = 'active'").run(eid);   // the mistake
+    await go('POST', `/admin/eas/${eid}/match-plans`, {});
+    const has = (id) => !!db.prepare('SELECT 1 FROM user_eas WHERE user_id = ? AND ea_id = ?').get(id, eid);
+    assert.ok(has(pro) && has(cop) && has(uid), 'Pro, Copier plan and admin keep it');
+    assert.ok(!has(kat), 'KATANA plan loses it');
+    await go('POST', `/admin/eas/${eid}/remove-all`, {});
+    assert.ok(!has(pro) && !has(cop) && has(uid), 'Remove from all keeps admins only');
+
     console.log('Copier checks passed');
   } finally {
     srv.close();
