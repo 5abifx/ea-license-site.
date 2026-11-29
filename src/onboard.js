@@ -120,6 +120,7 @@ module.exports = function onboard(app, { db, page, flash, requireUser, stripe, t
         ${q.id === 'acct' ? `<div class="pchips pfirm"><span class="muted small">Prop firm:</span>${FIRMS.map(([k, l]) => `<label class="pchip"><input type="radio" name="firm" value="${k}"${a.firm === k ? ' checked' : ''}><span>${esc(l)}</span></label>`).join('')}</div>` : ''}</fieldset>`).join('')}
       <button>Save profile</button>
     </form>
+    ${require('./csv').profileBox(u)}
     <style>
       .prof-form{display:grid;gap:18px;max-width:760px}.pq{border:0;padding:0;margin:0;display:grid;gap:8px}.pk{font-size:13px;color:var(--muted,#8a8a94)}
       .pq input[name=name]{max-width:320px}.pchips{display:flex;flex-wrap:wrap;gap:8px;align-items:center}

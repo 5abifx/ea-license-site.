@@ -3,7 +3,8 @@
    stat rows, pill buttons, no boxed tiles. The layout follows the width of the live area (container queries),
    so a shrunk window, an iPad, a phone or a side monitor each get their own arrangement. */
 .app-body:has(.lv) { padding-bottom: 20px; }
-html.sc-wide body .app-main > .app-body:has(.lv), html body .app-main > .app-body:has(.lv) { max-width: 1680px; }
+/* with the side cards pinned the middle narrows between them like every other page (public/side.css); without them 1680px */
+html:not(.sc-wide) body .app-main > .app-body:has(.lv) { max-width: 1680px; }
 .lv { min-height: calc(100vh - 120px); min-height: calc(100svh - 120px); overflow-anchor: none; --pos: var(--ok, #26c6a0); --neg: var(--danger, #f0464b); --warn: #f5a524; position: relative; container: lv / inline-size; display: flex; flex-direction: column; color: #f4f4f5; }
 .lv .pos { color: var(--pos); } .lv .neg { color: var(--neg); }
 
@@ -169,3 +170,6 @@ html.calm .lv-pulse em, html.calm .lv-breath i { animation: none; }
 .lv-shows button[aria-pressed="true"] { background: rgba(255,255,255,.12); color: #f4f4f5; text-decoration: none; }
 .lv-btns .lv-mark { margin-left: auto; }
 .lv .lv-pulse.on em { background: var(--pos); }
+/* Full screen: the Live screen alone, side cards out of the way */
+:root:fullscreen .sc-col, :root:fullscreen .sc-tab { display: none !important; }
+:root:fullscreen body .app-main > .app-body:has(.lv) { max-width: 1680px; }

@@ -44,6 +44,9 @@ html.lk .app-body .btn:not(.secondary):not(.link), html.lk .app-body button[type
 .ap { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 420px); gap: 22px; align-items: start; }
 .ap-intro h1 { margin: 0 0 6px; }
 .ap-intro p { margin: 0; max-width: 560px; }
+.ap-intro { position: relative; }
+.ap-intro .ap-guide { position: absolute; top: 2px; right: 0; }
+@media (max-width: 760px) { .ap-intro .ap-guide { position: static; margin: 0 0 8px; } }
 .ap-prev { display: grid; gap: 14px; }
 .ap-prev .card { margin: 0; }
 .ap-hero { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: 18px; align-items: center; }
@@ -184,3 +187,9 @@ html.pl-own .pc-bar i.g { background: linear-gradient(var(--ok), rgba(var(--ok-r
 html.pl-own .pc-tr i.g { background: rgba(var(--ok-rgb), .7); } html.pl-own .pc-tr i.r { background: rgba(var(--danger-rgb), .7); }
 html.pl-own .app-body .pos, html.pl-own .app-body .acct b.pos { color: var(--ok); }
 html.pl-own .app-body .neg, html.pl-own .app-body .acct b.neg { color: var(--danger); }
+/* Customize: seven tabs fit or scroll sideways inside the panel; link rows on the You / Accessibility tabs */
+.ap-tabs { overflow-x: auto; scrollbar-width: none; }
+.ap-tabs::-webkit-scrollbar { display: none; }
+.ap-tabs button { flex: 1 0 auto; padding-left: 8px; padding-right: 8px; }
+.ap-link { width: 100%; margin: 0 0 10px; text-decoration: none; color: var(--text); background: rgba(255,255,255,.04); border: 1px solid rgba(255,255,255,.1); }
+.ap-link:hover { border-color: var(--accent-2, #ff5a1f); }

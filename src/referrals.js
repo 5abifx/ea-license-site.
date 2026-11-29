@@ -38,6 +38,26 @@ function setup(app, { db, page }) {
     res.redirect(req.query.to === 'signup' && !req.user ? '/signup' : req.query.to === 'pricing' ? '/pricing' : '/');
   });
 
+  // a code typed on the pricing page (a creator's code said in a video): same as opening /r/CODE
+  app.post('/code', (req, res) => {
+    const code = cleanCode(String(req.body.code || '').trim());
+    const r = code && byCode(code);
+    const back = '/pricing';
+    if (!r) { req.session.flash = { type: 'error', msg: 'That code does not exist. Check the spelling.' }; return res.redirect(back); }
+    const u = req.user;
+    if (!u) {
+      req.session.ref = code;
+      if (visitHook) visitHook(req, res, r);
+      req.session.flash = { type: 'ok', msg: `Code ${code} saved. ${discountPct() ? `Create your account and get ${discountPct()}% off your first payment.` : ''}` };
+      return res.redirect(back);
+    }
+    if (r.id === u.id) { req.session.flash = { type: 'error', msg: 'That is your own code.' }; return res.redirect(back); }
+    if (u.referred_by || u.ref_rewarded || u.plan) { req.session.flash = { type: 'error', msg: u.referred_by ? 'A code is already on your account.' : 'Codes are for a first payment only.' }; return res.redirect(back); }
+    db.prepare('UPDATE users SET referred_by = ? WHERE id = ?').run(r.id, u.id);
+    req.session.flash = { type: 'ok', msg: `Code ${code} added.${discountPct() ? ` ${discountPct()}% off your first payment.` : ''}` };
+    res.redirect(back);
+  });
+
   // called by createCustomer
   const attach = (req, userId) => {
     const r = byCode((req.session && req.session.ref) || cookieRef(req));
@@ -61,7 +81,7 @@ function setup(app, { db, page }) {
     const n = db.prepare('SELECT COUNT(*) AS n, SUM(ref_rewarded) AS paid FROM users WHERE referred_by = ?').get(u.id);
     return `<section class="card ref">
       <div class="row between"><h2>Invite a friend, get paid</h2><span class="muted small">${n.n} joined · ${n.paid || 0} paid · <a href="/affiliate">Affiliate</a></span></div>
-      <p>${discountPct() ? `Your friend gets <b>${discountPct()}% off</b> their first payment. ` : ''}${rateText()}</p>
+      <p>${discountPct() ? `Your friend gets <b>${discountPct()}% off</b> their first payment. ` : ''}${rateText(u)}</p>
       <div class="row ref-link"><code class="block" id="ref-link">${esc(link)}</code><button type="button" class="small" data-copy-ref>Copy link</button></div>
       <script>document.querySelector('[data-copy-ref]').addEventListener('click',function(){var b=this,t=document.getElementById('ref-link').textContent;(navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).catch(function(){var a=document.createElement('textarea');a.value=t;document.body.appendChild(a);a.select();document.execCommand('copy');a.remove();}).finally(function(){b.textContent='Copied ✓';setTimeout(function(){b.textContent='Copy link'},1600)})});</script>
     </section>`;

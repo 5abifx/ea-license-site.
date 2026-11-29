@@ -112,7 +112,6 @@ module.exports = function registerLive(app, { db, page, requireUser, requireJour
       guard: { daily, losses: rows.filter((t) => t.net < 0).length, streak, trades: rows.length, maxLosses: 2, maxTrades: 5 },
       news, lastId: rows.length ? rows[rows.length - 1].id : null,
     };
-    req.noSide = true;   // the live screen uses the full width: no side cards
     const qs = (o) => '?' + new URLSearchParams(Object.entries({ account: sel ? sel.account_number : '', ...o }).filter(([, v]) => v)).toString();
     const btn = (attr, label, title) => `<button type="button" class="small secondary" ${attr} title="${title}">${label}</button>`;
     page(req, res, 'Live', `

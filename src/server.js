@@ -293,8 +293,9 @@ const { studentBox: mentorBox } = require('./mentor')(app, { db, page, flash, re
 // guided first run after sign-up + Profile settings (src/onboard.js); stripe is set up further down, so it is looked up at request time
 const onboard = require('./onboard')(app, { db, page, flash, requireUser, trialDays,
   stripe: { on: () => stripe.on(), needsCardTrial: (u) => stripe.needsCardTrial(u) } });
+const free = require('./free')(app, { db, page, isExpired });   // Free plan: limits + upgrade pages (before the members routes)
 require('./study')(app, { db, page, requireUser });   // Study room: screenshots with hand-drawn marks, environments, setups playbook
-require('./journal')(app, { db, page, flash, requireUser, isExpired, cleanAccount, mentorBox, onboard, dna, setJournalAccess: (f) => { journalAccess = f; } });
+require('./journal')(app, { db, page, flash, requireUser, isExpired, cleanAccount, mentorBox, onboard, free, dna, setJournalAccess: (f) => { journalAccess = f; } });
 require('./welcome')(app, { db, requireUser });   // student welcome + journal result reveal
 require('./tour')(app, { db, requireUser });
 require('./look')(app, { db, page, requireUser });
@@ -432,7 +433,7 @@ app.get('/signup', (req, res) => {
   page(req, res, 'Create account', authShell(
     trial ? `${trial}-day free trial` : 'New account',
     trial ? `Start your ${trial}-day free trial` : 'Create your account',
-    trial ? (stripe.cardTrial() ? `Full access to every EA. Add a card to start, you are not charged for ${trial} days. Cancel anytime before.` : `Full access to every EA, no payment needed. After the trial, plans start at ${PRICE_TEXT}.`) : 'Use the same email you paid with so we can match your purchase.', `
+    trial ? (stripe.cardTrial() && !googleOn() ? `Full access to every EA. Add a card to start, you are not charged for ${trial} days. Cancel anytime before.` : googleOn() ? `Full access to every tool for ${trial} days. Sign up with Google, no card needed.` : `Full access to every EA, no payment needed. After the trial, plans start at ${PRICE_TEXT}.`) : 'Use the same email you paid with so we can match your purchase.', `
     ${googleOn() ? `${googleButton(trial ? 'Start free trial with Google' : 'Sign up with Google')}
     <p class="muted">We use your Google account to keep one free trial per person. We only receive your name and email.</p>` : `
     <form method="post" action="/signup">
@@ -450,7 +451,8 @@ app.get('/signup', (req, res) => {
 function createCustomer(req, { name, email, passwordHash, googleSub = null }) {
   const trial = trialDays();
   let info;
-  if (trial && stripe.cardTrial()) {
+  // Google sign-ups skip the card: one Google account per person already keeps it to one trial each
+  if (trial && stripe.cardTrial() && !googleSub) {
     // Card trial: the account exists but nothing works until a card is added in Stripe Checkout,
     // which starts the TRIAL_DAYS free trial (first charge after the trial)
     info = db.prepare(`INSERT INTO users (email, name, password_hash, status, max_accounts, expires_at, trial, google_sub)
@@ -465,12 +467,18 @@ function createCustomer(req, { name, email, passwordHash, googleSub = null }) {
                        VALUES (?, ?, ?, 'active', ?, datetime('now', ?), 1, ?)`)
       .run(email, name, passwordHash, TRIAL_ACCOUNTS, `+${trial} days`, googleSub);
     grantAllActiveEas(info.lastInsertRowid);
-    flash(req, 'ok', `Your ${trial}-day free trial has started. Add your MT5 account below to begin.`);
+    flash(req, 'ok', `Your ${trial}-day free trial has started, no card needed. Connect your platform on My Tools to begin.`);
   } else {
     const status = SIGNUP_MODE === 'open' ? 'active' : 'pending';
     info = db.prepare('INSERT INTO users (email, name, password_hash, status, max_accounts, google_sub) VALUES (?, ?, ?, ?, ?, ?)')
       .run(email, name, passwordHash, status, MAX_ACCOUNTS_DEFAULT, googleSub);
     if (status === 'active') grantAllActiveEas(info.lastInsertRowid);
+  }
+  // a deleted account that already had its free trial does not get a second one (src/csv.js keeps its email / Google id)
+  if (trial && db.prepare("SELECT 1 FROM sqlite_master WHERE name = 'used_trials'").get()
+    && db.prepare('SELECT 1 FROM used_trials WHERE k IN (?, ?)').get('e:' + String(email).toLowerCase(), 'g:' + (googleSub || '-'))) {
+    db.prepare("UPDATE users SET trial = 0, trial_used = 1, expires_at = datetime('now') WHERE id = ?").run(info.lastInsertRowid);
+    flash(req, 'ok', 'Welcome back. Your free trial was already used, so pick a plan to keep going.');
   }
   db.prepare('UPDATE users SET onboard = 0 WHERE id = ?').run(info.lastInsertRowid);   // guided set-up on first visit
   refs.attach(req, Number(info.lastInsertRowid));
@@ -617,7 +625,7 @@ app.get('/dashboard', requireUser, (req, res) => {
 
   const notices = `${needsCard ? cardStepHtml({ trial: trialDays() }) : ''}
   ${expired ? `<div class="notice error"><div><strong>${u.trial ? 'Your free trial has ended.' : 'Your license has expired.'}</strong>
-    Your EAs will stop working until you pick a plan. Plans start at $${PLANS[0].monthly}/month.</div><a class="btn" href="/pricing">See plans</a></div>` : ''}
+    Your EAs and journal auto-sync are paused until you pick a plan. Your journal stays open on the Free plan. Plans start at $${PLANS[0].monthly}/month.</div><a class="btn" href="/pricing">See plans</a></div>` : ''}
   ${u.trial && !expired ? `<div class="notice"><div><strong>Free trial: ${daysLeft(u)} day${daysLeft(u) === 1 ? '' : 's'} left</strong>
     (until ${fmtDate(u.expires_at)} UTC). Pick a plan to keep trading after that.</div><a class="btn" href="/pricing">See plans</a></div>` : ''}
   ${u.expires_at && !expired && !u.trial && !needsCard ? `<p class="muted">${getPlan(u.plan) ? `${esc(getPlan(u.plan).name)} plan (${esc(BILLING[cleanBilling(u.billing)].label.toLowerCase())}) · ` : ''}License valid until ${fmtDate(u.expires_at)} (UTC) · <a href="/pricing">Plans</a></p>` : ''}

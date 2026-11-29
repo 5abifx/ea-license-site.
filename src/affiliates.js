@@ -74,6 +74,9 @@ function setup(app, { db, page, flash, requireUser, requireAdmin, refs }) {
     id INTEGER PRIMARY KEY AUTOINCREMENT, affiliate_id INTEGER NOT NULL, amount REAL NOT NULL,
     method TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL DEFAULT (datetime('now'))
   )`);
+  // creators (influencers): a short code the owner picks (users.ref_code) and their own share (users.aff_rate, % of EA payments)
+  { const ucols = db.prepare('PRAGMA table_info(users)').all().map((c) => c.name);
+    if (!ucols.includes('aff_rate')) db.exec('ALTER TABLE users ADD COLUMN aff_rate REAL'); }
   db.exec('CREATE TABLE IF NOT EXISTS ref_clicks (user_id INTEGER NOT NULL, day TEXT NOT NULL, n INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (user_id, day))');
   db.exec('CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)');
 
@@ -99,7 +102,9 @@ function setup(app, { db, page, flash, requireUser, requireAdmin, refs }) {
       .run(aff.id, member.id, kind, plan || '', paid, amount, `+${Math.max(0, Math.round(rates().hold))} days`);
     return ` Affiliate ${aff.handle ? '@' + aff.handle : aff.email} earns ${money(amount)}.`;
   };
-  const onEaPaid = (member, amount, planId) => (member && member.referred_by && amount > 0 ? addCommission(member, 'ea', planId, amount, amount * rates().ea / 100) : '');
+  // a creator's own rate wins over the default share
+  const eaRateFor = (affId) => { const a = db.prepare('SELECT aff_rate FROM users WHERE id = ?').get(affId); return a && a.aff_rate != null ? a.aff_rate : rates().ea; };
+  const onEaPaid = (member, amount, planId) => (member && member.referred_by && amount > 0 ? addCommission(member, 'ea', planId, amount, amount * eaRateFor(member.referred_by) / 100) : '');
   const onMentorPaid = (member, planId) => (member && member.referred_by ? addCommission(member, 'mentorship', planId, null, rates().mentor) : '');
 
   // money owed to an affiliate: counted, not refunded, not paid yet
@@ -122,7 +127,7 @@ function setup(app, { db, page, flash, requireUser, requireAdmin, refs }) {
     countClick(req, u.id);
   };
   refs.onVisit((req, res, u) => remember(req, res, u));
-  refs.setRateText(() => `You earn <b>${rates().ea}%</b> of every plan payment they make, every month.`);   // /r/CODE also counts and sets the long cookie
+  refs.setRateText((u) => `You earn <b>${u && u.aff_rate != null ? u.aff_rate : rates().ea}%</b> of every plan payment they make, every month.`);   // /r/CODE also counts and sets the long cookie
 
   // ---------- public page ----------
   app.get('/@:handle', (req, res, next) => {
@@ -201,6 +206,7 @@ ${req.user ? (req.user.id === u.id ? '<a class="pf-ghost" href="/profile">Edit m
     const input = (name, label, val, opts = {}) => `<label class="mp-field"><span>${label}</span><span class="mp-inp">${opts.pre ? `<i>${opts.pre}</i>` : ''}<input name="${name}" value="${esc(val || '')}" maxlength="${opts.max || 40}"${opts.ph ? ` placeholder="${esc(opts.ph)}"` : ''}></span></label>`;
     page(req, res, 'My public page', `<link rel="stylesheet" href="/affiliate.css">
 <div class="mp">
+  <p><a href="/appearance#you">← Customize</a></p>
   <div class="mp-head"><div><h1>Your public page</h1><p class="muted">Off until you turn it on. Only what you pick here is shown.</p></div>
     ${u.profile_on && u.handle ? `<a class="btn" href="/@${esc(u.handle)}" target="_blank" rel="noopener">Open my page ↗</a>` : ''}</div>
   <form method="post" action="/profile" class="mp-grid">
@@ -348,6 +354,11 @@ ${req.user ? (req.user.id === u.id ? '<a class="pf-ghost" href="/profile">Edit m
     const top = db.prepare(`SELECT a.id, a.email, a.handle, COUNT(*) AS n, SUM(m.plan != '' OR m.mentor_plan != '') AS paid,
         (SELECT COALESCE(SUM(amount), 0) FROM commissions c WHERE c.affiliate_id = a.id AND c.status = 'ok') AS earned
       FROM users m JOIN users a ON a.id = m.referred_by GROUP BY a.id ORDER BY earned DESC, n DESC LIMIT 50`).all();
+    const creators = db.prepare(`SELECT a.id, a.email, a.handle, a.ref_code, a.aff_rate,
+        (SELECT COUNT(*) FROM users m WHERE m.referred_by = a.id) AS n,
+        (SELECT COUNT(*) FROM users m WHERE m.referred_by = a.id AND (m.plan != '' OR m.mentor_plan != '')) AS paid,
+        (SELECT COALESCE(SUM(amount), 0) FROM commissions c WHERE c.affiliate_id = a.id AND c.status = 'ok') AS earned
+      FROM users a WHERE a.aff_rate IS NOT NULL ORDER BY earned DESC, n DESC`).all();
     const who = (id, email, handle) => `<a href="/admin/users/${id}">${handle ? '@' + esc(handle) : esc(email || 'deleted user')}</a>`;
     const num = (name, label, val, unit, pre) => `<label class="mp-field"><span>${label}</span><span class="mp-inp">${pre ? `<i>${pre}</i>` : ''}<input name="${name}" value="${val}" inputmode="decimal">${unit ? `<i>${unit}</i>` : ''}</span></label>`;
     page(req, res, 'Affiliates', `<link rel="stylesheet" href="/affiliate.css">
@@ -381,6 +392,18 @@ ${req.user ? (req.user.id === u.id ? '<a class="pf-ghost" href="/profile">Edit m
         <td>${c.status === 'ok' && !c.payout_id ? `<form method="post" action="/admin/affiliates/c/${c.id}/void" class="inline"><button class="small secondary" title="The member was refunded or charged back">Refunded</button></form>` : ''}</td></tr>`).join('')}
     </tbody></table></div>` : '<p class="muted">No commissions yet. They appear here by themselves when someone who joined through a link pays.</p>'}
   </section>
+  <section class="mp-glass" id="creators">
+    <div class="mp-head"><h2>Creators</h2></div>
+    <p class="muted small">Give an influencer a short code they can say in a video, like JOHN. Their audience types it on the pricing page, or opens 5abifx.com/r/JOHN. Either way the sign-up is theirs, the friend's discount applies and they earn their own share. Leave the share empty to use the default ${R.ea}%.</p>
+    <form method="post" action="/admin/affiliates/creator" class="row" style="flex-wrap:wrap;gap:8px">
+      <input name="email" type="email" required placeholder="Creator's account email" aria-label="Creator's account email" style="flex:2;min-width:200px">
+      <input name="code" required pattern="[A-Za-z0-9]{4,16}" placeholder="Code, e.g. JOHN" aria-label="Code" style="flex:1;min-width:120px;text-transform:uppercase">
+      <input name="rate" inputmode="decimal" placeholder="Share % (empty = ${R.ea})" aria-label="Share of EA payments in %" style="flex:1;min-width:120px">
+      <button class="small">Save creator</button>
+    </form>
+    ${creators.length ? `<div class="table-wrap"><table><thead><tr><th>Creator</th><th>Code</th><th class="r">Share</th><th class="r">Signed up</th><th class="r">Paid</th><th class="r">Earned</th></tr></thead><tbody>
+      ${creators.map((c) => `<tr><td>${who(c.id, c.email, c.handle)}</td><td><code>${esc(c.ref_code)}</code></td><td class="r">${c.aff_rate}%</td><td class="r">${c.n}</td><td class="r">${c.paid || 0}</td><td class="r">${money(c.earned)}</td></tr>`).join('')}</tbody></table></div>` : ''}
+  </section>
   <section class="mp-glass">
     <h2>Affiliates</h2>
     ${top.length ? `<div class="table-wrap"><table><thead><tr><th>Affiliate</th><th class="r">Signed up</th><th class="r">Paid</th><th class="r">Earned so far</th></tr></thead><tbody>
@@ -397,6 +420,22 @@ ${req.user ? (req.user.id === u.id ? '<a class="pf-ghost" href="/profile">Edit m
     }
     flash(req, 'ok', 'Affiliate settings saved.');
     res.redirect('/admin/affiliates');
+  });
+
+  // make (or update) a creator: their own short code and share
+  app.post('/admin/affiliates/creator', requireAdmin, (req, res) => {
+    const email = String(req.body.email || '').trim().toLowerCase();
+    const code = String(req.body.code || '').trim().toUpperCase();
+    const rateIn = String(req.body.rate ?? '').replace(/[^0-9.]/g, '');
+    const u = db.prepare('SELECT id, email FROM users WHERE lower(email) = ?').get(email);
+    if (!u) { flash(req, 'error', `No account with ${email}. Ask the creator to sign up first (free), then add them here.`); return res.redirect('/admin/affiliates#creators'); }
+    if (!/^[A-Z0-9]{4,16}$/.test(code)) { flash(req, 'error', 'The code needs 4 to 16 letters or numbers.'); return res.redirect('/admin/affiliates#creators'); }
+    const taken = db.prepare('SELECT id FROM users WHERE ref_code = ? AND id != ?').get(code, u.id);
+    if (taken) { flash(req, 'error', `${code} is already someone else's code.`); return res.redirect('/admin/affiliates#creators'); }
+    const rate = rateIn === '' ? rates().ea : Math.min(90, Math.max(0, Math.round(Number(rateIn) * 100) / 100));
+    db.prepare('UPDATE users SET ref_code = ?, aff_rate = ? WHERE id = ?').run(code, rate, u.id);
+    flash(req, 'ok', `${u.email} is a creator: code ${code}, ${rate}% of every plan payment. Their link: /r/${code}`);
+    res.redirect('/admin/affiliates#creators');
   });
 
   app.post('/admin/affiliates/:id/paid', requireAdmin, (req, res) => {

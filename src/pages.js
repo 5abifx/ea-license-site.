@@ -5,7 +5,7 @@ const seo = require('./seo');
 module.exports = function pages(app, { page, trialDays, PRICE_TEXT, PAID_DAYS, TRIAL_ACCOUNTS, MAX_ACCOUNTS_DEFAULT }) {
   const CONTACT_URL = process.env.CONTACT_URL || process.env.PAYMENT_URL || '';
   const contact = (text) => (CONTACT_URL ? `<a href="${esc(CONTACT_URL)}" target="_blank" rel="noopener">${esc(text)}</a>` : esc(text));
-  const updated = '5 November 2026';
+  const updated = '28 November 2026';
   const name = esc(SITE_NAME);
 
   app.get('/robots.txt', (req, res) => {
@@ -21,14 +21,20 @@ module.exports = function pages(app, { page, trialDays, PRICE_TEXT, PAID_DAYS, T
     const trial = trialDays();
     const qa = [
       ...(trial ? [
-        ['How does the free trial work?', `Create an account and you get ${trial} days of full access to every ${name} EA straight away. No payment details are needed to start.`],
+        ['How does the free trial work?', `Create an account and you get ${trial} days of full access to every ${name} tool: the Trade Journal, KATANA and every EA. Sign up with Google and no card is needed.`],
         ['What happens when the trial ends?', `The EA stops opening trades on your account. To keep using it, pick a plan on the <a href="/pricing">pricing page</a> (from ${esc(PRICE_TEXT)}) and we reactivate your license.`],
         ['Can I get a second free trial?', 'No. Each MT5 account number can only be used for one free trial, even with a different email.'],
       ] : []),
+      ['Is there a free plan?', 'Yes. The Free plan lets you log trades by hand or import a CSV file, with the calendar, basic stats and share cards on 1 account. Paid plans add auto-sync from MT5, NinjaTrader 8 and Quantower, Insights, the Desk and Live screen.'],
+      ['Which platforms does the Trade Journal work with?', 'MetaTrader 5, NinjaTrader 8 and Quantower. Each has its own small add-on on My Tools and they all use the same journal key. You can also log trades by hand or import a CSV file from any platform.'],
+      ['Does MT5 have to stay open for the journal?', 'Only for trades to arrive live. When you open MT5 again, the Journal EA also sends every trade closed while it was off (up to a year back), so nothing is missed. A VPS is not needed for the journal.'],
+      ['Who can see my trades?', 'Only you. Nothing is public unless you switch on your public page or post a share card yourself. Account numbers and broker are never shown on cards or public pages.'],
+      ['Can I add trades by hand or import them?', 'Yes. Use Log a trade in the Journal menu for one trade, or import a CSV file (from your broker, another journal or a spreadsheet) for many at once.'],
+      ['Can I download or delete my data?', 'Yes. Under Account → Profile you can download every trade as a CSV file and delete your account and all its data yourself.'],
       ['How do I pay?', `Use the Subscribe button in your dashboard, or ${contact('contact us')}. Once your payment is confirmed we extend your license by ${PAID_DAYS} days.`],
       ['How many MT5 accounts can I use?', `${trial ? `${TRIAL_ACCOUNTS} during the trial and ` : ''}up to ${MAX_ACCOUNTS_DEFAULT} on a paid plan. Add and remove account numbers yourself in the dashboard.`],
       ['Can I change broker or account?', 'Yes. Remove the old account number in your dashboard and add the new one. The EA works on the new account within the hour.'],
-      ['Which platform does it run on?', 'MetaTrader 5 (MT5). The EA needs MT5 to stay open, so most traders run it on a VPS.'],
+      ['Which platform does KATANA run on?', 'MetaTrader 5 (MT5). KATANA needs MT5 to stay open to protect your account, so most traders run it on a VPS.'],
       ['How do I install the EA?', 'Download it from your dashboard, copy it into MT5 (File → Open Data Folder → MQL5 → Experts), allow WebRequest for this website under Tools → Options → Expert Advisors, then attach it to a chart. The dashboard shows the exact URL to allow.'],
       ['My prop firm blocks the EA ("AutoTrading disabled by server").', 'Many prop firms switch EA trading off until you ask. Use our <a href="/help/ea-blocked">ready-to-send support email</a>: fill in your account and copy it to their support. On FundedNext, EAs need their paid EA add-on (about $5) first.'],
       ['What does KATANA Shield do?', 'When your daily loss or max drawdown is reached (open trades count), KATANA closes every trade on the account, deletes pending orders and locks trading: until tomorrow for the daily limit, and until you unlock it for max drawdown. It stops a small safety buffer before your firm\'s limit. Turn it on or off under SETTINGS → SHIELD.'],
@@ -57,17 +63,17 @@ module.exports = function pages(app, { page, trialDays, PRICE_TEXT, PAID_DAYS, T
       <p class="muted">Last updated ${updated}</p>
       <p>These terms apply when you create an account on this website or use any ${name} Expert Advisor ("EA"). By signing up you agree to them.</p>
       <h2>1. What you get</h2>
-      <p>A personal, non-transferable license to run the ${name} EAs assigned to your account on the MT5 account numbers you register, for as long as your license is active. You may not share, resell, copy, decompile or modify the EA files.</p>
+      <p>A personal, non-transferable license to use the ${name} website, Trade Journal and the EAs and add-ons assigned to your account (MetaTrader 5, NinjaTrader 8, Quantower) on the trading accounts you register, for as long as your plan is active. The Free plan has no end date but fewer features. You may not share, resell, copy, decompile or modify the EA files.</p>
       <h2>2. Free trial</h2>
-      <p>New accounts may receive a free trial for a limited number of days. One trial is allowed per person and per MT5 account number. We may end a trial early if we see abuse, such as multiple accounts.</p>
+      <p>New accounts may receive a free trial for a limited number of days, with or without a card. One trial is allowed per person, per Google account and per trading account. We may end a trial early if we see abuse, such as multiple accounts.</p>
       <h2>3. Price and payment</h2>
       <p>After any trial, access costs the price of your plan shown on the <a href="/pricing">pricing page</a> (from ${esc(PRICE_TEXT)}), paid in advance. Each payment extends your license by ${PAID_DAYS} days, or 365 days on annual billing. Prices may change; a change applies from your next payment.</p>
       <h2>4. Cancellation. All payments are final, no refunds</h2>
-      <p>You can cancel at any time from your dashboard (Manage billing). Cancelling stops future renewals; you keep access until the end of the period you already paid for. Because you can test every EA and the Trade Journal during the free trial, <strong>every payment is final and non-refundable</strong>, in full or in part, once it is made. This includes renewals you forgot to cancel, unused time, accounts you stopped trading, prop firm or broker rules that block EAs, and trading losses.</p>
+      <p>You can cancel at any time from your dashboard (Manage billing). Cancelling stops future renewals; you keep access until the end of the period you already paid for. Because you can test every EA and the Trade Journal during the free trial and on the Free plan, <strong>every payment is final and non-refundable</strong>, in full or in part, once it is made. This includes renewals you forgot to cancel, unused time, accounts you stopped trading, prop firm or broker rules that block EAs, and trading losses.</p>
       <h2>4a. Chargebacks and disputes</h2>
       <p>You agree to contact us first about any problem and not to open a chargeback or payment dispute for a payment covered by these terms. If a dispute is opened, we may share these terms, your acceptance record (date, time, plan, IP address and device), your license checks and your journal activity with the payment provider, and we may suspend your licenses while it is open.</p>
       <h2>4b. Trade Journal</h2>
-      <p>The Trade Journal, Insights, edge score, prop firm guard and share cards are tools to review your own trading. Their numbers come from what your MT5 account and the Journal EA send, and may be incomplete or delayed. They are not financial advice or a guarantee of prop firm rules; always check your firm's own dashboard. You are responsible for what you share publicly from your journal.</p>
+      <p>The Trade Journal, Insights, edge score, prop firm guard and share cards are tools to review your own trading. Their numbers come from what your trading platform and the journal add-on send, or what you log or import yourself, and may be incomplete or delayed. They are not financial advice or a guarantee of prop firm rules; always check your firm's own dashboard. You are responsible for what you share publicly from your journal.</p>
       <h2>5. Trading risk</h2>
       <p>Trading forex, CFDs and other leveraged products carries a high level of risk and may not be suitable for you. You can lose some or all of your money. ${name} provides software, not financial advice. Past or simulated performance does not guarantee future results. You alone decide whether and how to use the EA and you are responsible for all trades on your accounts.</p>
       <h2>6. Availability</h2>
@@ -88,9 +94,13 @@ module.exports = function pages(app, { page, trialDays, PRICE_TEXT, PAID_DAYS, T
       <p class="muted">Last updated ${updated}</p>
       <h2>What we collect</h2>
       <ul>
-        <li><strong>Account details:</strong> your name, email address and a securely hashed password.</li>
-        <li><strong>License data:</strong> the MT5 account numbers you register and when the EA last checked its license.</li>
-        <li><strong>Trade journal</strong> (only if you use it): the trade details the Trade Journal EA sends.</li>
+        <li><strong>Account details:</strong> your name, email address and a securely hashed password. If you sign in with Google we receive only your name, email and Google account ID.</li>
+        <li><strong>License data:</strong> the trading account numbers or names you register (MetaTrader 5, NinjaTrader 8, Quantower) and when a tool last checked its license.</li>
+        <li><strong>Trade journal</strong> (only if you use it): the trades your journal add-on sends, trades you log by hand or import from a file, and your notes, tags, plans, goals and set-up answers.</li>
+        <li><strong>Pictures you add:</strong> chart screenshots, share cards you save, your profile picture and screenshots attached to a bug report. Pictures and clips you pick only as a background stay in your own browser and are never uploaded.</li>
+        <li><strong>Public page</strong> (only if you switch it on): the username, bio, social links and trades you choose to show. Account numbers, broker and email are never shown.</li>
+        <li><strong>Affiliates and creators</strong> (only if you take part): who joined through your link or code, their payments and your share, and the payout details you give us.</li>
+        <li><strong>Agreement records:</strong> when you accept the terms before paying, the date, plan, IP address and device.</li>
         <li><strong>Technical data:</strong> IP addresses in server logs and for rate limiting sign-in attempts.</li>
       </ul>
       <h2>Why we use it</h2>
@@ -99,11 +109,13 @@ module.exports = function pages(app, { page, trialDays, PRICE_TEXT, PAID_DAYS, T
       <p>We use a single cookie to keep you signed in. It is required for the site to work, so there is no cookie banner. The same cookie holds a random visitor number so we can count how many people open our pages and which link brought them (no IP address is stored and nothing is shared). We do not use advertising or third-party tracking cookies.</p>
       <p>To keep bots out, the sign-up form (and the sign-in form after a few wrong passwords) may show a quick check by Cloudflare Turnstile. It does not track you for advertising.</p>
       <h2>Payments</h2>
-      <p>Payments are handled by the payment provider you choose at checkout, under their own privacy policy. We do not see or store your card details.</p>
+      <p>Payments are handled by Stripe (or the payment provider you choose at checkout), under their own privacy policy. We do not see or store your card details.</p>
+      <h2>Who else handles it</h2>
+      <p>The site runs on Render (hosting) behind Cloudflare. Google handles Google sign-in, Stripe handles payments and Cloudflare Turnstile checks for bots. Each only gets what it needs to do that job. Mentors you choose to share your journal with in Mentor Mode can see it; account numbers stay masked.</p>
       <h2>How long we keep it</h2>
-      <p>While your account exists. Records of MT5 accounts that used a free trial are kept to prevent repeat trials.</p>
+      <p>While your account exists. When you delete your account, your journal, pictures and settings are deleted with it. Records of trading accounts that used a free trial, payments and agreement records are kept as long as the law or a payment dispute needs them.</p>
       <h2>Your rights</h2>
-      <p>You can ask us for a copy of your data, to correct it or to delete your account. ${contact('Contact us')} to do so.</p>
+      <p>Under Account → Profile you can download all your trades as a CSV file and delete your account yourself. You can also ask us for a copy of your data or to correct it: ${contact('contact us')}.</p>
       <h2>Changes</h2>
       <p>We may update this policy. The date at the top shows the latest version.</p>
     </div>`));
@@ -120,4 +132,4 @@ module.exports = function pages(app, { page, trialDays, PRICE_TEXT, PAID_DAYS, T
     </div>`);
   });
 };
-module.exports.TERMS_VERSION = '2026-11-05';   // change when the terms change (saved with each buyer's acceptance)
+module.exports.TERMS_VERSION = '2026-11-28';   // change when the terms change (saved with each buyer's acceptance)

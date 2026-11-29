@@ -108,7 +108,7 @@
     $('#apMotion').setAttribute('aria-checked', S.motion);
     $$('#apPaint button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.v === (S.paint || 'original')));
     $$('#apCar button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.v === (S.car || 'hyper')));
-    $$('#apSide button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.v === (S.side || 'pin')));
+    $$('#apSide button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.v === (S.side || (screen.width >= 1920 ? 'pin' : 'slide'))));
     $$('#apCalm button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === (S.calm ? '1' : '0'))));
     [['apDepth', 'depth'], ['apDim', 'dim'], ['apBlur', 'blur']].forEach(([id, k]) => { const el = $('#' + id); $('#' + id + 'O').textContent = S[k]; el.style.setProperty('--v', (S[k] - el.min) / (el.max - el.min) * 100 + '%'); });
     if (S.bg === 'colour') $('#apColourTh').style.background = S.colour;

@@ -3,7 +3,7 @@ const BRAND = process.env.BRAND || '5ABI.FX';
 // lowest plan price, e.g. "$12/month" (plans live in src/plans.js)
 const PRICE_TEXT = `$${Math.min(...require('./plans').PLANS.map((p) => p.monthly))}/month`;
 // Free trial for new sign ups (read on each request so it can be changed without code edits). 0 = no trial.
-const trialDays = () => Math.max(0, Number(process.env.TRIAL_DAYS ?? 15) || 0);
+const trialDays = () => Math.max(0, Number(process.env.TRIAL_DAYS ?? 7) || 0);
 
 function esc(v) {
   return String(v ?? '')
@@ -58,6 +58,8 @@ function planPill(u) {
   const plan = require('./plans').getPlan(u.plan);
   const name = u.is_admin && !u.plan ? 'Owner' : u.trial ? 'Free trial' : plan ? plan.name : 'Member';
   const noCard = require('./stripe').needsCardTrial(u);
+  // no plan or trial running = the Free plan (src/free.js): the pill offers the upgrade
+  if (!u.is_admin && u.status === 'active' && expired) return '<a class="tb-plan" href="/pricing?plan=journal" title="You are on the Free plan">Free <i class="warn">Upgrade</i></a>';
   const state = u.status === 'pending' ? ['warn', 'Waiting'] : noCard ? ['warn', 'Add card'] : expired ? ['bad', 'Expired'] : ['ok', 'Active'];
   return `<a class="tb-plan" href="/pricing" title="Your plan">${esc(name)} <i class="${state[0]}">${state[1]}</i></a>`;
 }
@@ -157,15 +159,12 @@ function appShell(req, u, flashHtml, body, title) {
       ${tile('/journal/insights', 'insights', 'Insights', 'Edge score, leaks, what works', jOn.ins)}
       ${tile('/journal/studio', 'studio', 'Share Studio', 'Cards and clips for socials', jOn.studio)}
       ${mentor ? tile('/journal/mentor', 'chat', 'Mentor review', 'Questions on your trades', jOn.mentor, req.mentorNew) : ''}` : '';
-  const accountTiles = `${tile('/settings', 'user', 'Trading profile', 'Accounts and prop firm rules', on('/settings'))}
-      ${tile('/appearance', 'paint', 'Appearance', 'Background, panels, accent', on('/appearance'))}
+  const accountTiles = `${tile('/settings', 'user', 'Trading profile', 'Your trading answers, download or delete your data', on('/settings'))}
+      ${tile('/appearance', 'paint', 'Customize', 'Looks, picture, my page, accessibility', on('/appearance') || on('/profile'))}
       ${u.is_admin ? tile('/mentorship', 'cap', 'Mentorship', 'The live programme (hidden from members)', on('/mentorship')) : ''}
       ${tile('/pricing', 'plans', 'Plans', 'Your plan and billing', on('/pricing'))}
-      ${tile('/profile', 'user', 'My page', 'Your public trader page', on('/profile'))}
-      <a class="tb-tile" href="#avatar" data-av-open>${cap('user')}<b>Profile picture</b><small>Photo, picture or letter</small></a>
       ${tile('/affiliate', 'gift', 'Affiliate', 'Share and earn', on('/affiliate'))}
-      ${u.google_sub ? '' : tile('/password', 'lock', 'Password', 'Change your password', on('/password'))}
-      <a class="tb-tile" href="#accessibility" data-a11y-open>${cap('a11y')}<b>Accessibility</b><small>Colour-blind colours, text, cursor</small></a>`;
+      ${u.google_sub ? '' : tile('/password', 'lock', 'Password', 'Change your password', on('/password'))}`;
   const helpTiles = `<a class="tb-tile" href="/?install=1" data-install style="display:none">${cap('app')}<b>Get the app</b><small>Add 5ABI.FX to your phone</small></a>
       <a class="tb-tile${on('/whats-new') ? ' on' : ''}" href="/whats-new" data-wn-open>${cap('news', wnNew)}<b>What's new</b><small>${wnNew ? `${wnNew} new for you` : 'Latest updates'}</small></a>
       ${tile('/faq', 'help', 'Help &amp; FAQ', 'Answers and guides', on('/faq'))}
@@ -221,7 +220,7 @@ function appShell(req, u, flashHtml, body, title) {
   <nav class="tb-dock tb-glass" aria-label="Phone menu">
     ${req.hasJournal ? `${dock('/journal', 'journal', 'Journal', journalOn && !on('/journal/log'))}${dock('/journal/insights', 'insights', 'Insights', jOn.ins)}
     <a class="tb-plus${on('/journal/log') ? ' on' : ''}" href="/journal/log" aria-label="Log a trade"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></a>
-    ${dock('/journal/desk', 'desk', 'Desk', jOn.desk)}` : `${dock('/dashboard', 'eas', 'My Tools', on('/dashboard'))}${dock('/appearance', 'paint', 'Appearance', on('/appearance'))}`}
+    ${dock('/journal/desk', 'desk', 'Desk', jOn.desk)}` : `${dock('/dashboard', 'eas', 'My Tools', on('/dashboard'))}${dock('/appearance', 'paint', 'Customize', on('/appearance'))}`}
     <button type="button" class="tb-dk" data-tbp="m" aria-expanded="false" aria-controls="tbp-m"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="19" cy="12" r="1.7"/></svg><span>More</span></button>
   </nav>
   <div class="tb-scrim" data-tb-close></div>

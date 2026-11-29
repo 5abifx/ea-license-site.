@@ -21,11 +21,15 @@ const JOURNAL_CODE = process.env.JOURNAL_EA_CODE || 'JOURNAL';
 const PLATFORMS = ['MT5', 'NinjaTrader', 'Quantower'];   // what the journal plugins send as "platform"
 const KEEP_IF_EDITED = ['sl', 'r', 'risk_money', 'risk_pct'];   // columns the trader can correct
 
-module.exports = function registerJournal(app, { db, page, flash, requireUser, isExpired, cleanAccount, mentorBox, setJournalAccess, onboard, dna }) {
+module.exports = function registerJournal(app, { db, page, flash, requireUser, isExpired, cleanAccount, mentorBox, setJournalAccess, onboard, free, dna }) {
   TP.init(db);
-  const hasJournal = (u) => !!u && (u.is_admin || (u.status === 'active' && !isExpired(u) && !!db.prepare(`
+  // the journal pages: also on the Free plan (expired, src/free.js limits it); auto-sync only with a plan or trial running
+  const hasJournal = (u) => !!u && (u.is_admin || (u.status === 'active' && !!db.prepare(`
     SELECT 1 FROM user_eas ue JOIN eas e ON e.id = ue.ea_id
     WHERE ue.user_id = ? AND e.code = ? AND e.active = 1`).get(u.id, JOURNAL_CODE)));
+
+  const syncOk = (u) => !!u && (u.is_admin || (hasJournal(u) && !isExpired(u)));
+  const NO_SYNC = 'Auto-sync needs a paid plan. You are on the Free plan: upgrade at 5abifx.com/pricing';
 
   const ensureKey = (u) => {
     if (u.journal_key) return u.journal_key;
@@ -42,7 +46,7 @@ module.exports = function registerJournal(app, { db, page, flash, requireUser, i
     if (req.hasJournal) return next();
     page(req, res, 'Trade Journal', `
       <div class="card narrow"><h1>Trade Journal</h1>
-      <p>The Trade Journal is not part of your license yet. Contact us to add it to your account.</p></div>`);
+      <p>The Trade Journal is not part of your plan yet. It comes with every plan, from the Journal plan up.</p><p><a class="btn" href="/pricing">See plans</a></p></div>`);
   };
 
   // ---------- API: the EA sends one closed trade ----------
@@ -70,6 +74,7 @@ module.exports = function registerJournal(app, { db, page, flash, requireUser, i
     const u = b.key ? db.prepare('SELECT * FROM users WHERE journal_key = ?').get(String(b.key)) : null;
     if (!u) return fail(403, 'Wrong journal key');
     if (!hasJournal(u)) return fail(403, 'Trade Journal license is not active');
+    if (!syncOk(u)) return fail(402, NO_SYNC);
     if (!db.prepare('SELECT 1 FROM accounts WHERE user_id = ? AND account_number = ?').get(u.id, account)) return fail(403, `Account ${account} is not on your dashboard`);
     const n = (v) => (Number.isFinite(Number(v)) ? Number(v) : null);
     const side = String(p.side || '').toUpperCase() === 'SELL' ? 'SELL' : 'BUY', dir = side === 'SELL' ? -1 : 1;
@@ -97,6 +102,7 @@ module.exports = function registerJournal(app, { db, page, flash, requireUser, i
     const u = db.prepare('SELECT * FROM users WHERE journal_key = ?').get(String(b.key || ''));
     if (!u || !b.key) return fail(403, 'Wrong journal key');
     if (!hasJournal(u)) return fail(403, 'Trade Journal license is not active');
+    if (!syncOk(u)) return fail(402, NO_SYNC);
     if (!db.prepare('SELECT 1 FROM accounts WHERE user_id = ? AND account_number = ?').get(u.id, account)) {
       return fail(403, `Account ${account} is not registered on your dashboard`);
     }
@@ -372,6 +378,7 @@ module.exports = function registerJournal(app, { db, page, flash, requireUser, i
       : `<p class="small muted desk-hint">Trading a prop firm? <a href="/journal/insights?tab=prop${sel ? '&account=' + encodeURIComponent(sel.account_number) : ''}">Add its rules</a> to see the room left today, the room to max loss and the target on this page.</p>`;
 
     page(req, res, 'Trade Journal', `
+    ${free ? free.strip(u) : ''}
     <div class="row between page-head"><h1>Trade Journal</h1>
       <span class="head-btns"><button type="button" class="small secondary replay-btn" data-replay title="Play the opening animation again">↻ Replay</button><a class="btn small secondary" href="/journal/plan">Plan a trade</a><a class="btn small lt-logbtn" href="/journal/log">+ Log trade</a>${accts.length ? `<a class="btn small" href="/journal/report${qs({})}" title="A picture of this month's results to share, like the trade cards">Share report</a>` : ''}
       <button type="button" class="small secondary priv-toggle" aria-pressed="false" title="Hides account numbers, broker servers, your name and the journal key, so you can screenshot this page">Hide private info</button></span></div>
@@ -684,7 +691,7 @@ module.exports = function registerJournal(app, { db, page, flash, requireUser, i
 
   // the Desk: mistake forecast, today's rules, day map, next trade check, you vs your rules
   // second-screen live view (src/live.js); before /journal/:id
-  require('./live')(app, { db, page, requireUser, requireJournal, scope, acctBar, desk, prep, DESK_COLS, PROP_COLS, limitsOf, hasJournal });
+  require('./live')(app, { db, page, requireUser, requireJournal, scope, acctBar, desk, prep, DESK_COLS, PROP_COLS, limitsOf, hasJournal: syncOk });
 
   app.get('/journal/desk', requireUser, requireJournal, (req, res) => {
     const u = req.user;
@@ -907,7 +914,8 @@ module.exports = function registerJournal(app, { db, page, flash, requireUser, i
 
   const getTrade = (req) => db.prepare('SELECT * FROM journal_trades WHERE id = ? AND user_id = ?').get(req.params.id, req.user.id);
 
-  const LTR = LT.routes(app, { db, page, flash, requireUser, requireJournal, money });
+  const LTR = LT.routes(app, { db, page, flash, requireUser, requireJournal, money, free });
+  require('./csv')(app, { db, page, flash, requireUser, requireJournal, free });   // CSV export / import, delete my account
 
   app.get('/journal/:id', requireUser, requireJournal, (req, res) => {
     const t = getTrade(req);
