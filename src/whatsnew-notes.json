@@ -28,5 +28,7 @@
   { "id": "2026-11-29-verified-tick", "name": "Verified tick is automatic", "line": "Shows only on trades synced from MT5", "link": "/journal/studio", "icon": "shield" },
   { "id": "2026-11-29-gallery-side", "name": "Gallery beside your card", "line": "Share Studio fits one screen, no scrolling", "link": "/journal/studio", "icon": "video" },
   { "id": "2026-11-29-copier", "name": "5ABI Copier", "line": "Copy trades to every account, each with its limits", "link": "/copier", "icon": "split" },
-  { "id": "2026-11-29-copier-phone", "name": "Copier on your phone", "line": "Pause or close every copy from the Copier page", "link": "/copier", "icon": "phone" }
+  { "id": "2026-11-29-copier-phone", "name": "Copier on your phone", "line": "Pause or close every copy from the Copier page", "link": "/copier", "icon": "phone" },
+  { "id": "2026-11-29-day-plan", "name": "Day plan", "line": "Write your plan before the open: Plan A and B", "link": "/journal/day", "icon": "note" },
+  { "id": "2026-11-29-day-review", "name": "Plan vs execution", "line": "Review the day: was it the plan or the click?", "link": "/journal/day?tab=post", "icon": "chart" }
 ]
