@@ -147,6 +147,23 @@ module.exports = function invites(app, { db, page, flash, requireAdmin, startTri
     res.redirect(msg ? '/journal/desk' : `/i/${esc(req.params.token)}`);
   });
 
+  // the ready-to-send invite text (DM, email, WhatsApp): first name, trial length, the link at the end
+  const message = (inv, link) => {
+    const first = inv.max_uses > 1 ? '' : String(inv.label || '').split(/[\s(]+/)[0];
+    return [`Hey${first ? ' ' + first : ''} 👋`,
+      '',
+      "We're the team behind 5ABI.FX, and we'd love you to be one of the first to try it.",
+      "We're hand-picking a few of the best traders in the community, and you're one of them.",
+      '',
+      `Your invite gives you ${inv.days} days of Pro: trade journal, KATANA risk manager, Share Studio, Copier and Insights. No card, nothing to pay.`,
+      '',
+      "Have a look around and tell us what you think. Your feedback shapes what we build next.",
+      '',
+      `Sign in with Google here: ${link}`,
+      '',
+      '- The 5ABI.FX team'].join('\n');
+  };
+
   // ---------- Admin > Invites ----------
   app.get('/admin/invites', requireAdmin, (req, res) => {
     const rows = db.prepare('SELECT * FROM invites ORDER BY id DESC LIMIT 200').all();
@@ -159,15 +176,19 @@ module.exports = function invites(app, { db, page, flash, requireAdmin, startTri
       if (n >= inv.max_uses) return '<span class="tag ok">Used</span>';
       return '<span class="tag warn">Waiting</span>';
     };
+    let firstOpen = true;   // the newest working link shows its message open
     const list = rows.map((inv) => {
       const who = used.all(inv.id);
       const c = creatorOf(inv);
       const link = `${host}/i/${inv.token}`;
       const open = !problem(inv);
+      const msgOpen = open && firstOpen; if (open) firstOpen = false;
       return `<article class="inv-row">
         <div class="inv-top"><b>${esc(inv.label || 'Invite')}</b> ${state(inv, who.length)}
           <span class="muted small">${inv.days}-day Pro · ${who.length}/${inv.max_uses} used${inv.expires_at ? ` · link ends ${esc(inv.expires_at.slice(0, 10))}` : ''}${c ? ` · creator ${esc(c.ref_code || c.handle || c.email)}` : ''}</span></div>
-        ${open ? `<div class="inv-link"><code>${esc(link)}</code><button type="button" class="small" data-copy="${esc(link)}">Copy link</button></div>` : ''}
+        ${open ? `<div class="inv-link"><code>${esc(link)}</code><button type="button" class="small" data-copy="${esc(link)}">Copy link</button></div>
+        <details class="inv-msg"${msgOpen ? " open" : ""}><summary>Message to send with it</summary><p>${esc(message(inv, link)).replace(/\n/g, '<br>')}</p>
+          <button type="button" class="small" data-copy="${esc(message(inv, link))}">Copy message + link</button></details>` : ''}
         ${who.length ? `<ul class="inv-who">${who.map((w) => `<li><a href="/admin/users/${w.id}">${esc(w.name || w.email)}</a> <span class="muted small">joined ${esc(fmtDate(w.at).slice(0, 10))} · ${w.plan ? `paying (${esc(w.plan)})` : w.expires_at && new Date(w.expires_at + 'Z') > new Date() ? `trial ends ${esc(w.expires_at.slice(0, 10))}` : 'trial ended'}</span></li>`).join('')}</ul>` : ''}
         ${open ? `<form method="post" action="/admin/invites/${inv.id}/stop" class="inline"><button class="small secondary">Stop link</button></form>` : ''}
       </article>`;
