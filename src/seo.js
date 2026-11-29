@@ -7,6 +7,8 @@ const { PLANS } = require('./plans');
 
 const SITE_URL = (process.env.SITE_URL || 'https://5abifx.com').replace(/\/+$/, '');
 const BRAND = '5ABI.FX';
+// how people type the brand into Google (5ABI is said "Punjabi"): listed so a search for any of them finds the site
+const ALT_NAMES = ['Punjabi FX', 'PunjabiFX', '5ABI FX', '5ABIFX', '5abifx.com'];
 
 const priceLine = () => PLANS.map((p) => `${p.name} $${p.monthly}`).join(', ');
 const trialBit = (s) => (trialDays() ? s : '');
@@ -14,8 +16,8 @@ const trialBit = (s) => (trialDays() ? s : '');
 // path -> { title, desc } (functions so plan prices and the trial follow the live settings)
 const META = {
   '/': () => ({
-    title: `${BRAND} · MT5 Risk Manager, Trade Journal & Mentorship`,
-    desc: `Your rules, enforced on every trade. KATANA guards your daily loss, drawdown and news. The journal logs every MT5 trade for you.${trialBit(' Free trial.')}`,
+    title: `${BRAND} (Punjabi FX) · MT5 Journal, Risk Manager & Copier`,
+    desc: `${BRAND} (Punjabi FX): automatic MT5 trade journal, KATANA risk manager, trade copier, day plan, insights and share cards for prop firm traders.${trialBit(' Free trial.')}`,
   }),
   '/katana': () => ({
     title: `KATANA · MT5 Risk Manager for Prop Firm Traders · ${BRAND}`,
@@ -57,6 +59,7 @@ function appData(path) {
     publisher: { '@type': 'Organization', name: BRAND, url: `${SITE_URL}/` }, url: `${SITE_URL}${path}`,
     offers: plans.map((p) => ({ '@type': 'Offer', name: `${p.name} plan`, price: String(p.monthly), priceCurrency: 'USD', url: `${SITE_URL}/pricing?plan=${p.id}` })),
   });
+  if (path === '/copier') return app('5ABI Copier', 'MT5 trade copier: copy one account to many, each with its own risk and daily loss guard.', PLANS.filter((p) => ['copier', 'pro'].includes(p.id)));
   return path === '/katana'
     ? app('KATANA', 'MT5 risk manager: daily loss and drawdown shield, prop firm rules, news lock and phone alerts.', PLANS.filter((p) => p.id !== 'journal'))
     : app('5ABI.FX Trade Journal', 'Automatic MT5 trade journal with calendar, insights, prop firm guard and shareable trade cards.', PLANS);
@@ -64,16 +67,18 @@ function appData(path) {
 const productData = (path) => ld({ '@context': 'https://schema.org', ...appData(path) });
 
 function homeData() {
-  const org = { '@type': 'Organization', '@id': `${SITE_URL}/#org`, name: BRAND, url: `${SITE_URL}/`, logo: `${SITE_URL}/logo.png` };
+  const org = { '@type': 'Organization', '@id': `${SITE_URL}/#org`, name: BRAND, alternateName: ALT_NAMES, url: `${SITE_URL}/`, logo: `${SITE_URL}/logo.png`,
+    description: `${BRAND} (Punjabi FX) makes MT5 tools for day traders and prop firm traders: an automatic trade journal, the KATANA risk manager and a trade copier.` };
   const sameAs = socials();
   if (sameAs.length) org.sameAs = sameAs;
   return ld({
     '@context': 'https://schema.org',
     '@graph': [
       org,
-      { '@type': 'WebSite', '@id': `${SITE_URL}/#site`, name: BRAND, alternateName: ['5ABIFX', '5abifx.com'], url: `${SITE_URL}/`, publisher: { '@id': `${SITE_URL}/#org` } },
+      { '@type': 'WebSite', '@id': `${SITE_URL}/#site`, name: BRAND, alternateName: ALT_NAMES, url: `${SITE_URL}/`, publisher: { '@id': `${SITE_URL}/#org` } },
       appData('/katana'),
       appData('/trade-journal'),
+      appData('/copier'),
       { '@type': 'ItemList', name: 'Main pages', itemListElement: [
         ['KATANA', '/katana'], ['Trade Journal', '/trade-journal'], ['Pricing', '/pricing'], ['Why KATANA', '/why'], ['FAQ', '/faq'],
       ].map(([name, p], i) => ({ '@type': 'SiteNavigationElement', position: i + 1, name, url: `${SITE_URL}${p}` })) },

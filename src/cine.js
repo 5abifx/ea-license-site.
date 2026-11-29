@@ -42,7 +42,7 @@ ${seo.headTags(req, opts)}
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="${esc(SITE_NAME)}">
 <meta property="og:title" content="${esc(og.title || `${SITE_NAME} · Your rules. Enforced on every trade.`)}">
-<meta property="og:description" content="${esc(desc)}">
+<meta property="og:description" content="${esc(og.desc || meta.desc || desc)}">
 <meta property="og:url" content="${esc(origin + req.path)}">
 <meta property="og:image" content="${esc(origin)}/${og.image || 'og.png'}?v=3">
 <meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
