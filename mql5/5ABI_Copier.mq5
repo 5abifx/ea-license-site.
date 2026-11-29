@@ -1,4 +1,4 @@
-//+------------------------------------------------------------------+
+﻿//+------------------------------------------------------------------+
 //| 5ABI_Copier.mq5 - copies trades from one MT5 account to another   |
 //|                                                                  |
 //| One EA, two jobs (input Role):                                   |
@@ -11,13 +11,22 @@
 //| talk through MT5's shared "Common\Files" folder, ~0.1 s.         |
 //| One MT5 terminal = one account at a time, so Master and Follower |
 //| need two MT5 installs (e.g. FundedNext MT5 + FTMO MT5).          |
+//| v1.20: glass card panel, Master sees every Follower and can      |
+//| pause one, pause all or close all copies. Licence code COPIER:   |
+//| the Master and every Follower account need a licence slot.       |
 //+------------------------------------------------------------------+
 #property copyright "5ABI.FX"
-#property version   "1.10"
+#property version   "1.20"
 #property description "5ABI.FX Copier: Master shares trades, Follower copies them"
 #property description "with its own lot size and daily / max loss guards."
 
 #include <Trade\Trade.mqh>
+#include <Canvas\Canvas.mqh>
+
+#define EA_CODE        "COPIER"                // licence code in Admin > EAs
+#define LICENSE_SERVER "https://5abifx.com"
+#define LICENSE_SALT   6610457
+#include "LicenseCheck.mqh"
 
 enum ENUM_ROLE     { ROLE_MASTER = 0,   // Master (send my trades)
                      ROLE_FOLLOWER = 1  // Follower (copy trades here)
@@ -64,7 +73,7 @@ input group "Panel"
 input bool          ShowPanel       = true;          // Show the panel on the chart
 input int           TimerMs         = 100;           // Check every N milliseconds
 
-#define CP_VER       "1.10"
+#define CP_VER       "1.20"
 #define CP_MAGIC     55102026
 #define CP_DIR       "5ABI_Copier\\"
 #define CP_TAG       "5C"
@@ -114,6 +123,7 @@ double   g_delaySum    = 0;
 int      g_delayN      = 0;
 datetime g_lastLog     = 0;
 string   g_lastRisk    = "-";
+bool     g_remotePaused = false;
 
 //+------------------------------------------------------------------+
 //| helpers                                                          |
@@ -530,10 +540,12 @@ void FollowerTick()
       return;   // hold everything as it is; never close on old data
      }
 
-   bool canOpen = !g_userPaused && !g_mPaused && !g_dailyStop && !g_maxStop;
+   bool canOpen = !g_userPaused && !g_remotePaused && !g_mPaused && !g_dailyStop && !g_maxStop && LicenseIsValid();
    g_status = g_maxStop ? "Stopped: max loss" :
               g_dailyStop ? "Stopped for today" :
+              !LicenseIsValid() ? "Not licensed" :
               g_userPaused ? "Paused" :
+              g_remotePaused ? "Paused by Master" :
               g_mPaused ? "Master paused" : "Copying";
 
    // 1) manage copies that are already open
@@ -697,141 +709,579 @@ void FollowerTick()
   }
 
 //+------------------------------------------------------------------+
-//| panel (all labels short: MT5 cuts labels at 63 chars)            |
+//| Follower -> Master status, Master -> Follower control            |
+//| (all through Common\Files on the same computer)                  |
 //+------------------------------------------------------------------+
-#define P_X 12
-#define P_Y 24
-#define P_W 250
-#define P_ROWS 11
+string StatusFile(const long login) { return CP_DIR + Channel + "_F_" + IntegerToString(login) + ".txt"; }
+string CtlFile()                    { return CP_DIR + Channel + "_ctl.txt"; }
+
+string ShortCompany()
+  {
+   string c = AccountInfoString(ACCOUNT_COMPANY);
+   int sp = StringFind(c, " ");
+   if(sp > 0) c = StringSubstr(c, 0, sp);
+   if(StringLen(c) > 12) c = StringSubstr(c, 0, 12);
+   return c == "" ? "Account" : c;
+  }
+
+string Mask(const long login)
+  {
+   string s = IntegerToString(login);
+   return "••" + (StringLen(s) > 2 ? StringSubstr(s, StringLen(s) - 2) : s);
+  }
+
+// 0 = good (teal), 1 = paused (amber), 2 = stopped / offline (red)
+int StatusCode(const string s)
+  {
+   if(s == "Copying" || s == "Sending") return 0;
+   if(StringFind(s, "Stopped") == 0 || StringFind(s, "offline") >= 0 || StringFind(s, "Wrong") == 0 ||
+      StringFind(s, "Not licensed") == 0) return 2;
+   return 1;
+  }
+
+void CopiesPL(int &n, double &pl)
+  {
+   n = 0; pl = 0;
+   for(int i = PositionsTotal() - 1; i >= 0; i--)
+     {
+      ulong t = PositionGetTicket(i);
+      if(t == 0 || PositionGetInteger(POSITION_MAGIC) != CP_MAGIC) continue;
+      n++;
+      pl += PositionGetDouble(POSITION_PROFIT) + PositionGetDouble(POSITION_SWAP);
+     }
+  }
+
+// Follower: tell the Master how it is doing (once a second)
+void WriteFollowerStatus()
+  {
+   static datetime last = 0;
+   if(TimeGMT() == last) return;
+   last = TimeGMT();
+   int n; double pl;
+   CopiesPL(n, pl);
+   double eq = AccountInfoDouble(ACCOUNT_EQUITY);
+   string line = StringFormat("S;%I64d;%s;%s;%d;%s;%.0f;%.0f;%d;%.2f;%I64d\n",
+                              AccountInfoInteger(ACCOUNT_LOGIN), ShortCompany(), g_status, g_copiedToday,
+                              g_lastRisk,
+                              StopDailyLossPct > 0 ? eq - DailyFloor() : -1,
+                              StopMaxLossPct > 0 ? eq - MaxFloor() : -1,
+                              n, pl, (long)TimeGMT());
+   int h = FileOpen(StatusFile(AccountInfoInteger(ACCOUNT_LOGIN)), FILE_WRITE | FILE_TXT | FILE_ANSI | FILE_COMMON | FILE_SHARE_READ);
+   if(h == INVALID_HANDLE) return;
+   FileWriteString(h, line + "E\n");
+   FileClose(h);
+  }
+
+//--- Master: what it knows about each Follower
+struct FInfo
+  {
+   long     login;
+   string   name;
+   string   status;
+   int      copies;
+   string   risk;
+   double   daily;
+   double   total;
+   int      open;
+   double   pl;
+   datetime gmt;
+  };
+FInfo  g_f[];
+int    g_fCount = 0;
+long   g_fPaused[];          // Followers the Master paused one by one
+long   g_closeSeq = 0;       // last "close all copies" command
+long   g_closeTarget = 0;    // 0 = every Follower
+
+bool FollowerPausedByMaster(const long login)
+  {
+   for(int i = 0; i < ArraySize(g_fPaused); i++)
+      if(g_fPaused[i] == login) return true;
+   return false;
+  }
+
+void ToggleFollowerPause(const long login)
+  {
+   int n = ArraySize(g_fPaused);
+   for(int i = 0; i < n; i++)
+      if(g_fPaused[i] == login)
+        {
+         g_fPaused[i] = g_fPaused[n - 1];
+         ArrayResize(g_fPaused, n - 1);
+         GlobalVariableDel("5C_FP_" + Channel + "_" + IntegerToString(login));
+         Log("Resumed " + Mask(login));
+         return;
+        }
+   ArrayResize(g_fPaused, n + 1);
+   g_fPaused[n] = login;
+   GlobalVariableSet("5C_FP_" + Channel + "_" + IntegerToString(login), 1);
+   Log("Paused " + Mask(login));
+  }
+
+void LoadMasterControls()
+  {
+   string mp = "5C_MP_" + Channel;
+   g_masterPaused = GlobalVariableCheck(mp) && GlobalVariableGet(mp) > 0;
+   string pre = "5C_FP_" + Channel + "_";
+   ArrayResize(g_fPaused, 0);
+   for(int i = 0; i < GlobalVariablesTotal(); i++)
+     {
+      string n = GlobalVariableName(i);
+      if(StringFind(n, pre) != 0) continue;
+      int k = ArraySize(g_fPaused);
+      ArrayResize(g_fPaused, k + 1);
+      g_fPaused[k] = StringToInteger(StringSubstr(n, StringLen(pre)));
+     }
+  }
+
+void SetMasterPaused(const bool p)
+  {
+   g_masterPaused = p;
+   GlobalVariableSet("5C_MP_" + Channel, p ? 1 : 0);
+  }
+
+void WriteControl()
+  {
+   string body = StringFormat("X;%I64d;%I64d\n", g_closeSeq, g_closeTarget);
+   for(int i = 0; i < ArraySize(g_fPaused); i++)
+      body += "P;" + IntegerToString(g_fPaused[i]) + "\n";
+   int h = FileOpen(CtlFile(), FILE_WRITE | FILE_TXT | FILE_ANSI | FILE_COMMON | FILE_SHARE_READ);
+   if(h == INVALID_HANDLE) return;
+   FileWriteString(h, body + "E\n");
+   FileClose(h);
+  }
+
+void ReadFollowers()
+  {
+   static datetime last = 0;
+   if(TimeGMT() == last) return;
+   last = TimeGMT();
+   FInfo tmp[];
+   int n = 0;
+   string fname;
+   long fh = FileFindFirst(CP_DIR + Channel + "_F_*.txt", fname, FILE_COMMON);
+   if(fh != INVALID_HANDLE)
+     {
+      do
+        {
+         int h = FileOpen(CP_DIR + fname, FILE_READ | FILE_TXT | FILE_ANSI | FILE_COMMON | FILE_SHARE_READ | FILE_SHARE_WRITE);
+         if(h == INVALID_HANDLE) continue;
+         string line = FileReadString(h);
+         string end  = FileReadString(h);
+         FileClose(h);
+         string f[];
+         if(end != "E" || StringSplit(line, ';', f) < 12 || f[0] != "S") continue;
+         datetime gmt = (datetime)StringToInteger(f[11]);
+         if(TimeGMT() - gmt > 3600) continue;            // gone for an hour: drop it from the list
+         ArrayResize(tmp, n + 1);
+         tmp[n].login  = StringToInteger(f[1]);
+         tmp[n].name   = f[2];
+         tmp[n].status = (TimeGMT() - gmt > 10) ? "Follower offline" : f[3];
+         tmp[n].copies = (int)StringToInteger(f[4]);
+         tmp[n].risk   = f[5];
+         tmp[n].daily  = StringToDouble(f[6]);
+         tmp[n].total  = StringToDouble(f[7]);
+         tmp[n].open   = (int)StringToInteger(f[8]);
+         tmp[n].pl     = StringToDouble(f[9]);
+         tmp[n].gmt    = gmt;
+         n++;
+        }
+      while(FileFindNext(fh, fname) && n < 20);
+      FileFindClose(fh);
+     }
+   ArrayResize(g_f, n);
+   for(int i = 0; i < n; i++) g_f[i] = tmp[i];
+   g_fCount = n;
+   WriteControl();
+  }
+
+// Follower: read what the Master asks (pause me / close copies)
+void ReadControl()
+  {
+   static long seen = 0;
+   int h = FileOpen(CtlFile(), FILE_READ | FILE_TXT | FILE_ANSI | FILE_COMMON | FILE_SHARE_READ | FILE_SHARE_WRITE);
+   if(h == INVALID_HANDLE) { g_remotePaused = false; return; }
+   bool paused = false, done = false;
+   long seq = 0, target = 0;
+   long me = AccountInfoInteger(ACCOUNT_LOGIN);
+   while(!FileIsEnding(h))
+     {
+      string line = FileReadString(h);
+      string f[];
+      int k = StringSplit(line, ';', f);
+      if(line == "E") { done = true; break; }
+      if(k >= 3 && f[0] == "X") { seq = StringToInteger(f[1]); target = StringToInteger(f[2]); }
+      if(k >= 2 && f[0] == "P" && StringToInteger(f[1]) == me) paused = true;
+     }
+   FileClose(h);
+   if(!done) return;                       // half-written: keep the last state
+   g_remotePaused = paused;
+   // only act on a close command pressed in the last minute, and only once
+   if(seq > seen && (long)TimeLocal() - seq < 60 && (target == 0 || target == me))
+     {
+      seen = seq;
+      g_userPaused = true;
+      CloseAllCopies("Master pressed Close all");
+     }
+   else if(seq > seen)
+      seen = seq;
+  }
+
+//+------------------------------------------------------------------+
+//| glass card panel (CCanvas). Keep every text short: MT5 cuts      |
+//| chart labels at 63 chars; we keep lines far below that.          |
+//+------------------------------------------------------------------+
+CCanvas g_cv;
+bool    g_cvOk   = false;
+bool    g_folded = false;
+uint    g_closeArm = 0;         // two-tap confirm for "Close all"
+int     g_px = 12, g_py = 24;   // card position on the chart
+
+struct HitBox { int x1, y1, x2, y2; string act; };
+HitBox  g_hits[];
 
 color CText  = C'242,242,244';
 color CMuted = C'138,138,148';
+color CDim   = C'90,90,100';
 color COr    = C'255,90,31';
+color COr2   = C'255,176,122';
 color CGood  = C'38,198,160';
 color CBad   = C'240,70,75';
 color CWarn  = C'245,165,36';
+color CTile  = C'26,26,31';
 
-void Label(const string id, const int x, const int y, const string txt, const color c, const int size = 9, const string font = "Consolas")
+double g_scale = 1.0;
+int S(const double v) { return (int)MathRound(v * g_scale); }
+
+uint A(const color c, const uchar a = 255) { return ColorToARGB(c, a); }
+
+void Hit(const int x, const int y, const int w, const int h, const string act)
   {
-   string n = PFX + id;
-   if(ObjectFind(0, n) < 0)
-     {
-      ObjectCreate(0, n, OBJ_LABEL, 0, 0, 0);
-      ObjectSetInteger(0, n, OBJPROP_CORNER, CORNER_LEFT_UPPER);
-      ObjectSetInteger(0, n, OBJPROP_SELECTABLE, false);
-      ObjectSetInteger(0, n, OBJPROP_HIDDEN, true);
-     }
-   ObjectSetInteger(0, n, OBJPROP_XDISTANCE, x);
-   ObjectSetInteger(0, n, OBJPROP_YDISTANCE, y);
-   ObjectSetString(0, n, OBJPROP_TEXT, txt);
-   ObjectSetString(0, n, OBJPROP_FONT, font);
-   ObjectSetInteger(0, n, OBJPROP_FONTSIZE, size);
-   ObjectSetInteger(0, n, OBJPROP_COLOR, c);
+   int n = ArraySize(g_hits);
+   ArrayResize(g_hits, n + 1);
+   g_hits[n].x1 = g_px + x; g_hits[n].y1 = g_py + y;
+   g_hits[n].x2 = g_px + x + w; g_hits[n].y2 = g_py + y + h;
+   g_hits[n].act = act;
   }
 
-void Button(const string id, const int x, const int y, const int w, const string txt, const color bg, const color fg)
+// filled rounded rectangle (opaque colours: we paint over our own glass)
+void RR(const int x, const int y, const int w, const int h, int r, const uint argb)
   {
-   string n = PFX + id;
-   if(ObjectFind(0, n) < 0)
+   if(w <= 0 || h <= 0) return;
+   if(r > h / 2) r = h / 2;
+   if(r > w / 2) r = w / 2;
+   for(int row = 0; row < h; row++)
      {
-      ObjectCreate(0, n, OBJ_BUTTON, 0, 0, 0);
-      ObjectSetInteger(0, n, OBJPROP_CORNER, CORNER_LEFT_UPPER);
-      ObjectSetInteger(0, n, OBJPROP_SELECTABLE, false);
-      ObjectSetInteger(0, n, OBJPROP_HIDDEN, true);
-      ObjectSetInteger(0, n, OBJPROP_FONTSIZE, 8);
-      ObjectSetString(0, n, OBJPROP_FONT, "Segoe UI Semibold");
+      int dy = (row < r ? r - row : (row > h - 1 - r ? row - (h - 1 - r) : 0));
+      int inset = (dy > 0) ? r - (int)MathRound(MathSqrt((double)(r * r - dy * dy))) : 0;
+      g_cv.LineHorizontal(x + inset, x + w - 1 - inset, y + row, argb);
      }
-   ObjectSetInteger(0, n, OBJPROP_XDISTANCE, x);
-   ObjectSetInteger(0, n, OBJPROP_YDISTANCE, y);
-   ObjectSetInteger(0, n, OBJPROP_XSIZE, w);
-   ObjectSetInteger(0, n, OBJPROP_YSIZE, 20);
-   ObjectSetString(0, n, OBJPROP_TEXT, txt);
-   ObjectSetInteger(0, n, OBJPROP_BGCOLOR, bg);
-   ObjectSetInteger(0, n, OBJPROP_COLOR, fg);
-   ObjectSetInteger(0, n, OBJPROP_BORDER_COLOR, bg);
-   ObjectSetInteger(0, n, OBJPROP_STATE, false);
   }
 
-void Row(const int i, const string left, const string right, const color rc)
+void Glass(const int w, const int h)
   {
-   int y = P_Y + 34 + i * 16;
-   Label("l" + IntegerToString(i), P_X + 12, y, left, CMuted);
-   Label("r" + IntegerToString(i), P_X + 128, y, right, rc);
+   g_cv.Erase(0x00000000);
+   int r = S(16);
+   for(int row = 0; row < h; row++)
+     {
+      int dy = (row < r ? r - row : (row > h - 1 - r ? row - (h - 1 - r) : 0));
+      int inset = (dy > 0) ? r - (int)MathRound(MathSqrt((double)(r * r - dy * dy))) : 0;
+      double t = (double)row / MathMax(1, h - 1);
+      int c = (int)MathRound(28 - 16 * t);                 // 28 at the top -> 12 at the bottom
+      uint fill = ARGB(238, c, c, c + 5);
+      uint edge = ARGB((uchar)(row < h / 2 ? 70 : 35), 255, 255, 255);
+      if(row == 0 || row == h - 1) { g_cv.LineHorizontal(inset, w - 1 - inset, row, edge); continue; }
+      g_cv.PixelSet(inset, row, edge);
+      g_cv.PixelSet(w - 1 - inset, row, edge);
+      g_cv.LineHorizontal(inset + 1, w - 2 - inset, row, fill);
+     }
+  }
+
+void Txt(const int x, const int y, const string s, const color c, const int pt = 9, const bool bold = false, const uint align = TA_LEFT | TA_TOP)
+  {
+   g_cv.FontSet(bold ? "Segoe UI Semibold" : "Segoe UI", -pt * 10, bold ? FW_SEMIBOLD : FW_NORMAL);
+   g_cv.TextOut(x, y, s, A(c), align);
+  }
+
+void Pill(const int x, const int y, const string s, const color fg, const color bg, const int pt = 7)
+  {
+   g_cv.FontSet("Segoe UI Semibold", -pt * 10, FW_BOLD);
+   int tw = g_cv.TextWidth(s), th = g_cv.TextHeight(s);
+   RR(x, y, tw + S(14), th + S(6), S(10), A(bg));
+   g_cv.TextOut(x + S(7), y + S(3), s, A(fg), TA_LEFT | TA_TOP);
+  }
+
+// right-aligned pill, returns its left x
+int PillR(const int xr, const int y, const string s, const color fg, const color bg, const int pt = 7)
+  {
+   g_cv.FontSet("Segoe UI Semibold", -pt * 10, FW_BOLD);
+   int w = g_cv.TextWidth(s) + S(14);
+   Pill(xr - w, y, s, fg, bg, pt);
+   return xr - w;
+  }
+
+void Btn(const int x, const int y, const int w, const int h, const string s, const color fg, const color bg, const string act)
+  {
+   RR(x, y, w, h, h / 2, A(bg));
+   Txt(x + w / 2, y + h / 2, s, fg, 8, true, TA_CENTER | TA_VCENTER);
+   Hit(x, y, w, h, act);
+  }
+
+void Fuel(const int x, const int y, const int w, const string label, const double left, const double full)
+  {
+   Txt(x, y, label, CMuted, 8);
+   Txt(x + w, y, left < 0 ? "off" : Money(left) + " left", CText, 8, true, TA_RIGHT | TA_TOP);
+   int by = y + S(17);
+   RR(x, by, w, S(5), S(3), A(C'40,40,46'));
+   if(left >= 0 && full > 0)
+     {
+      double f = MathMax(0.0, MathMin(1.0, left / full));
+      color c = f < 0.25 ? CBad : (f < 0.5 ? CWarn : CGood);
+      RR(x, by, (int)MathMax(S(5), w * f), S(5), S(3), A(c));
+     }
+  }
+
+color Mix(const color a, const color b, const double t)
+  {
+   int ar = a & 0xFF, ag = (a >> 8) & 0xFF, ab = (a >> 16) & 0xFF;
+   int br = b & 0xFF, bg = (b >> 8) & 0xFF, bb = (b >> 16) & 0xFF;
+   return (color)((int)(ar + (br - ar) * t) | ((int)(ag + (bg - ag) * t) << 8) | ((int)(ab + (bb - ab) * t) << 16));
+  }
+color Tint(const color c) { return Mix(CTile, c, 0.18); }     // soft background for pills
+
+color StatusColor(const string s)
+  {
+   int k = StatusCode(s);
+   return k == 0 ? CGood : (k == 1 ? CWarn : CBad);
   }
 
 void DrawPanel()
   {
    if(!ShowPanel) return;
-   string bg = PFX + "bg";
-   int h = 34 + P_ROWS * 16 + 34;
-   if(ObjectFind(0, bg) < 0)
-     {
-      ObjectCreate(0, bg, OBJ_RECTANGLE_LABEL, 0, 0, 0);
-      ObjectSetInteger(0, bg, OBJPROP_CORNER, CORNER_LEFT_UPPER);
-      ObjectSetInteger(0, bg, OBJPROP_BORDER_TYPE, BORDER_FLAT);
-      ObjectSetInteger(0, bg, OBJPROP_SELECTABLE, false);
-      ObjectSetInteger(0, bg, OBJPROP_HIDDEN, true);
-     }
-   ObjectSetInteger(0, bg, OBJPROP_XDISTANCE, P_X);
-   ObjectSetInteger(0, bg, OBJPROP_YDISTANCE, P_Y);
-   ObjectSetInteger(0, bg, OBJPROP_XSIZE, P_W);
-   ObjectSetInteger(0, bg, OBJPROP_YSIZE, h);
-   ObjectSetInteger(0, bg, OBJPROP_BGCOLOR, C'12,12,15');
-   ObjectSetInteger(0, bg, OBJPROP_COLOR, C'38,38,42');
-
+   ArrayResize(g_hits, 0);
    bool master = (Role == ROLE_MASTER);
-   Label("title", P_X + 12, P_Y + 8, "5ABI Copier", CText, 11, "Segoe UI Semibold");
-   Label("role", P_X + 160, P_Y + 10, master ? "MASTER" : "FOLLOWER", master ? COr : CGood, 8, "Segoe UI Semibold");
+   int W = S(300), pad = S(16);
+   if(!AccountAllowed())              g_status = "Wrong account";
+   else if(!LicenseIsValid())         g_status = "Not licensed";
 
-   color sc = (g_status == "Sending" || g_status == "Copying") ? CGood :
-              (StringFind(g_status, "Stopped") == 0 || g_status == "Wrong Master account" ||
-               g_status == "Master offline" || g_status == "Broker offline") ? CBad : CWarn;
-   if(!AccountAllowed()) { g_status = "Wrong account"; sc = CBad; }
+   //--- work out the height first
+   int H;
+   int nTrades = 0;
+   for(int i = 0; i < PositionsTotal(); i++)
+     {
+      ulong t = PositionGetTicket(i);
+      if(t == 0) continue;
+      if(!master && PositionGetInteger(POSITION_MAGIC) != CP_MAGIC) continue;
+      nTrades++;
+     }
+   int shownTrades = MathMin(nTrades, 4);
+   int shownF = MathMin(g_fCount, 6);
+   if(g_folded) { W = S(150); H = S(34); }
+   else if(master) H = S(44 + 30 + 66 + 12) + (shownTrades > 0 ? S(10 + 22 * shownTrades) : 0) +
+                       S(26) + (shownF > 0 ? S(40 * shownF) : S(24)) + S(12 + 30 + 22);
+   else H = S(44 + 30 + 66 + 12 + 54) + (shownTrades > 0 ? S(10 + 22 * shownTrades) : 0) + S(12 + 30 + 22);
 
-   int r = 0;
-   Row(r++, "Status", g_status, sc);
-   Row(r++, "Channel", Channel, CText);
+   string nm = PFX + "card";
+   if(!g_cvOk)
+     {
+      g_cvOk = g_cv.CreateBitmapLabel(0, 0, nm, g_px, g_py, W, H, COLOR_FORMAT_ARGB_NORMALIZE);
+      if(!g_cvOk) return;
+      ObjectSetInteger(0, nm, OBJPROP_HIDDEN, true);
+      ObjectSetInteger(0, nm, OBJPROP_SELECTABLE, false);
+     }
+   else if(g_cv.Width() != W || g_cv.Height() != H) g_cv.Resize(W, H);
+   Glass(W, H);
+
+   color sc = StatusColor(g_status);
+   if(g_folded)
+     {
+      g_cv.FillCircle(S(16), H / 2, S(4), A(sc));
+      Txt(S(28), H / 2, master ? "COPIER · MASTER" : "COPIER", CText, 8, true, TA_LEFT | TA_VCENTER);
+      Hit(0, 0, W, H, "fold");
+      g_cv.Update();
+      return;
+     }
+
+   int x = pad, y = S(14), w = W - 2 * pad;
+   //--- header
+   Txt(x, y, "5ABI COPIER", CText, 10, true);
+   PillR(x + w, y + S(1), master ? "MASTER" : "FOLLOWER", master ? COr2 : CGood, Tint(master ? COr : CGood));
+   Hit(0, 0, W - S(100), S(36), "fold");
+   y += S(30);
+
+   //--- status line
+   g_cv.FillCircle(x + S(4), y + S(8), S(4), A(sc));
+   string st = g_status;
+   if(!master && g_status == "Copying" && g_mLogin > 0) st = "Copying " + Mask(g_mLogin);
+   if(master && g_status == "Sending") st = "Sending to " + IntegerToString(g_fCount) + (g_fCount == 1 ? " follower" : " followers");
+   if(!master && g_remotePaused && g_status != "Copying") st = "Paused by Master";
+   Txt(x + S(14), y, st, CText, 9, true);
+   string sub = master ? (g_lastWrite > 0 ? IntegerToString((long)(TimeGMT() - g_lastWrite)) + " s ago" : "")
+                       : (g_delayN > 0 ? (g_delaySum / g_delayN < 1 ? "under 1 s" : DoubleToString(g_delaySum / g_delayN, 1) + " s") : "");
+   Txt(x + w, y + S(1), sub, CMuted, 8, false, TA_RIGHT | TA_TOP);
+   y += S(30);
+
+   //--- two big tiles
+   int tw = (w - S(10)) / 2, th = S(60);
+   RR(x, y, tw, th, S(12), A(CTile));
+   RR(x + tw + S(10), y, tw, th, S(12), A(CTile));
    if(master)
      {
-      Row(r++, "Account", Login(), CText);
-      Row(r++, "Open trades", IntegerToString(g_mCount), CText);
-      Row(r++, "Balance", Money(AccountInfoDouble(ACCOUNT_BALANCE)), CText);
-      Row(r++, "Last send", g_lastWrite > 0 ? IntegerToString((long)(TimeGMT() - g_lastWrite)) + " s ago" : "-", CText);
-      Row(r++, "Read only", "never trades", CMuted);
-      for(; r < P_ROWS - 1; ) Row(r++, " ", " ", CMuted);
+      int online = 0;
+      for(int i = 0; i < g_fCount; i++) if(TimeGMT() - g_f[i].gmt <= 10) online++;
+      Txt(x + S(10), y + S(8), "Followers online", CMuted, 8);
+      Txt(x + S(10), y + S(24), IntegerToString(online) + (g_fCount > online ? " / " + IntegerToString(g_fCount) : ""), CText, 15, true);
+      Txt(x + tw + S(20), y + S(8), "Open trades", CMuted, 8);
+      Txt(x + tw + S(20), y + S(24), IntegerToString(g_mCount), CText, 15, true);
      }
    else
      {
-      string modes[] = {"Balance ratio", "Risk %", "Multiplier", "Same lots", "Fixed lot", "Match Master %"};
-      string lm = modes[(int)LotMode];
-      if(LotMode == LOT_BALANCE && g_mBalance > 0)
-         lm += " " + DoubleToString(AccountInfoDouble(ACCOUNT_BALANCE) / g_mBalance * LotMultiplier, 2) + "x";
-      Row(r++, "Master", g_mLogin > 0 ? IntegerToString(g_mLogin) : "-", CText);
-      Row(r++, "Lot mode", lm, CText);
-      Row(r++, "Copied today", IntegerToString(g_copiedToday), CText);
-      Row(r++, "Last risk", g_lastRisk, CText);
-      Row(r++, "Avg delay", g_delayN > 0 ? (g_delaySum / g_delayN < 1 ? "under 1 s" : DoubleToString(g_delaySum / g_delayN, 1) + " s") : "-", CText);
+      string r1 = g_lastRisk, r2 = "";
+      int p = StringFind(g_lastRisk, " (M ");
+      if(p > 0) { r1 = StringSubstr(g_lastRisk, 0, p); r2 = "Master " + StringSubstr(g_lastRisk, p + 4, StringLen(g_lastRisk) - p - 5); }
+      Txt(x + S(10), y + S(8), "Last risk", CMuted, 8);
+      Txt(x + S(10), y + S(22), r1, CText, 14, true);
+      Txt(x + S(10), y + S(44), r2, CDim, 7);
+      string modes[] = {"Balance ratio", "Risk %", "Multiplier", "Same lots", "Fixed lot", "Same risk %"};
+      Txt(x + tw + S(20), y + S(8), "Copied today", CMuted, 8);
+      Txt(x + tw + S(20), y + S(22), IntegerToString(g_copiedToday), CText, 14, true);
+      Txt(x + tw + S(20), y + S(44), modes[(int)LotMode], CDim, 7);
+     }
+   y += th + S(12);
+
+   //--- Follower: room left (fuel bars like KATANA)
+   if(!master)
+     {
       double eq = AccountInfoDouble(ACCOUNT_EQUITY);
-      double dl = (StopDailyLossPct > 0) ? eq - DailyFloor() : 0;
-      double ml = (StopMaxLossPct > 0) ? eq - MaxFloor() : 0;
-      Row(r++, "Daily room", StopDailyLossPct > 0 ? Money(dl) : "off", dl < RulesBase() * 0.01 ? CWarn : CGood);
-      Row(r++, "Total room", StopMaxLossPct > 0 ? Money(ml) : "off", ml < RulesBase() * 0.02 ? CWarn : CGood);
-      for(; r < P_ROWS - 1; ) Row(r++, " ", " ", CMuted);
+      Fuel(x, y, w, "Daily room", StopDailyLossPct > 0 ? eq - DailyFloor() : -1, RulesBase() * StopDailyLossPct / 100.0);
+      Fuel(x, y + S(27), w, "Total room", StopMaxLossPct > 0 ? eq - MaxFloor() : -1, RulesBase() * StopMaxLossPct / 100.0);
+      y += S(54);
      }
-   string ev = g_lastEvent;
-   if(StringLen(ev) > 40) ev = StringSubstr(ev, 0, 40);
-   Label("ev", P_X + 12, P_Y + 34 + (P_ROWS - 1) * 16, ev == "" ? " " : ev, CWarn, 8);
 
-   int by = P_Y + h - 26;
+   //--- open trades
+   if(shownTrades > 0)
+     {
+      y += S(10);
+      int k = 0;
+      for(int i = 0; i < PositionsTotal() && k < 4; i++)
+        {
+         ulong t = PositionGetTicket(i);
+         if(t == 0) continue;
+         if(!master && PositionGetInteger(POSITION_MAGIC) != CP_MAGIC) continue;
+         bool buy = PositionGetInteger(POSITION_TYPE) == POSITION_TYPE_BUY;
+         double pl = PositionGetDouble(POSITION_PROFIT) + PositionGetDouble(POSITION_SWAP);
+         Pill(x, y, buy ? "BUY" : "SELL", buy ? CGood : CBad, Tint(buy ? CGood : CBad), 7);
+         Txt(x + S(42), y + S(1), PositionGetString(POSITION_SYMBOL) + "  " + DoubleToString(PositionGetDouble(POSITION_VOLUME), 2), CText, 8);
+         Txt(x + w, y + S(1), (pl >= 0 ? "+" : "") + Money(pl), pl >= 0 ? CGood : CBad, 8, true, TA_RIGHT | TA_TOP);
+         y += S(22);
+         k++;
+        }
+      if(nTrades > 4) Txt(x + w, y - S(4), "+" + IntegerToString(nTrades - 4) + " more", CDim, 7, false, TA_RIGHT | TA_TOP);
+     }
+
+   //--- Master: every Follower, with its own pause
    if(master)
-      Button("pause", P_X + 12, by, P_W - 24, g_masterPaused ? "Resume sending" : "Pause new copies",
-             C'28,28,33', CText);
+     {
+      y += S(6);
+      Txt(x, y, "Followers", CMuted, 8);
+      y += S(20);
+      if(g_fCount == 0)
+        {
+         Txt(x, y, "None yet. Use channel " + Channel, CDim, 8);
+         y += S(24);
+        }
+      for(int i = 0; i < shownF; i++)
+        {
+         RR(x, y, w, S(34), S(10), A(CTile));
+         string fst = FollowerPausedByMaster(g_f[i].login) ? "Paused here" : g_f[i].status;
+         g_cv.FillCircle(x + S(12), y + S(17), S(4), A(StatusColor(fst)));
+         Txt(x + S(24), y + S(3), g_f[i].name + " " + Mask(g_f[i].login), CText, 8, true);
+         string line2 = IntegerToString(g_f[i].copies) + " today · " +
+                        (g_f[i].daily >= 0 ? Money(g_f[i].daily) + " room" : fst);
+         Txt(x + S(24), y + S(18), line2, CMuted, 7);
+         if(g_f[i].open > 0)
+            Txt(x + w - S(44), y + S(10), (g_f[i].pl >= 0 ? "+" : "") + Money(g_f[i].pl), g_f[i].pl >= 0 ? CGood : CBad, 8, true, TA_RIGHT | TA_TOP);
+         bool p = FollowerPausedByMaster(g_f[i].login);
+         Btn(x + w - S(36), y + S(5), S(30), S(24), p ? "Go" : "II", p ? CGood : CText, p ? Tint(CGood) : C'44,44,50',
+             "fp" + IntegerToString(g_f[i].login));
+         y += S(40);
+        }
+     }
+
+   //--- buttons
+   y += S(6);
+   int bw = (w - S(8)) / 2, bh = S(26);
+   bool armed = g_closeArm > 0 && GetTickCount() - g_closeArm < 3000;
+   if(master)
+     {
+      Btn(x, y, bw, bh, g_masterPaused ? "Resume all" : "Pause all", g_masterPaused ? C'10,10,11' : CText,
+          g_masterPaused ? CText : C'44,44,50', "pause");
+      Btn(x + bw + S(8), y, bw, bh, armed ? "Tap again" : "Close all copies", CBad, Tint(CBad), "close");
+     }
    else
      {
-      Button("pause", P_X + 12, by, 108, g_userPaused ? "Resume" : "Pause", C'28,28,33', CText);
-      Button("close", P_X + 128, by, P_W - 140, "Close copies", C'52,20,22', CBad);
+      Btn(x, y, bw, bh, g_userPaused ? "Resume" : "Pause", g_userPaused ? C'10,10,11' : CText,
+          g_userPaused ? CText : C'44,44,50', "pause");
+      Btn(x + bw + S(8), y, bw, bh, armed ? "Tap again" : "Close copies", CBad, Tint(CBad), "close");
      }
-   ChartRedraw();
+   y += bh + S(8);
+
+   //--- last event
+   string ev = g_lastEvent;
+   if(StringLen(ev) > 44) ev = StringSubstr(ev, 0, 44);
+   Txt(x, y, ev, CDim, 7);
+   g_cv.Update();
+  }
+
+void OnPanelClick(const int cx, const int cy)
+  {
+   for(int i = ArraySize(g_hits) - 1; i >= 0; i--)
+     {
+      if(cx < g_hits[i].x1 || cx > g_hits[i].x2 || cy < g_hits[i].y1 || cy > g_hits[i].y2) continue;
+      string a = g_hits[i].act;
+      if(a == "fold") g_folded = !g_folded;
+      else if(a == "pause")
+        {
+         if(Role == ROLE_MASTER)
+           {
+            SetMasterPaused(!g_masterPaused);
+            Log(g_masterPaused ? "Paused all: no new copies" : "Resumed all");
+           }
+         else
+           {
+            g_userPaused = !g_userPaused;
+            Log(g_userPaused ? "Paused" : "Resumed");
+           }
+        }
+      else if(a == "close")
+        {
+         if(g_closeArm == 0 || GetTickCount() - g_closeArm >= 3000) { g_closeArm = GetTickCount(); }
+         else
+           {
+            g_closeArm = 0;
+            if(Role == ROLE_MASTER)
+              {
+               SetMasterPaused(true);
+               g_closeSeq = (long)TimeLocal();
+               g_closeTarget = 0;
+               WriteControl();
+               Log("Close all copies sent");
+              }
+            else
+              {
+               g_userPaused = true;
+               CloseAllCopies("you pressed Close copies");
+              }
+           }
+        }
+      else if(StringFind(a, "fp") == 0)
+        {
+         ToggleFollowerPause(StringToInteger(StringSubstr(a, 2)));
+         WriteControl();
+        }
+      DrawPanel();
+      ChartRedraw();
+      return;
+     }
   }
 
 //+------------------------------------------------------------------+
@@ -844,6 +1294,9 @@ int OnInit()
       Alert("5ABI Copier: Channel cannot be empty");
       return INIT_PARAMETERS_INCORRECT;
      }
+   int lic = LicenseOnInit();
+   if(lic != INIT_SUCCEEDED) return lic;
+   g_scale = MathMax(1.0, TerminalInfoInteger(TERMINAL_SCREEN_DPI) / 96.0);
    g_trade.SetExpertMagicNumber(CP_MAGIC);
    g_trade.SetDeviationInPoints(SlippagePoints);
    g_trade.SetAsyncMode(false);
@@ -853,7 +1306,9 @@ int OnInit()
       UpdateDay();
       CleanOldDone();
      }
-   EventSetMillisecondTimer(MathMax(50, TimerMs));
+   else
+      LoadMasterControls();
+   EventSetMillisecondTimer(MathMax(50, TimerMs));   // replaces the licence's 60 s timer; it still runs below
    g_status = "Starting";
    DrawPanel();
    return INIT_SUCCEEDED;
@@ -862,6 +1317,8 @@ int OnInit()
 void OnDeinit(const int reason)
   {
    EventKillTimer();
+   LicenseOnDeinit();
+   if(g_cvOk) g_cv.Destroy();
    ObjectsDeleteAll(0, PFX);
    ChartRedraw();
   }
@@ -869,15 +1326,26 @@ void OnDeinit(const int reason)
 void OnTimer()
   {
    static uint lastDraw = 0;
+   LicenseOnTimer();
    if(AccountAllowed() && AccountInfoInteger(ACCOUNT_LOGIN) > 0)
      {
-      if(Role == ROLE_MASTER) MasterTick();
-      else                    FollowerTick();
+      if(Role == ROLE_MASTER)
+        {
+         if(LicenseIsValid()) MasterTick();
+         ReadFollowers();
+        }
+      else
+        {
+         ReadControl();
+         FollowerTick();
+         WriteFollowerStatus();
+        }
      }
    if(GetTickCount() - lastDraw >= 500)
      {
       lastDraw = GetTickCount();
       DrawPanel();
+      ChartRedraw();
      }
   }
 
@@ -885,25 +1353,6 @@ void OnTick() { }
 
 void OnChartEvent(const int id, const long &lparam, const double &dparam, const string &sparam)
   {
-   if(id != CHARTEVENT_OBJECT_CLICK) return;
-   if(sparam == PFX + "pause")
-     {
-      if(Role == ROLE_MASTER)
-        {
-         g_masterPaused = !g_masterPaused;
-         Log(g_masterPaused ? "Paused: Followers open no new copies" : "Resumed");
-        }
-      else
-        {
-         g_userPaused = !g_userPaused;
-         Log(g_userPaused ? "Paused" : "Resumed");
-        }
-     }
-   else if(sparam == PFX + "close" && Role == ROLE_FOLLOWER)
-     {
-      g_userPaused = true;
-      CloseAllCopies("you pressed Close copies");
-     }
-   DrawPanel();
+   if(id == CHARTEVENT_CLICK) OnPanelClick((int)lparam, (int)dparam);
   }
 //+------------------------------------------------------------------+

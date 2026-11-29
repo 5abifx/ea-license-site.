@@ -231,8 +231,15 @@ function studentOnlyNames() {
   return db.prepare(`SELECT name FROM eas WHERE UPPER(code) IN (${STUDENT_ONLY.map(() => '?').join(', ')}) ORDER BY name`).all(...STUDENT_ONLY).map((e) => e.name).join(', ');
 }
 
+// Plan-only tools (the 5ABI Copier) are sold in their own plan and in Pro: "every EA" grants skip them.
+const PLAN_ONLY = String(process.env.PLAN_ONLY_EAS ?? 'COPIER').split(',').map((c) => c.trim().toUpperCase()).filter(Boolean);
 function grantAllActiveEas(userId) {
-  db.prepare(`INSERT OR IGNORE INTO user_eas (user_id, ea_id) SELECT ?, id FROM eas WHERE active = 1`).run(userId);
+  const skip = PLAN_ONLY.length ? `AND UPPER(code) NOT IN (${PLAN_ONLY.map(() => '?').join(', ')})` : '';
+  db.prepare(`INSERT OR IGNORE INTO user_eas (user_id, ea_id) SELECT ?, id FROM eas WHERE active = 1 ${skip}`).run(userId, ...PLAN_ONLY);
+}
+function grantEaCodes(userId, codes) {
+  if (!codes || !codes.length) return;
+  db.prepare(`INSERT OR IGNORE INTO user_eas (user_id, ea_id) SELECT ?, id FROM eas WHERE active = 1 AND code IN (${codes.map(() => '?').join(', ')})`).run(userId, ...codes);
 }
 
 // Wrong passwords per network in the last 15 minutes: after 3 the sign-in form asks for the bot check
@@ -993,7 +1000,8 @@ function applyPaid(u, plan, billing, until = null, paid = {}) {
       db.prepare('UPDATE users SET plan = ?, billing = ?, max_accounts = ? WHERE id = ?').run(plan.id, billing, plan.accounts, u.id);
       db.prepare('DELETE FROM user_eas WHERE user_id = ?').run(u.id);
       if (plan.eas === 'all') grantAllActiveEas(u.id);
-      else db.prepare(`INSERT OR IGNORE INTO user_eas (user_id, ea_id) SELECT ?, id FROM eas WHERE active = 1 AND code IN (${plan.eas.map(() => '?').join(', ')})`).run(u.id, ...plan.eas);
+      else grantEaCodes(u.id, plan.eas);
+      grantEaCodes(u.id, plan.addEas);
     } else {
       db.prepare('UPDATE users SET max_accounts = MAX(max_accounts, ?) WHERE id = ?').run(MAX_ACCOUNTS_DEFAULT, u.id);
       if (!db.prepare('SELECT 1 FROM user_eas WHERE user_id = ?').get(u.id)) grantAllActiveEas(u.id);

@@ -17,7 +17,14 @@ const PLANS = [
   { id: 'pro', name: 'Pro', tagline: 'for funded and multi-account traders',
     list: { monthly: 78, annual: 58 }, accounts: 10, eas: 'all',
     extrasTitle: 'Everything in KATANA, plus',
-    features: ['Up to 10 accounts', 'Every new EA as it is released', 'Priority support'] },
+    addEas: ['COPIER'],
+    features: ['Up to 10 accounts', '5ABI Copier: copy trades to every account', 'Every new EA as it is released', 'Priority support'] },
+  // Sold on its own for people who only want copying (shown as a band under the plan cards, not a 4th card).
+  // COPIER is plan-only: 'all' plans do not include it (PLAN_ONLY_EAS in server.js); Pro adds it with addEas.
+  { id: 'copier', name: 'Copier', tagline: 'copy one account to many', standalone: true,
+    list: { monthly: 25, annual: 19 }, accounts: 5, eas: ['COPIER'],
+    features: ['5ABI Copier for MT5', 'Same risk % on every account', 'Daily and max loss guards per account',
+      'Pause or close every copy from one screen', 'Copies opens, SL/TP moves, partials and closes', 'Up to 5 MT5 accounts (1 master + 4 followers)'] },
 ].map((p) => ({ ...p, monthly: sale(p.list.monthly), annual: sale(p.list.annual) }));
 // Free plan: never charged, so it is not in PLANS (Stripe, Admin "Mark as paid" and sales only see paid plans).
 // Free limits (same env as src/free.js, which enforces them)
@@ -44,6 +51,7 @@ const COMPARE = [
     ['KATANA: daily and max loss lock', false, false, true, true],
     ['Prop firm presets, news lock, tilt guard', false, false, true, true],
     ['Phone alerts', false, false, true, true],
+    ['5ABI Copier: copy trades to every account', false, false, false, true],
     ['Every new EA as it is released', false, false, false, true],
     ['Priority support', false, false, false, true],
   ]],
@@ -51,13 +59,15 @@ const COMPARE = [
 
 const BILLING = { monthly: { label: 'Monthly', days: 30 }, annual: { label: 'Annual', days: 365 } };
 
+// the plan cards (Copier is shown on its own band)
+const cardPlans = () => PLANS.filter((p) => !p.standalone);
 const getPlan = (id) => PLANS.find((p) => p.id === id) || null;
 const cleanBilling = (b) => (b === 'annual' ? 'annual' : 'monthly');
 const perMonth = (p, billing) => (billing === 'annual' ? p.annual : p.monthly);
 const dueNow = (p, billing) => (billing === 'annual' ? p.annual * 12 : p.monthly);
-const maxSave = () => Math.max(...PLANS.map((p) => Math.floor((1 - p.annual / p.monthly) * 100)));
+const maxSave = () => Math.max(...cardPlans().map((p) => Math.floor((1 - p.annual / p.monthly) * 100)));
 
 // the regular price per month for a billing period (shown struck through while the launch price is on)
 const listPerMonth = (p, billing) => (billing === 'annual' ? p.list.annual : p.list.monthly);
 
-module.exports = { FREE, COMPARE, LAUNCH_OFF, listPerMonth, PLANS, BILLING, getPlan, cleanBilling, perMonth, dueNow, maxSave };
+module.exports = { cardPlans, FREE, COMPARE, LAUNCH_OFF, listPerMonth, PLANS, BILLING, getPlan, cleanBilling, perMonth, dueNow, maxSave };

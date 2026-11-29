@@ -1,7 +1,7 @@
 // Pricing page (/pricing), plan picker -> /subscribe. Until Stripe is set up, paying goes through PAYMENT_URL
 // and the admin applies the plan with "Mark as paid"; the picked plan is saved on the user as plan_request.
 const { esc } = require('./views');
-const { PLANS, FREE, COMPARE, LAUNCH_OFF, BILLING, getPlan, cleanBilling, perMonth, dueNow, maxSave } = require('./plans');
+const { PLANS, cardPlans, FREE, COMPARE, LAUNCH_OFF, BILLING, getPlan, cleanBilling, perMonth, dueNow, maxSave } = require('./plans');
 const { eaDiscountFor } = require('./mentorship');
 
 const QUOTES = ['Every trade you don\'t journal is a lesson lost.', 'Protect the account first. Profits follow.', 'One bad day shouldn\'t cost you the challenge.'];
@@ -19,7 +19,25 @@ function planCards({ billing = 'monthly', cta, selected = 'katana', free = false
       <a class="pl-free-go" href="/signup?plan=free">Start free</a>
       <div class="pl-feats"><ul>${FREE.features.map((f) => `<li>${esc(f)}</li>`).join('')}</ul></div>
     </div>` : '';
-  return `<div class="pl-grid${free ? ' four' : ''}">${freeCard}${PLANS.map((p) => `
+  const money = (n) => (n % 1 ? n.toFixed(2) : String(n));
+  const solo = PLANS.find((p) => p.standalone);
+  const soloBand = solo ? `
+    <label class="pl pl-solo${solo.id === selected ? ' on' : ''}" data-plan="${solo.id}">
+      <input type="radio" name="plan" value="${solo.id}" ${solo.id === selected ? 'checked' : ''}>
+      <div class="pl-solo-l">
+        <span class="pl-solo-k">Only need copying?</span>
+        <b class="pl-name">${esc(solo.name)}</b><small>${esc(solo.tagline)} · included in Pro</small>
+      </div>
+      <ul class="pl-solo-f">${solo.features.slice(0, 4).map((f) => `<li>${esc(f)}</li>`).join('')}</ul>
+      <div class="pl-solo-r">
+        <div class="pl-price">
+          <span data-billing="monthly"${billing === 'monthly' ? '' : ' hidden'}>${was(solo.list.monthly)}<b>$${money(solo.monthly)}</b><small>/mo</small></span>
+          <span data-billing="annual"${billing === 'annual' ? '' : ' hidden'}>${was(solo.list.annual)}<b>$${money(solo.annual)}</b><small>/mo</small></span>
+        </div>
+        ${cta ? cta(solo) : ''}
+      </div>
+    </label>` : '';
+  return `<div class="pl-grid${free ? ' four' : ''}">${freeCard}${cardPlans().map((p) => `
     <label class="pl${p.id === selected ? ' on' : ''}" data-plan="${p.id}">
       <input type="radio" name="plan" value="${p.id}" ${p.id === selected ? 'checked' : ''}>
       ${p.popular ? '<span class="pl-pop">Most popular</span>' : ''}
@@ -36,13 +54,13 @@ function planCards({ billing = 'monthly', cta, selected = 'katana', free = false
         ${p.extrasTitle ? `<span class="pl-extra">+ ${esc(p.extrasTitle)}</span>` : ''}
         <ul>${p.features.map((f) => `<li>${esc(f)}</li>`).join('')}</ul>
       </div>
-    </label>`).join('')}</div>`;
+    </label>`).join('')}</div>${soloBand}`;
 }
 
 // TradingView-style table: every feature, one column per plan
 function compareTable() {
   const cell = (v) => (v === true ? '<span class="cmp-y" aria-label="Included">✓</span>' : v === false ? '<span class="cmp-n" aria-label="Not included">–</span>' : `<span class="cmp-t">${esc(v)}</span>`);
-  const cols = [FREE, ...PLANS];
+  const cols = [FREE, ...cardPlans()];
   return `<div class="cmp-wrap"><table class="cmp">
     <thead><tr><th scope="col"><span class="sr">Feature</span></th>${cols.map((c) => `<th scope="col">${esc(c.name)}</th>`).join('')}</tr></thead>
     ${COMPARE.map(([group, rows]) => `<tbody><tr class="cmp-g"><th colspan="${cols.length + 1}" scope="rowgroup">${esc(group)}</th></tr>
