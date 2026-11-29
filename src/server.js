@@ -231,8 +231,15 @@ function studentOnlyNames() {
   return db.prepare(`SELECT name FROM eas WHERE UPPER(code) IN (${STUDENT_ONLY.map(() => '?').join(', ')}) ORDER BY name`).all(...STUDENT_ONLY).map((e) => e.name).join(', ');
 }
 
+// Plan-only tools (the 5ABI Copier) are sold in their own plan and in Pro: "every EA" grants skip them.
+const PLAN_ONLY = String(process.env.PLAN_ONLY_EAS ?? 'COPIER').split(',').map((c) => c.trim().toUpperCase()).filter(Boolean);
 function grantAllActiveEas(userId) {
-  db.prepare(`INSERT OR IGNORE INTO user_eas (user_id, ea_id) SELECT ?, id FROM eas WHERE active = 1`).run(userId);
+  const skip = PLAN_ONLY.length ? `AND UPPER(code) NOT IN (${PLAN_ONLY.map(() => '?').join(', ')})` : '';
+  db.prepare(`INSERT OR IGNORE INTO user_eas (user_id, ea_id) SELECT ?, id FROM eas WHERE active = 1 ${skip}`).run(userId, ...PLAN_ONLY);
+}
+function grantEaCodes(userId, codes) {
+  if (!codes || !codes.length) return;
+  db.prepare(`INSERT OR IGNORE INTO user_eas (user_id, ea_id) SELECT ?, id FROM eas WHERE active = 1 AND code IN (${codes.map(() => '?').join(', ')})`).run(userId, ...codes);
 }
 
 // Wrong passwords per network in the last 15 minutes: after 3 the sign-in form asks for the bot check
@@ -294,7 +301,8 @@ const { studentBox: mentorBox } = require('./mentor')(app, { db, page, flash, re
 const onboard = require('./onboard')(app, { db, page, flash, requireUser, trialDays,
   stripe: { on: () => stripe.on(), needsCardTrial: (u) => stripe.needsCardTrial(u) } });
 const free = require('./free')(app, { db, page, isExpired });   // Free plan: limits + upgrade pages (before the members routes)
-require('./study')(app, { db, page, requireUser });   // Study room: screenshots with hand-drawn marks, environments, setups playbook
+require('./study')(app, { db, page, requireUser });
+require('./copier')(app, { db, page, requireUser, isExpired });   // /copier: phone control, payout planner, copy check (5ABI Copier)   // Study room: screenshots with hand-drawn marks, environments, setups playbook
 require('./journal')(app, { db, page, flash, requireUser, isExpired, cleanAccount, mentorBox, onboard, free, dna, setJournalAccess: (f) => { journalAccess = f; } });
 require('./welcome')(app, { db, requireUser });   // student welcome + journal result reveal
 require('./tour')(app, { db, requireUser });
@@ -993,7 +1001,8 @@ function applyPaid(u, plan, billing, until = null, paid = {}) {
       db.prepare('UPDATE users SET plan = ?, billing = ?, max_accounts = ? WHERE id = ?').run(plan.id, billing, plan.accounts, u.id);
       db.prepare('DELETE FROM user_eas WHERE user_id = ?').run(u.id);
       if (plan.eas === 'all') grantAllActiveEas(u.id);
-      else db.prepare(`INSERT OR IGNORE INTO user_eas (user_id, ea_id) SELECT ?, id FROM eas WHERE active = 1 AND code IN (${plan.eas.map(() => '?').join(', ')})`).run(u.id, ...plan.eas);
+      else grantEaCodes(u.id, plan.eas);
+      grantEaCodes(u.id, plan.addEas);
     } else {
       db.prepare('UPDATE users SET max_accounts = MAX(max_accounts, ?) WHERE id = ?').run(MAX_ACCOUNTS_DEFAULT, u.id);
       if (!db.prepare('SELECT 1 FROM user_eas WHERE user_id = ?').get(u.id)) grantAllActiveEas(u.id);
@@ -1099,7 +1108,7 @@ app.post('/admin/eas', requireAdmin, upload.single('file'), (req, res) => {
   const info = db.prepare('INSERT INTO eas (code, name, version, description, file_name, file_path, active) VALUES (?, ?, ?, ?, ?, ?, ?)')
     .run(code, String(req.body.name || code).trim(), String(req.body.version || '1.0').trim(),
       String(req.body.description || '').trim(), f.file_name || null, f.file_path || null, req.body.active ? 1 : 0);
-  if (req.body.grant_all) {
+  if (req.body.grant_all && !PLAN_ONLY.includes(code.toUpperCase())) {
     db.prepare(`INSERT OR IGNORE INTO user_eas (user_id, ea_id) SELECT id, ? FROM users WHERE status = 'active'`).run(info.lastInsertRowid);
   }
   flash(req, 'ok', 'EA added.');
@@ -1133,6 +1142,12 @@ app.post('/admin/eas/:id', requireAdmin, eaUploads, (req, res) => {
 });
 
 app.post('/admin/eas/:id/grant-all', requireAdmin, (req, res) => {
+  // plan-only tools (the Copier) are never handed to everyone
+  const pe = db.prepare('SELECT code FROM eas WHERE id = ?').get(req.params.id);
+  if (pe && PLAN_ONLY.includes(String(pe.code).toUpperCase())) {
+    flash(req, 'error', `${pe.code} is sold in its own plan: give it per user (or through the plan), not to everyone.`);
+    return res.redirect('/admin/eas');
+  }
   const r = db.prepare(`INSERT OR IGNORE INTO user_eas (user_id, ea_id) SELECT id, ? FROM users WHERE status = 'active'`).run(req.params.id);
   flash(req, 'ok', `Access given to ${r.changes} more users.`);
   res.redirect('/admin/eas');

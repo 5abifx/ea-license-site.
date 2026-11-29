@@ -48,6 +48,7 @@ const ICONS = {
   news: '<rect x="3" y="8" width="18" height="5" rx="1"/><path d="M5 13v8h14v-8M12 8v13M12 8C10.5 4 7 3.5 7 6s5 2 5 2 5 .5 5-2-3.5-2-5 2"/>',
   tour: '<circle cx="12" cy="12" r="9"/><path d="M15.5 8.5l-2 5-5 2 2-5z"/>',
   study: '<path d="M4 19V6a2 2 0 012-2h5v15H6a2 2 0 00-2 2zM20 19V6a2 2 0 00-2-2h-5v15h5a2 2 0 012 2z"/>',
+  copy: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 00-2-2H6a2 2 0 00-2 2v8a2 2 0 002 2h2"/>',
   a11y: '<circle cx="12" cy="4.5" r="1.8"/><path d="M5 8.5l7 1.5 7-1.5M12 10v4.5M12 14.5l-3.2 6M12 14.5l3.2 6"/>',
 };
 const icon = (k) => `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[k]}</svg>`;
@@ -152,6 +153,9 @@ function appShell(req, u, flashHtml, body, title) {
   const jOn = { desk: on('/journal/desk'), plan: on('/journal/plan'), ins: on('/journal/insights'), studio: on('/journal/studio'), mentor: on('/journal/mentor'), study: on('/journal/study'), live: on('/journal/live') };
   const journalOn = on('/journal') && !jOn.desk && !jOn.plan && !jOn.ins && !jOn.studio && !jOn.mentor && !jOn.study && !jOn.live;
   const mentor = req.mentorEligible && (req.hasJournal || u.mentor_share);
+  // 5ABI Copier owners (plan or Pro) and admins get the Copier page in the menu
+  const hasCopier = u.is_admin || !!require('./db').db.prepare(`SELECT 1 FROM user_eas ue JOIN eas e ON e.id = ue.ea_id WHERE ue.user_id = ? AND e.code = 'COPIER'`).get(u.id);
+  const copierTile = hasCopier ? tile('/copier', 'copy', 'Copier', 'Every account, live, from your phone', on('/copier')) : '';
   const journalTiles = req.hasJournal ? `${tile('/journal/desk', 'desk', 'Desk', 'Today: plan, live trades, clock', jOn.desk)}
       ${tile('/journal/live', 'pulse', 'Live', 'Second screen while you trade', jOn.live)}
       ${tile('/journal', 'journal', 'Journal', 'Calendar and every trade', journalOn)}
@@ -195,6 +199,7 @@ function appShell(req, u, flashHtml, body, title) {
     ${link('/dashboard', 'eas', 'My Tools', on('/dashboard'))}
     ${req.hasJournal ? btn('j', 'journal', 'Journal', on('/journal') && !jOn.study) : ''}
     ${req.hasJournal ? link('/journal/study', 'study', 'Study room', jOn.study) : ''}
+    ${hasCopier ? link('/copier', 'copy', 'Copier', on('/copier')) : ''}
     ${btn('a', 'user', 'Account', acctOn)}
     ${u.is_admin ? btn('o', 'shield', 'Owner', ownOn) : ''}
   </nav>
@@ -214,7 +219,7 @@ function appShell(req, u, flashHtml, body, title) {
   ${u.is_admin ? `<div class="tb-panel tb-glass tb-p-o" id="tbp-o">${sect('Owner', ownerTiles)}</div>` : ''}
   <div class="tb-panel tb-glass tb-p-m" id="tbp-m">
     ${planPill(u)}
-    ${sect('Trading', `${tile('/dashboard', 'eas', 'My Tools', 'Downloads', on('/dashboard'))}${journalTiles}`)}
+    ${sect('Trading', `${tile('/dashboard', 'eas', 'My Tools', 'Downloads', on('/dashboard'))}${copierTile}${journalTiles}`)}
     ${sect('Account', accountTiles)}${sect('Help', helpTiles)}${sect('Owner', ownerTiles)}
   </div>
   <nav class="tb-dock tb-glass" aria-label="Phone menu">
