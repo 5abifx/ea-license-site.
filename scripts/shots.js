@@ -63,6 +63,10 @@ if (args.includes('--invite')) {
   ins.run('GROUP234', 'Discord giveaway', 14, 20);
   const sara = db.prepare("INSERT INTO users (email, name, password_hash, status, trial, expires_at, max_accounts) VALUES ('sara@test.com', 'Sara K', 'x', 'active', 1, datetime('now', '+27 days'), 10)").run().lastInsertRowid;
   db.prepare("INSERT INTO invite_uses (invite_id, user_id, at) VALUES (?, ?, datetime('now', '-3 days'))").run(used, sara);
+  const old = ins.run('ENDED234', 'Mike (TikTok)', 30, 1).lastInsertRowid;
+  db.prepare("UPDATE invites SET expires_at = datetime('now', '-2 days') WHERE id = ?").run(old);
+  const mike = db.prepare("INSERT INTO users (email, name, password_hash, status, trial, expires_at) VALUES ('mike@test.com', 'Mike T', 'x', 'active', 0, datetime('now'))").run().lastInsertRowid;
+  db.prepare("INSERT INTO invite_late (invite_id, user_id, at) VALUES (?, ?, datetime('now', '-1 hour'))").run(old, mike);
 }
 
 // a NinjaTrader account too, so the platform tags on the account tabs show

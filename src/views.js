@@ -185,7 +185,7 @@ function appShell(req, u, flashHtml, body, title) {
       ${tile('/admin/requests', 'chat', 'Requests', 'Features members asked for', on('/admin/requests'))}
       ${tile('/admin/bugs', 'bug', 'Bug reports', 'Problems members reported', on('/admin/bugs'), req.bugsNew)}
       ${tile('/admin/affiliates', 'gift', 'Affiliates', 'Partners and payouts', on('/admin/affiliates'))}
-      ${tile('/admin/invites', 'gift', 'Invites', 'Pro trial links for influencers', on('/admin/invites'))}
+      ${tile('/admin/invites', 'gift', 'Invites', req.invitesLate ? 'Someone joined after a link ended' : 'Pro trial links for influencers', on('/admin/invites'), req.invitesLate)}
       ${tile('/mentor', 'cap', 'Mentor', 'Student questions', on('/mentor') && !on('/mentor/plans'), req.mentorWaiting)}
       ${tile('/mentor/plans', 'day', 'Day plans', "Students' plans and reviews", on('/mentor/plans'))}` : '';
 

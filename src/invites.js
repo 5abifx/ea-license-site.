@@ -19,6 +19,13 @@ module.exports = function invites(app, { db, page, flash, requireAdmin, startTri
     created_at TEXT NOT NULL DEFAULT (datetime('now')))`);
   db.exec(`CREATE TABLE IF NOT EXISTS invite_uses (invite_id INTEGER NOT NULL, user_id INTEGER NOT NULL,
     at TEXT NOT NULL DEFAULT (datetime('now')), PRIMARY KEY (invite_id, user_id))`);
+  // people who joined through a link after it ended (expired, used up or stopped): they get the free journal only,
+  // and show up on Admin > Invites so the owner can still give them a Pro trial
+  db.exec(`CREATE TABLE IF NOT EXISTS invite_late (invite_id INTEGER NOT NULL, user_id INTEGER NOT NULL,
+    at TEXT NOT NULL DEFAULT (datetime('now')), done TEXT NOT NULL DEFAULT '', PRIMARY KEY (invite_id, user_id))`);
+  const lateCount = () => db.prepare("SELECT COUNT(*) AS n FROM invite_late WHERE done = ''").get().n;
+  // red number on the Owner > Invites tile
+  app.use((req, res, next) => { if (req.user && req.user.is_admin) { try { req.invitesLate = lateCount(); } catch (e) { /* first start */ } } next(); });
 
   const uses = (id) => db.prepare('SELECT COUNT(*) AS n FROM invite_uses WHERE invite_id = ?').get(id).n;
   const find = (token) => (cleanToken(token) ? db.prepare('SELECT * FROM invites WHERE token = ?').get(cleanToken(token)) : null);
@@ -47,11 +54,22 @@ module.exports = function invites(app, { db, page, flash, requireAdmin, startTri
   }
 
   // the invite this browser opened (set on /i/:token), still usable
+  // an ended link this browser opened: the sign-up is free journal only, and noted for the owner
+  const late = (req) => (req.session && req.session.inviteLate ? find(req.session.inviteLate) : null);
   const pending = (req) => { const inv = req.session && req.session.invite ? find(req.session.invite) : null; return inv && !problem(inv) ? inv : null; };
   // after any sign-in or sign-up: use the invite this browser is holding, then forget it
   function afterSignIn(req, userId) {
     const inv = pending(req);
-    if (req.session) req.session.invite = null;
+    const ended = !inv && late(req);
+    if (req.session) { req.session.invite = null; req.session.inviteLate = null; }
+    if (ended) {
+      const u = db.prepare('SELECT * FROM users WHERE id = ?').get(userId);
+      if (u && !u.is_admin && !u.plan && !u.mentor_plan && !db.prepare('SELECT 1 FROM invite_uses WHERE invite_id = ? AND user_id = ?').get(ended.id, u.id)) {
+        db.prepare('INSERT OR IGNORE INTO invite_late (invite_id, user_id) VALUES (?, ?)').run(ended.id, u.id);
+        if (ended.creator_id && ended.creator_id !== u.id) db.prepare('UPDATE users SET referred_by = COALESCE(referred_by, ?) WHERE id = ?').run(ended.creator_id, u.id);
+      }
+      return false;
+    }
     if (!inv) return false;
     const msg = redeem(inv, db.prepare('SELECT * FROM users WHERE id = ?').get(userId));
     if (msg) flash(req, 'ok', msg);
@@ -83,10 +101,20 @@ module.exports = function invites(app, { db, page, flash, requireAdmin, startTri
     const inv = find(req.params.token);
     const bad = problem(inv);
     const title = 'Your invite';
-    if (bad) {
-      return page(req, res, title, shell(null, `<div class="eyebrow">Invite</div><h1>Link not active</h1>
-        <p class="muted" style="text-align:left">${esc(bad)} Ask the person who sent it for a new one.</p>
+    if (bad && !inv) {
+      return page(req, res, title, shell(null, `<div class="eyebrow">Invite</div><h1>Link not found</h1>
+        <p class="muted" style="text-align:left">${esc(bad)}</p>
         <p><a class="btn secondary full" href="/">See 5ABI.FX</a></p>`));
+    }
+    if (bad) {
+      // the invite ended, but they can still join: free journal now, and the owner sees them and can give Pro
+      req.session.invite = null;
+      if (!req.user) req.session.inviteLate = inv.token;
+      return page(req, res, title, shell(null, `<div class="eyebrow">Invite ended</div><h1>You can still join</h1>
+        <p class="muted" style="text-align:left">${esc(bad)} Sign up anyway and you get the free journal. We'll see you joined and can send you a new Pro invite.</p>
+        ${req.user ? '<p><a class="btn full" href="/journal">Go to my journal</a></p>' : `${googleOn() ? googleButton('Join free with Google') : '<p><a class="btn full" href="/signup">Join free</a></p>'}
+        <ul class="inv-steps"><li>Free journal: log trades, calendar, share cards</li><li>No card, nothing to pay</li></ul>
+        <p class="muted">Already have an account? <a href="/login">Sign in</a></p>`}`));
     }
     req.session.invite = inv.token;
     const u = req.user;
@@ -144,8 +172,21 @@ module.exports = function invites(app, { db, page, flash, requireAdmin, startTri
         ${open ? `<form method="post" action="/admin/invites/${inv.id}/stop" class="inline"><button class="small secondary">Stop link</button></form>` : ''}
       </article>`;
     }).join('');
+    const lateRows = db.prepare(`SELECT l.invite_id, l.at, i.label, u.id, u.email, u.name, u.plan, u.trial, u.expires_at FROM invite_late l
+      JOIN users u ON u.id = l.user_id JOIN invites i ON i.id = l.invite_id WHERE l.done = '' ORDER BY l.at DESC`).all();
+    const lateBox = lateRows.length ? `<section class="mp-glass inv-late" id="late">
+    <div class="mp-head"><h2>Joined after the link ended</h2><b>${lateRows.length}</b></div>
+    <p class="muted small">They opened an invite that had ended and signed up anyway, so they are on the free journal. Give them a Pro trial if you want.</p>
+    ${lateRows.map((l) => `<article class="inv-row">
+      <div class="inv-top"><a href="/admin/users/${l.id}"><b>${esc(l.name || l.email)}</b></a> <span class="muted small">${esc(l.email)} · from "${esc(l.label || 'Invite')}" · joined ${esc(fmtDate(l.at).slice(0, 10))}</span></div>
+      <div class="inv-acts">
+        <form method="post" action="/admin/invites/late/${l.invite_id}/${l.id}/give" class="inline inv-give"><span class="mp-inp"><input name="days" value="30" inputmode="numeric" aria-label="Trial days"><i>days</i></span><button class="small">Give Pro trial</button></form>
+        <form method="post" action="/admin/invites/late/${l.invite_id}/${l.id}/dismiss" class="inline"><button class="small secondary">Dismiss</button></form>
+      </div></article>`).join('')}
+  </section>` : '';
     page(req, res, 'Invites', `<link rel="stylesheet" href="/affiliate.css"><link rel="stylesheet" href="/invite.css">
 <div class="mp">
+  ${lateBox}
   <form method="post" action="/admin/invites" class="mp-glass">
     <div class="mp-head"><h1>Invite links</h1></div>
     <p class="muted small">Make a link for an influencer. They open it, continue with Google and a Pro trial starts at once: every tool, no card, no plan to pick.</p>
@@ -187,5 +228,19 @@ module.exports = function invites(app, { db, page, flash, requireAdmin, startTri
     res.redirect('/admin/invites');
   });
 
-  return { pending, afterSignIn };
+  app.post('/admin/invites/late/:iid/:uid/give', requireAdmin, (req, res) => {
+    const u = db.prepare('SELECT * FROM users WHERE id = ?').get(Number(req.params.uid));
+    const days = clamp(req.body.days, 1, 365, 30);
+    if (!u || !startTrial(u.id, days, 'invite')) { flash(req, 'error', 'Could not start a trial for that account.'); return res.redirect('/admin/invites'); }
+    db.prepare('UPDATE users SET max_accounts = MAX(max_accounts, ?), trial_used = 1 WHERE id = ?').run(PRO_ACCOUNTS, u.id);
+    db.prepare("UPDATE invite_late SET done = 'trial' WHERE invite_id = ? AND user_id = ?").run(Number(req.params.iid), u.id);
+    flash(req, 'ok', `${u.name || u.email} now has a ${days}-day Pro trial. It shows the next time they open the site.`);
+    res.redirect('/admin/invites');
+  });
+  app.post('/admin/invites/late/:iid/:uid/dismiss', requireAdmin, (req, res) => {
+    db.prepare("UPDATE invite_late SET done = 'dismissed' WHERE invite_id = ? AND user_id = ?").run(Number(req.params.iid), Number(req.params.uid));
+    res.redirect('/admin/invites');
+  });
+
+  return { pending, late, afterSignIn };
 };

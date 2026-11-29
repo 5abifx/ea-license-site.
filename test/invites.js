@@ -56,10 +56,26 @@ const user = (email) => db.prepare('SELECT * FROM users WHERE email = ?').get(em
     const left = (new Date(u.expires_at + 'Z') - Date.now()) / 86400000;
     assert.ok(left > 29 && left <= 30, 'trial is the invite length, not TRIAL_DAYS');
 
-    // single-use: the next person sees it is used
+    // single-use: the next person sees it is used, can still join free, and shows up for the owner
     const other = client(base);
     r = await other.get(`/i/${token}`);
     assert.match(r.text, /already used/);
+    assert.match(r.text, /You can still join/);
+    await other.post('/signup', { name: 'Late Larry', email: 'larry@test.com', password: 'larrypass123' });
+    let lu = user('larry@test.com');
+    assert.equal(lu.status, 'active');
+    assert.equal(lu.trial, 0);
+    assert.ok(new Date(lu.expires_at + 'Z') <= new Date(), 'late joiner is on Free, no trial');
+    r = await admin.get('/admin/invites');
+    assert.match(r.text, /Joined after the link ended/);
+    assert.match(r.text, /Late Larry/);
+    const iid = db.prepare('SELECT id FROM invites WHERE token = ?').get(token).id;
+    r = await admin.post(`/admin/invites/late/${iid}/${lu.id}/give`, { days: '21' });
+    assert.match(r.text, /21-day Pro trial/);
+    lu = user('larry@test.com');
+    assert.equal(lu.trial, 1);
+    assert.equal(lu.max_accounts, 10);
+    assert.doesNotMatch(r.text, /Joined after the link ended/);
     r = await admin.get('/admin/invites');
     assert.match(r.text, /1\/1 used/);
     assert.match(r.text, /John/);

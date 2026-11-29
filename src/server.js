@@ -493,6 +493,11 @@ function createCustomer(req, { name, email, passwordHash, googleSub = null }) {
     db.prepare("UPDATE users SET trial = 0, trial_used = 1, expires_at = datetime('now') WHERE id = ?").run(info.lastInsertRowid);
     flash(req, 'ok', 'Welcome back. Your free trial was already used, so pick a plan to keep going.');
   }
+  // joined through an invite link that had ended: free journal only, the owner sees them on Admin > Invites
+  if (!inv && invites.late(req)) {
+    db.prepare("UPDATE users SET status = 'active', trial = 0, expires_at = datetime('now') WHERE id = ?").run(info.lastInsertRowid);
+    flash(req, 'ok', 'Welcome. You are on the free journal. If we send you a new invite, Pro unlocks on your account.');
+  }
   db.prepare('UPDATE users SET onboard = 0 WHERE id = ?').run(info.lastInsertRowid);   // guided set-up on first visit
   refs.attach(req, Number(info.lastInsertRowid));
   sales.attachSource(req, Number(info.lastInsertRowid));
