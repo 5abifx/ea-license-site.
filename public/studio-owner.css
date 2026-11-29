@@ -47,3 +47,13 @@
 }
 @media(max-width:420px){.so-grid{gap:6px}.so-tile span{font-size:9px;left:6px}}
 .ss{margin-left:auto;margin-right:auto}
+
+/* backgrounds: one row of 4 with arrows */
+.so-pager{display:grid;grid-template-columns:34px minmax(0,1fr) 34px;align-items:center;gap:8px}
+.so-arrow{width:34px;height:34px;min-width:0;min-height:0;padding:0;border-radius:50%;display:grid;place-items:center;font:600 22px/1 Manrope,system-ui,sans-serif;letter-spacing:0;text-transform:none;color:#fff;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.14);box-shadow:none;cursor:pointer}
+.so-arrow:hover:not(:disabled){background:rgba(255,255,255,.16)}
+.so-arrow:disabled{opacity:.25;cursor:default}
+.so-dots{display:flex;justify-content:center;gap:6px;margin-top:2px}
+.so-dots i{width:6px;height:6px;border-radius:50%;background:rgba(255,255,255,.22)}
+.so-dots i.on{background:#fff}
+@media(max-width:420px){.so-pager{grid-template-columns:28px minmax(0,1fr) 28px;gap:5px}.so-arrow{width:28px;height:28px;font-size:18px}}

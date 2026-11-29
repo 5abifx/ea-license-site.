@@ -438,7 +438,7 @@ function create(canvas, data, opts) {
       v._urls = [url, fallback].filter(Boolean);   // for record(): the whole file is fetched once before export
     });
     return tryLoad(url, true).catch((e) => (fallback ? tryLoad(fallback, false) : Promise.reject(e)))
-      .then((v) => { media = v; o.art = 'own'; play(); });
+      .then((v) => { media = v; o.art = 'own'; play(); setTimeout(() => { if (media === v) localClip(); }, 2500); });   // kept for a moment (not shuffled past): load it all so the preview runs smooth too
   }
   function format() { const l = ['video/mp4;codecs=avc1.42E01F', 'video/mp4;codecs=avc1', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm']; return window.MediaRecorder ? l.find(m => MediaRecorder.isTypeSupported(m)) || '' : null; }
   /* frame by frame through VideoOut (exact start, no lag, sharp MP4); the live recorder only where that is missing */
@@ -448,14 +448,23 @@ function create(canvas, data, opts) {
   function localClip() {
     const v = media;
     if (!v || v.tagName !== 'VIDEO' || /^blob:/.test(v.src) || !v._urls) return Promise.resolve();
+    if (v._local) return v._local;   // already on its way (started after the clip was picked)
     const get = (i) => (i >= v._urls.length ? Promise.reject(new Error('no clip'))
       : fetch(v._urls[i], { credentials: 'same-origin' }).then((r) => (r.ok ? r.blob() : Promise.reject(new Error('http ' + r.status)))).catch(() => get(i + 1)));
-    return get(0).then((b) => new Promise((res) => {
+    v._local = get(0).then((b) => new Promise((res) => {
       const l = document.createElement('video'); Object.assign(l, { muted: true, loop: true, playsInline: true, preload: 'auto' }); l.setAttribute('playsinline', ''); l.setAttribute('muted', '');
-      l.onloadeddata = () => { if (media === v) { v.pause(); media = l; } res(); };
+      l.onloadeddata = () => {
+        if (media === v) {   // swap in the copy from memory; the preview carries on where it was
+          const at = v.currentTime || 0, wasPlaying = !v.paused; v.pause(); media = l;
+          try { l.currentTime = at % (l.duration || 1); } catch (e) { /* fine */ }
+          if (wasPlaying && !exporting) l.play().catch(() => {});
+        } else URL.revokeObjectURL(l.src);
+        res();
+      };
       l.onerror = () => res();
       l.src = URL.createObjectURL(b);
     })).catch(() => {});   // could not fetch it: export from the stream as before
+    return v._local;
   }
   function record(onProgress) {
     if (!(window.VideoOut && VideoOut.supported())) return recordLive(onProgress);

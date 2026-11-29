@@ -28,7 +28,7 @@ window.StudioOwner = function (S) {
   // ---------- backgrounds ----------
   const TOPICS = [['racing', 'Racing'], ['dark', 'Dark city'], ['war', 'War'], ['beast', 'Beasts'], ['fight', 'Fight'], ['supercars', 'Supercars'], ['money', 'Money'], ['watches', 'Watches'], ['football', 'Football'], ['sports', 'Sports'], ['gaming', 'Gaming'], ['fire', 'Fire & storm']];
   const BUILT = [['smoke', 'Smoke'], ['ember', 'Ember'], ['floor', 'Trading floor']];
-  const thumbs = {}; let bg = store.get('so.bg') || (D.stock ? 'racing' : 'smoke'), clip = null, more = false, sub = 'bg';
+  const thumbs = {}; let bg = store.get('so.bg') || (D.stock ? 'racing' : 'smoke'), clip = null, page = -1, sub = 'bg';   // page: which 4 backgrounds show (-1 = the page holding the current one)
 
   // ---------- layout ----------
   const wrap = document.querySelector('.ss-wrap');
@@ -71,9 +71,14 @@ window.StudioOwner = function (S) {
     document.querySelectorAll('#soSub [data-sub]').forEach((b) => b.setAttribute('aria-selected', b.dataset.sub === sub));
     const o = cc.get(); let h = '';
     if (sub === 'bg') {
-      const all = (D.stock ? TOPICS : []).concat(BUILT), first = all.slice(0, 8), rest = all.slice(8);
-      h = `<div class="so-grid">${first.map(([v, l]) => tile(v, l, bg === v)).join('')}${more ? rest.map(([v, l]) => tile(v, l, bg === v)).join('') : ''}</div>
-        ${rest.length ? `<button type="button" class="so-more" id="soMore">${more ? 'Less' : `More (${rest.length})`} <span>${more ? '▴' : '▾'}</span></button>` : ''}
+      // one row of 4, arrows step through the rest (no long scrolling list)
+      const all = (D.stock ? TOPICS : []).concat(BUILT), pages = Math.max(1, Math.ceil(all.length / 4));
+      if (page < 0) page = Math.max(0, Math.floor(all.findIndex(([v]) => v === bg) / 4));
+      page = Math.min(page, pages - 1);
+      h = `<div class="so-pager"><button type="button" class="so-arrow" data-page="-1" aria-label="Previous backgrounds"${page ? '' : ' disabled'}>‹</button>
+        <div class="so-grid">${all.slice(page * 4, page * 4 + 4).map(([v, l]) => tile(v, l, bg === v)).join('')}</div>
+        <button type="button" class="so-arrow" data-page="1" aria-label="More backgrounds"${page < pages - 1 ? '' : ' disabled'}>›</button></div>
+        ${pages > 1 ? `<div class="so-dots" aria-hidden="true">${Array.from({ length: pages }, (_, i) => `<i${i === page ? ' class="on"' : ''}></i>`).join('')}</div>` : ''}
         <div class="so-row"><button type="button" class="so-btn wide" id="soUp">${ico(I.upload)}Upload image, GIF or video</button><button type="button" class="so-btn" id="soRm">Remove</button></div>
         <p class="ss-note" id="credit"></p>`;
     }
@@ -99,7 +104,7 @@ window.StudioOwner = function (S) {
     wireBody(); showCredit();
   }
   function wireBody() {
-    const m = $('soMore'); if (m) m.onclick = () => { more = !more; paintBody(); };
+    q.querySelectorAll('.so-arrow').forEach((a) => { a.onclick = () => { page = Math.max(0, page + Number(a.dataset.page)); paintBody(); }; });
     const up = $('soUp'); if (up) up.onclick = () => $('own').click();
     const rm = $('soRm'); if (rm) rm.onclick = () => { cc.clearMedia(); clip = null; setBg('smoke'); };
     const dim = $('soDim'); if (dim) dim.oninput = () => cc.set({ dim: Number(dim.value) });
