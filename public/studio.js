@@ -89,7 +89,7 @@
       return period('QUARTERLY', k.replace(/(\d{4})-(Q\d)/, '$2 $1'), [...g.keys()].sort().map((m) => it(dt(m + '-01').toLocaleString('en-US', { month: 'short', timeZone: 'UTC' }).toUpperCase(), g.get(m))), l, 'Best month');
     },
     notrade(k) {   // owner panel: a weekday with no trades
-      return { kind: 'period', noTrade: true, kindTxt: 'DAILY', title: md(k, { weekday: 'short' }), items: [], total: { money: 0, pips: null, r: null, pct: null }, trades: '0', winRate: '', green: '', best: '', bestLabel: '', handle: '', synced: true };
+      return { kind: 'period', noTrade: true, kindTxt: 'DAILY', title: md(k, { weekday: 'short' }), items: [], total: { money: 0, pips: null, r: null, pct: null }, trades: '0', winRate: '', green: '', best: '', bestLabel: '', handle: '', synced: false };
     },
     session(k) {
       const [m, s] = k.split('|'), l = (byMonth.get(m) || []).filter((t) => t.sess === s), g = groupBy(l, day);
@@ -129,12 +129,11 @@
   if (!OWN) { A.quote = ''; A.layout = 'center'; A.len = 8; }
   const dataFor = (c) => build[c](A.pick[c]);
 
-  const noTick = (o2) => (OWN ? o2 : Object.assign({}, o2, { synced: false }));
-  const cc = window.CineCard.create(pv, dataFor(A.card), { kind: kindOf(A.card), unit: A.unit, art: A.art === 'own' ? 'smoke' : A.art, grade: A.grade, size: A.size, tag: A.tag, quote: A.quote, layout: A.layout, len: A.len, poster: OWN, show: noTick(show[kindOf(A.card)] || {}) });
+  const cc = window.CineCard.create(pv, dataFor(A.card), { kind: kindOf(A.card), unit: A.unit, art: A.art === 'own' ? 'smoke' : A.art, grade: A.grade, size: A.size, tag: A.tag, quote: A.quote, layout: A.layout, len: A.len, poster: OWN, show: show[kindOf(A.card)] || {} });
   const lineCache = {};
   function load() {
     const d = dataFor(A.card);
-    cc.data(d, kindOf(A.card)); cc.set({ show: noTick(show[kindOf(A.card)] || {}) }); cc.play();
+    cc.data(d, kindOf(A.card)); cc.set({ show: show[kindOf(A.card)] || {} }); cc.play();
     if (A.card === 'trade') {   // the real price line of this trade, from its saved candles
       const id = d._id, put = (x) => { if (A.card === 'trade' && A.pick.trade === String(id)) { cc.data(Object.assign(d, x), 'trade'); cc.play(); } };
       if (lineCache[id]) put(lineCache[id]);
@@ -143,7 +142,7 @@
   }
 
   // the owner gets the one-panel studio (public/studio-owner.js) instead of the steps
-  if (OWN && window.StudioOwner) { window.StudioOwner({ D, cc, A, OPTS, DEF, build, load, store, show, noTick, md, byDay, dataFor }); return; }
+  if (OWN && window.StudioOwner) { window.StudioOwner({ D, cc, A, OPTS, DEF, build, load, store, show, md, byDay, dataFor }); return; }
 
   // ---------- steps ----------
   const I = {
@@ -183,7 +182,7 @@
     }
     if (s.k === 'Result') body = `<div class="ss-chips big" data-key="unit">${[['money', 'Money'], ['pips', 'Pips'], ['r', 'R multiple'], ['pct', 'Percent']].map(([v, l]) => chip(v, l, unitTxt(v), A.unit === v, ic(v))).join('')}</div>`;
     if (s.k === 'On the card') {
-      body = `<div class="ss-chips" data-multi>${Object.entries(window.CineCard.fields[o.kind]).filter(([k]) => OWN || (k !== 'synced' && k !== 'quote')).map(([k, l]) => chip(k, l, k === 'synced' ? 'Only shows when every trade came from the EA' : '', !!o.show[k])).join('')}</div>
+      body = `<div class="ss-chips" data-multi>${Object.entries(window.CineCard.fields[o.kind]).filter(([k]) => OWN || k !== 'quote').map(([k, l]) => chip(k, l, '', !!o.show[k])).join('')}</div>
         ${OWN ? `<p class="ss-sub">YOUR QUOTE</p><input class="ss-t" id="quote" maxlength="70" value="${esc(A.quote)}" placeholder="e.g. Discipline is the edge" aria-label="Quote">` : ''}`;
     }
     if (s.k === 'Look') {
