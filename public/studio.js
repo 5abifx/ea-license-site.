@@ -28,12 +28,13 @@
   const winTxt = (l) => (l.length ? Math.round(l.filter((t) => t.net > 0).length / l.length * 100) + '%' : '');
   const groupBy = (l, f) => { const m = new Map(); l.forEach((t) => { const k = f(t); if (!m.has(k)) m.set(k, []); m.get(k).push(t); }); return m; };
 
-  function period(kindTxt, title, items, list, bestLabel) {
+  function period(kindTxt, title, items, list, bestLabel, greenLabel) {
     const best = items.length ? items.reduce((a, b) => (b.money > a.money ? b : a)) : null;
     const traded = items.filter((x) => x.n !== 0);
     return {
       kind: 'period', kindTxt, title, items, total: agg(list), trades: String(list.length), winRate: winTxt(list),
-      green: items.length > 1 ? `${traded.filter((x) => x.money > 0).length} of ${traded.length}` : '',
+      // counts the bars on the card: days in a week, weeks in a month, months in a quarter
+      green: items.length > 1 ? `${traded.filter((x) => x.money > 0).length} of ${traded.length}` : '', greenLabel: greenLabel || 'Green days',
       best: best && best.money > 0 ? money(best.money) + (bestLabel === 'Best trade' && best.sym ? ' ' + best.sym : '') : '', bestLabel,
       handle: '', synced: list.length > 0 && list.every((t) => !t.m),
     };
@@ -82,11 +83,11 @@
     },
     month(k) {
       const l = byMonth.get(k) || [], g = groupBy(l, (t) => mon(day(t)));
-      return period('MONTHLY', monthName(k), [...g.keys()].sort().map((w, i) => it('WK ' + (i + 1), g.get(w))), l, 'Best week');
+      return period('MONTHLY', monthName(k), [...g.keys()].sort().map((w, i) => it('WK ' + (i + 1), g.get(w))), l, 'Best week', 'Green weeks');
     },
     quarter(k) {
       const l = byQ.get(k) || [], g = groupBy(l, (t) => t.c.slice(0, 7));
-      return period('QUARTERLY', k.replace(/(\d{4})-(Q\d)/, '$2 $1'), [...g.keys()].sort().map((m) => it(dt(m + '-01').toLocaleString('en-US', { month: 'short', timeZone: 'UTC' }).toUpperCase(), g.get(m))), l, 'Best month');
+      return period('QUARTERLY', k.replace(/(\d{4})-(Q\d)/, '$2 $1'), [...g.keys()].sort().map((m) => it(dt(m + '-01').toLocaleString('en-US', { month: 'short', timeZone: 'UTC' }).toUpperCase(), g.get(m))), l, 'Best month', 'Green months');
     },
     notrade(k) {   // owner panel: a weekday with no trades
       return { kind: 'period', noTrade: true, kindTxt: 'DAILY', title: md(k, { weekday: 'short' }), items: [], total: { money: 0, pips: null, r: null, pct: null }, trades: '0', winRate: '', green: '', best: '', bestLabel: '', handle: '', synced: false };

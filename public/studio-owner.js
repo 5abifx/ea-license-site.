@@ -106,7 +106,7 @@ window.StudioOwner = function (S) {
       h = `<p class="ss-sub">${nt ? 'NOTE IN THE ORANGE TAG' : 'QUOTE'}</p><input class="ss-t" id="soQuote" maxlength="70" value="${esc(A.quote)}" placeholder="${nt ? 'e.g. EU chopping around today' : 'e.g. Discipline is the edge'}">
         <p class="ss-sub">NAME NEXT TO KATANA</p><input class="ss-t" id="soTag" maxlength="24" value="${esc(A.tag)}" placeholder="Your name or @handle">
         <div class="so-row"><button type="button" class="so-btn" id="soAv">${cc.hasAvatar() ? 'Remove my photo' : '+ My photo next to the name'}</button></div><input type="file" id="soAvF" accept="image/*" hidden>
-        ${nt ? '' : `<p class="ss-sub">ON THE CARD</p><div class="ss-chips">${Object.entries(window.CineCard.fields[o.kind]).map(([k, l]) => chip('show', k, l, !!o.show[k])).join('')}</div>`}`;
+        ${nt ? '' : `<p class="ss-sub">ON THE CARD</p><div class="ss-chips">${Object.entries(window.CineCard.fields[o.kind]).map(([k, l]) => chip('show', k, k === 'green' ? ({ day: 'Winning trades', month: 'Green weeks', quarter: 'Green months' }[A.card] || l) : l, !!o.show[k])).join('')}</div>`}`;
     }
     $('soBody').innerHTML = h;
     wireBody(); showCredit(); paintTrim(); paintSnd();
