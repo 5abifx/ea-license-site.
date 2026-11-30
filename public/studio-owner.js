@@ -12,6 +12,7 @@ window.StudioOwner = function (S) {
     share: '<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4"/>',
     video: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 5v14M17 5v14M3 9h4M3 15h4M17 9h4M17 15h4"/>', gif: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M8 10h-2v4h2v-2M11 10v4M14 14v-4h3M14 12h2"/>',
     photo: '<path d="M12 3v12M7 10l5 5 5-5"/><path d="M4 21h16"/>',
+    snd: '<path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/>', mute: '<path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M17 9l5 6M22 9l-5 6"/>',
   };
 
   // ---------- no trade days: weekdays in the last 30 days without a trade ----------
@@ -38,7 +39,7 @@ window.StudioOwner = function (S) {
   wrap.classList.add('so');
   const pv = $('pv'), q = $('q');
   const stage = document.createElement('div'); stage.className = 'so-stage';
-  stage.innerHTML = `<div class="so-head"><div class="so-seg" id="soTabs" role="tablist"></div><button type="button" class="so-btn" id="soReplay">${ico(I.replay)}Replay</button></div>
+  stage.innerHTML = `<div class="so-head"><div class="so-seg" id="soTabs" role="tablist"></div><button type="button" class="so-btn so-ic" id="soSnd" hidden></button><button type="button" class="so-btn" id="soReplay">${ico(I.replay)}Replay</button></div>
     <select class="so-pick" id="soPick" aria-label="Which one"></select>`;
   wrap.insertBefore(stage, pv); stage.appendChild(pv);
   q.className = 'so-panel';
@@ -61,6 +62,13 @@ window.StudioOwner = function (S) {
   $('soTabs').onclick = (e) => { const b = e.target.closest('[data-tab]'); if (!b) return; tab = b.dataset.tab; const l = pickList(tab); paintTabs(); if (l.length) choose(tab === 'day' ? 'd:' + (DEF.day || (OPTS.day[0] || {}).k) : (DEF[tab] || l[0].k)); };
   $('soPick').onchange = (e) => choose(e.target.value);
   $('soReplay').onclick = () => cc.play();
+  // Sound: hear the video's own audio while editing (the saved video stays silent; add music in Instagram / TikTok)
+  function paintSnd() {
+    const b = $('soSnd'), on = cc.sound(); b.hidden = !cc.video();
+    b.innerHTML = ico(on ? I.snd : I.mute); b.setAttribute('aria-pressed', on); b.setAttribute('aria-label', on ? 'Sound on: tap to mute' : 'Sound off: tap to hear the video'); b.title = on ? 'Mute' : 'Hear the video';
+  }
+  $('soSnd').onclick = () => { cc.setSound(!cc.sound()); paintSnd(); };
+  cc.set({ onSound: paintSnd });
   $('soSub').onclick = (e) => { const b = e.target.closest('[data-sub]'); if (b) { sub = b.dataset.sub; paintBody(); } };
 
   // ---------- tab bodies ----------
@@ -100,7 +108,7 @@ window.StudioOwner = function (S) {
         ${nt ? '' : `<p class="ss-sub">ON THE CARD</p><div class="ss-chips">${Object.entries(window.CineCard.fields[o.kind]).map(([k, l]) => chip('show', k, l, !!o.show[k])).join('')}</div>`}`;
     }
     $('soBody').innerHTML = h;
-    wireBody(); showCredit(); paintTrim();
+    wireBody(); showCredit(); paintTrim(); paintSnd();
   }
   function wireBody() {
     q.querySelectorAll('.so-arrow').forEach((a) => { a.onclick = () => { page = Math.max(0, page + Number(a.dataset.page)); paintBody(); }; });
@@ -125,21 +133,23 @@ window.StudioOwner = function (S) {
   });
 
   // ---------- backgrounds: topic tiles shuffle a clip; built-in looks; own upload ----------
+  let pickN = 0;   // every background pick counts up: a slow clip search that answers late never replaces a newer pick
   function setBg(v, again) {
-    bg = v; store.set('so.bg', v);
+    const n = ++pickN; bg = v; store.set('so.bg', v);
     if (BUILT.some(([k]) => k === v)) { cc.clearMedia(); clip = null; cc.set({ art: v }); cc.play(); paintBody(); return; }
     if (v === 'own') { paintBody(); return; }
     paintBody(); const cr = $('credit'); if (cr) cr.textContent = again ? 'Shuffling…' : 'Finding a clip…';
     fetch('/journal/studio/clips?topic=' + encodeURIComponent(v) + (cc.get().size === 'wide' ? '&wide=1' : ''), { credentials: 'same-origin' })
       .then((r) => r.json()).then((j) => {
+        if (n !== pickN) return Promise.reject(new Error('stale'));
         const l = (j.clips || []).filter((x) => !clip || x.url !== clip.url);
         if (!l.length) throw new Error('No clips came back for this one. Tap it again.');
         clip = l[Math.floor(Math.random() * l.length)];
         if (clip.thumb) thumbs[v] = clip.thumb;
         return cc.setBackgroundUrl(clip.url, '/journal/studio/clip?u=' + encodeURIComponent(clip.url));
       })
-      .then(() => { cc.set({ art: 'own' }); cc.play(); paintBody(); })
-      .catch((e) => { const c2 = $('credit'); if (c2) c2.textContent = e.message || 'Could not load a clip. Try again.'; });
+      .then(() => { if (n !== pickN) return; cc.set({ art: 'own' }); cc.play(); paintBody(); })
+      .catch((e) => { if (n !== pickN) return; const c2 = $('credit'); if (c2) c2.textContent = e.message || 'Could not load a clip. Try again.'; });
   }
   function showCredit() {
     const c2 = $('credit'); if (!c2) return;
@@ -147,7 +157,9 @@ window.StudioOwner = function (S) {
     else if (bg === 'own') c2.textContent = 'Your own file. It stays on this device.';
     else c2.textContent = '';
   }
-  $('own').onchange = (e) => { const f = e.target.files[0]; if (!f) return; cc.setBackground(f).then(() => { bg = 'own'; clip = null; cc.set({ art: 'own' }); cc.play(); paintBody(); }); };
+  $('own').onchange = (e) => { const f = e.target.files[0]; if (!f) return; const n = ++pickN; e.target.value = ''; bg = 'own'; clip = null;
+    const p = cc.setBackground(f); paintBody(); const cr = $('credit'); if (cr) cr.textContent = 'Opening your file…';
+    p.then(() => { if (n !== pickN) return; cc.set({ art: 'own' }); cc.play(); paintBody(); }).catch((er) => { const c2 = $('credit'); if (c2 && n === pickN) c2.textContent = er.message; }); };
   // a picture on every topic tile: one quick search per topic (cached on the server for an hour)
   if (D.stock) TOPICS.forEach(([v]) => fetch('/journal/studio/clips?topic=' + v, { credentials: 'same-origin' }).then((r) => r.json()).then((j) => { const t = (j.clips || []).find((x) => x.thumb); if (t) { thumbs[v] = t.thumb; const el = q.querySelector(`.so-tile[data-bg="${v}"]`); if (el) el.style.backgroundImage = `url('${t.thumb}')`; } }).catch(() => {}));
 
