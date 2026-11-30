@@ -189,7 +189,7 @@ module.exports = function registerPropbook(app, { db, page, flash, requireUser, 
     const cards = PV.cardsHtml(ord, { money: usd, payOf });
     const journey = PV.journeyHtml(tl, entries, { money: usd, counts });
     const vs = C.B && C.W ? PV.versusHtml(C, blownL)
-      : `<section class="pv-vs pv-empty"><div class="pv-vs-h"><h2>Why accounts <span>blew</span></h2><p>Mark at least one account <b>Blown</b> and one <b>Passed</b> or <b>Paid out</b> (on the journal, under the account tabs). Then this compares how you traded on each side.</p></div></section>`;
+      : `<section class="pv-vs pq"><div class="pq-h"><div><small class="pq-k">Blown vs paid out</small><h2>Why accounts blew</h2><p>Mark at least one account <b>Blown</b> and one <b>Passed</b> or <b>Paid out</b> (on the journal, under the account tabs). Then this compares how you traded on each side.</p></div></div></section>`;
 
     const acctOpts = rows.map((a) => `<option value="${esc(a.account_number)}">${esc(a.broker || '')}</option>`).join('');
     const rowHtml = rows.map((a) => {

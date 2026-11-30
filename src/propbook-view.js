@@ -138,38 +138,43 @@ function journeyHtml(accts, entries, { money, counts }) {
   </section>`;
 }
 
-// 4. Blown VS Paid out: four gauges a side + the last 10 days before the accounts blew (average day P&L, % of the account)
+// 4. Why accounts blew (owner: "too many colours" -> quiet version): black, white and grey, one orange accent for the blown side.
+// Four metric tiles (blown value big, paid-out value small, how much worse), the last 10 days before the accounts blew, 3 fixes.
 function versusHtml(C, blownAccts) {
-  const G = [['risk', 'Risk per trade', C.B.risk, C.W.risk, (v) => v.toFixed(1) + '%'], ['candles', 'Trades a day', C.B.perDay, C.W.perDay, (v) => v.toFixed(1)],
-    ['down', 'Trades after a loss', C.B.afterLoss, C.W.afterLoss, (v) => Math.round(v) + '%'], ['target', 'Win rate', C.B.winRate, C.W.winRate, (v) => Math.round(v) + '%']].filter((g) => g[2] != null && g[3] != null);
-  const gauge = (k, l, v, mx, fmt, c) => {
-    const R = 52, len = 2 * Math.PI * R * 0.75, f = Math.max(0.04, Math.min(1, mx ? v / mx : 0));
-    return `<div class="pv-g"><svg viewBox="0 0 130 130" aria-hidden="true"><circle cx="65" cy="65" r="${R}" fill="none" stroke="rgba(255,255,255,.08)" stroke-width="9" stroke-linecap="round" stroke-dasharray="${len.toFixed(1)} 999" transform="rotate(135 65 65)"/>
-      <circle cx="65" cy="65" r="${R}" fill="none" stroke="${c}" stroke-width="9" stroke-linecap="round" stroke-dasharray="${(len * f).toFixed(1)} 999" transform="rotate(135 65 65)" style="filter:drop-shadow(0 0 6px ${c})"/></svg>
-      <div class="pv-g-in">${ic(k, 22)}<small>${l}</small><b>${fmt(v)}</b></div></div>`;
-  };
-  const side = (which) => G.map(([k, l, b, w, fmt]) => gauge(k, l, which === 'b' ? b : w, Math.max(b, w) * 1.1, fmt, which === 'b' ? '#f0464b' : '#26c6a0')).join('');
+  const M = [['risk', 'Risk per trade', C.B.risk, C.W.risk, (v) => v.toFixed(1) + '%', 'x', true],
+    ['candles', 'Trades a day', C.B.perDay, C.W.perDay, (v) => v.toFixed(1), 'x', true],
+    ['down', 'Trades after a loss', C.B.afterLoss, C.W.afterLoss, (v) => Math.round(v) + '%', 'pt', true],
+    ['target', 'Win rate', C.B.winRate, C.W.winRate, (v) => Math.round(v) + '%', 'pt', false]].filter((m) => m[2] != null && m[3] != null);
+  const tiles = M.map(([k, l, b, w, fmt, mode, highBad]) => {
+    const worse = highBad ? b > w * 1.1 : b < w * 0.9;
+    const diff = mode === 'x' ? (w > 0 ? `${(b / w).toFixed(1)}× ${highBad ? 'higher' : 'lower'}` : '') : `${b - w > 0 ? '+' : '−'}${Math.abs(Math.round(b - w))} pts`;
+    const mx = Math.max(b, w) || 1;
+    return `<div class="pq-t${worse ? ' bad' : ''}"><div class="pq-l">${ic(k, 16)}<span>${l}</span></div>
+      <div class="pq-v"><b>${fmt(b)}</b><span>vs ${fmt(w)}</span></div>
+      <div class="pq-bars"><i class="b" style="width:${(b / mx * 100).toFixed(1)}%"></i><i class="w" style="width:${(w / mx * 100).toFixed(1)}%"></i></div>
+      <div class="pq-d">${worse ? diff : 'About the same'}</div></div>`;
+  }).join('');
   // last 10 trading days of each blown account, averaged by "days before it blew", as % of the account
   const byD = Array.from({ length: 10 }, () => []);
   blownAccts.forEach((a) => {
     const days = {}; (a.trades || []).forEach((x) => { const d = x.close_time.slice(0, 10); days[d] = (days[d] || 0) + (Number(x.net) || 0); });
     const keys = Object.keys(days).sort().slice(-10), start = a.start > 0 ? a.start : null;
-    keys.forEach((k, i) => { const slot = 10 - keys.length + i; byD[slot].push(start ? days[k] / start * 100 : null); });
+    keys.forEach((k, i) => { byD[10 - keys.length + i].push(start ? days[k] / start * 100 : null); });
   });
   const vals = byD.map((l) => { const v = l.filter((x) => x != null); return v.length ? v.reduce((s, x) => s + x, 0) / v.length : null; });
   const mx = Math.max(0.5, ...vals.filter((v) => v != null).map(Math.abs));
-  const bars = vals.map((v, i) => `<div class="pv-d${i === 9 ? ' last' : ''}"><div class="pv-d-up">${v != null && v > 0 ? `<i style="height:${(v / mx * 100).toFixed(1)}%"></i>` : ''}</div>
-    <div class="pv-d-dn">${v != null && v < 0 ? `<i style="height:${(-v / mx * 100).toFixed(1)}%"></i>` : ''}</div>
-    <b class="${v > 0 ? 'pos' : v < 0 ? 'neg' : ''}">${v == null ? '—' : `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v).toFixed(1)}%`}</b><small>D-${10 - i}</small></div>`).join('');
-  return `<section class="pv-vs">
-    <div class="pv-vs-h"><h2>Why accounts <span>blew</span></h2><p>How you traded on accounts that blew vs accounts that got paid out.</p></div>
-    <div class="pv-vs-grid">
-      <div class="pv-side b"><div class="pv-side-h">${ic('shield', 30)}<b>Blown</b><span>${C.B.accounts} account${C.B.accounts === 1 ? '' : 's'}</span></div><div class="pv-gs">${side('b')}</div></div>
-      <div class="pv-vs-mid" aria-hidden="true"><span>VS</span></div>
-      <div class="pv-side w"><div class="pv-side-h">${ic('trophy', 30)}<b>Paid out</b><span>${C.W.accounts} account${C.W.accounts === 1 ? '' : 's'}</span></div><div class="pv-gs">${side('w')}</div></div>
-    </div>
-    <div class="pv-days"><div class="pv-days-h"><h3>Last 10 days before the account blew</h3><span class="pv-pill sm">P&amp;L a day, % of the account</span></div><div class="pv-dbars">${bars}</div></div>
-    ${C.lines.length ? `<div class="pv-fix">${C.lines.slice(0, 3).map((l) => `<p>${l}</p>`).join('')}</div>` : ''}
+  const fmtP = (v) => (v == null ? '—' : `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v).toFixed(1)}%`);
+  const bars = vals.map((v, i) => `<div class="pq-day${i === 9 ? ' last' : ''}${v > 0 ? ' up' : ''}">
+    <div class="pq-up">${v != null && v > 0 ? `<i style="height:${(v / mx * 100).toFixed(1)}%"></i>` : ''}</div>
+    <div class="pq-dn">${v != null && v < 0 ? `<i style="height:${(-v / mx * 100).toFixed(1)}%"></i>` : ''}</div>
+    <b>${fmtP(v)}</b><small>${i === 9 ? 'Last day' : `D-${10 - i}`}</small></div>`).join('');
+  return `<section class="pv-vs pq">
+    <div class="pq-h"><div><small class="pq-k">Blown vs paid out</small><h2>Why accounts blew</h2>
+      <p>How you traded on ${C.B.accounts} blown account${C.B.accounts === 1 ? '' : 's'}, next to ${C.W.accounts} that passed or paid out.</p></div>
+      <div class="pq-key"><span><i class="b"></i>Blown</span><span><i class="w"></i>Paid out</span></div></div>
+    <div class="pq-grid">${tiles}</div>
+    <div class="pq-days"><div class="pq-days-h"><h3>The last 10 days before an account blew</h3><span>Result of each day, % of the account</span></div><div class="pq-dbars">${bars}</div></div>
+    ${C.lines.length ? `<ol class="pq-fix">${C.lines.slice(0, 3).map((l) => `<li>${l}</li>`).join('')}</ol>` : ''}
   </section>`;
 }
 
