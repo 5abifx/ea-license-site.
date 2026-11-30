@@ -99,7 +99,7 @@ function create(canvas, data, opts) {
   // poster (owner only for now): the first 3 frames show the finished card, so the preview in Instagram / WhatsApp shows the result
   const o = Object.assign({ kind: kindOf(data), unit: 'money', size: 'story', art: 'smoke', grade: 'bw', quote: '', color: false, layout: 'center', dim: 0.45, len: 8, poster: false }, opts || {});
   o.show = Object.assign({}, DEFAULTS[o.kind], (opts || {}).show);
-  let W = 1080, H = 1920, SC = 1, media = null, avatar = null, raf = 0, t0 = 0, frozen = null;
+  let W = 1080, H = 1920, SC = 1, media = null, avatar = null, raf = 0, t0 = 0, frozen = null, trim = null;   // trim: {a, b} seconds of a video background to use (the rest is skipped)
   const len = () => Math.max(6, Number(o.len) || 8);
   const c = canvas.getContext('2d');
   // The preview is drawn smaller than the export (it is shown ~400px wide anyway): a full 1080x1920 frame with blurred
@@ -408,12 +408,23 @@ function create(canvas, data, opts) {
   const logo = new Image(); logo.src = (window.CineCardLogo || '/logo.png');
   function drawLogo(x, y, w) { if (logo.complete && logo.width) c.drawImage(logo, x, y, w, w * logo.height / logo.width); }
 
-  function loop(now) { if (!t0) t0 = now; frame(frozen ?? ((now - t0) / 1000) % (Math.min(len(), 9) + 1)); raf = requestAnimationFrame(loop); }
-  function play() { toPreview(); cancelAnimationFrame(raf); t0 = 0; if (media && media.play) { media.currentTime = 0; media.play().catch(() => {}); } raf = requestAnimationFrame(loop); }
+  // Trim: only the picked part of a video plays (and loops) behind the card, in the preview and in every export
+  const isVid = () => !!(media && media.tagName === 'VIDEO' && media.duration);
+  const win = () => { const d = isVid() ? media.duration : 0; if (!trim || !d) return { a: 0, b: d }; const a = clamp(trim.a, 0, d), b = clamp(trim.b, a + 0.2, d); return { a, b }; };
+  const at = (t) => { const w = win(), span = w.b - w.a; return span > 0 ? w.a + (t % span) : t; };   // clip time for card time t
+  function keepInWin() { if (!isVid() || !trim || media.paused || media.seeking) return; const w = win(); if (media.currentTime >= w.b - 0.03 || media.currentTime < w.a - 0.25) media.currentTime = w.a; }
+  // export: show the clip frame for card time t (inside the trim); a clip that will not seek plays on, kept in the trim
+  function seekTo(t) {
+    if (!window.VideoOut) return Promise.resolve();
+    return VideoOut.seek(media, at(t), t === 0).then(() => { if (isVid() && media._free && trim) { const w = win(); if (media.currentTime >= w.b - 0.03 || media.currentTime < w.a - 0.25) media.currentTime = w.a; } });
+  }
+  function loop(now) { if (!t0) t0 = now; keepInWin(); frame(frozen ?? ((now - t0) / 1000) % (Math.min(len(), 9) + 1)); raf = requestAnimationFrame(loop); }
+  function play() { toPreview(); cancelAnimationFrame(raf); t0 = 0; if (media && media.play) { media.currentTime = win().a; media.play().catch(() => {}); } raf = requestAnimationFrame(loop); }
+  function setTrim(a, b) { trim = (a == null) ? null : { a: Number(a) || 0, b: Number(b) || 0 }; }
   function setBackground(file) {
     if (media && media.pause) media.pause();
     if (media && media.src) URL.revokeObjectURL(media.src);
-    media = null;
+    media = null; trim = null;
     if (!file) { play(); return Promise.resolve(); }
     const url = URL.createObjectURL(file);
     return new Promise((res, rej) => {
@@ -430,7 +441,7 @@ function create(canvas, data, opts) {
   function setBackgroundUrl(url, fallback) {
     if (media && media.pause) media.pause();
     if (media && media.src && media.src.startsWith('blob:')) URL.revokeObjectURL(media.src);
-    media = null;
+    media = null; trim = null;
     const tryLoad = (src, cors) => new Promise((res, rej) => {
       const v = document.createElement('video'); Object.assign(v, { muted: true, loop: true, playsInline: true, preload: 'auto' }); v.setAttribute('playsinline', ''); v.setAttribute('muted', '');
       if (cors) v.crossOrigin = 'anonymous';
@@ -455,8 +466,8 @@ function create(canvas, data, opts) {
       const l = document.createElement('video'); Object.assign(l, { muted: true, loop: true, playsInline: true, preload: 'auto' }); l.setAttribute('playsinline', ''); l.setAttribute('muted', '');
       l.onloadeddata = () => {
         if (media === v) {   // swap in the copy from memory; the preview carries on where it was
-          const at = v.currentTime || 0, wasPlaying = !v.paused; v.pause(); media = l;
-          try { l.currentTime = at % (l.duration || 1); } catch (e) { /* fine */ }
+          const at0 = v.currentTime || 0, wasPlaying = !v.paused; v.pause(); media = l; l._film = v._film;
+          try { l.currentTime = at0 % (l.duration || 1); } catch (e) { /* fine */ }
           if (wasPlaying && !exporting) l.play().catch(() => {});
         } else URL.revokeObjectURL(l.src);
         res();
@@ -476,7 +487,7 @@ function create(canvas, data, opts) {
     if (media && media.pause) media.pause();
     toFull(1);
     const done = 5.5, posterT = o.poster ? 0.1 : 0;
-    return VideoOut.render({ canvas, seconds: len(), fps: FPS, onProgress, draw: (t) => VideoOut.seek(media, t).then(() => frame(t < posterT ? done : t - posterT)) })
+    return VideoOut.render({ canvas, seconds: len(), fps: FPS, onProgress, draw: (t) => seekTo(t).then(() => frame(t < posterT ? done : t - posterT)) })
       .catch(() => null)
       .then((r) => { if (r) { endFull(); play(); return r; } return recordLive(onProgress); });
   }
@@ -509,7 +520,7 @@ function create(canvas, data, opts) {
       const gw = W > H ? 720 : 540, gh = Math.round(gw * H / W / 2) * 2, sm = document.createElement('canvas'); sm.width = gw; sm.height = gh;
       const sc = sm.getContext('2d', { willReadFrequently: true }), enc = GIFEncoder(), fps = 15, secs = Math.min(6, len()), n = Math.round(secs * fps);
       for (let i = 0; i < n; i++) {
-        const t = i / fps; if (window.VideoOut) await VideoOut.seek(media, t);
+        const t = i / fps; await seekTo(t);
         frame(t); sc.drawImage(canvas, 0, 0, gw, gh);
         const px = sc.getImageData(0, 0, gw, gh).data, pal = quantize(px, 256), idx = applyPalette(px, pal);
         enc.writeFrame(idx, gw, gh, { palette: pal, delay: 1000 / fps });
@@ -535,7 +546,8 @@ function create(canvas, data, opts) {
   return {
     set(next) { const s0 = o.size; Object.assign(o, next || {}, next && next.show ? { show: Object.assign(o.show, next.show) } : {}); if (o.size !== s0) size(); },
     data(d, kind) { data = d; if (kind && kind !== o.kind) { o.kind = kind; o.show = Object.assign({}, DEFAULTS[kind]); } },
-    get: () => o, setBackground, setBackgroundUrl, setAvatar, hasAvatar: () => !!avatar, play, record, still, gif, thumb, hasMedia: () => !!media, clearMedia() { if (media && media.pause) media.pause(); media = null; }, freeze(s) { frozen = s; }, canRecord: () => format() !== null && !!canvas.captureStream,
+    get: () => o, setBackground, setBackgroundUrl, setAvatar, hasAvatar: () => !!avatar, play, record, still, gif, thumb, hasMedia: () => !!media, clearMedia() { if (media && media.pause) media.pause(); media = null; trim = null; },
+    setTrim, trim: () => (isVid() ? Object.assign({ d: media.duration }, win()) : null), video: () => (isVid() ? media : null), freeze(s) { frozen = s; }, canRecord: () => format() !== null && !!canvas.captureStream,
   };
 }
 

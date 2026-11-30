@@ -66,9 +66,10 @@
   // If a clip will not seek (a slow stream, or a phone that keeps cancelling seeks), the export stopped on one frame
   // and the saved video looked stuck. After 2 seeks in a row time out, the clip just plays on by itself for the rest of
   // the export: not frame-exact, but it moves. t = 0 starts a new export and tries seeking again.
-  function seek(v, t) {
+  // fresh: a new export starts here (a trimmed clip starts past 0, so t === 0 alone cannot tell)
+  function seek(v, t, fresh) {
     if (!v || v.tagName !== 'VIDEO' || !v.duration) return Promise.resolve();
-    if (t === 0) { v._miss = 0; v._free = false; }
+    if (t === 0 || fresh) { v._miss = 0; v._free = false; }
     if (v._free) { if (v.paused) v.play().catch(() => {}); return Promise.resolve(); }
     const to = (t % v.duration);
     if (Math.abs(v.currentTime - to) < 0.002) return Promise.resolve();

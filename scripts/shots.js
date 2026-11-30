@@ -3,6 +3,7 @@
 //   node scripts/shots.js --public / /mentorship        signed out
 //   node scripts/shots.js --look ph-gt /journal           same, with a members Appearance background (names: BG list in src/look.js)
 //   node scripts/shots.js --out /mnt/project-files/shots/my-change /journal
+//   node scripts/shots.js --upload clip.webm --click '[data-tq=end]' --at '#soTrim' /journal/studio   picks a file in Share Studio's own-background upload, then clicks
 //   add --full for whole-page shots instead of the first screen, --at '.css-selector' to scroll to a part first
 //   node scripts/shots.js --ended /journal                     + ended prop accounts (blown, paid out, removed) with trades
 //   node scripts/shots.js --copier /copier                     + 5ABI Copier demo (Master, 2 Followers, copies)
@@ -22,7 +23,7 @@ const look = li >= 0 ? args[li + 1] : '';
 const dnaDemo = args.includes('--dna');
 const copierDemo = args.includes('--copier');
 const dayDemo = args.includes('--dayplan');   // + Day plan demo (today's plan and review, past days, students)   // + 5ABI Copier demo (live board, planner, copy check)
-const pages = args.filter((a, i) => a.startsWith('/') && !(oi >= 0 && i === oi + 1) && !(li >= 0 && i === li + 1));
+const pages = args.filter((a, i) => a.startsWith('/') && !['--out', '--look', '--upload', '--click', '--at'].includes(args[i - 1]));
 if (!pages.length) { console.log('usage: node scripts/shots.js [--public] [--out dir] /page [/page ...]'); process.exit(1); }
 fs.mkdirSync(out, { recursive: true });
 
@@ -186,6 +187,10 @@ const server = app.listen(0, async () => {
       for (const u of pages) {
         await p.goto(base + u, { waitUntil: 'networkidle' }).catch(() => {});
         await p.waitForTimeout(1500);   // loaders and rise-in animations
+        const up = args.indexOf('--upload');   // --upload <file>: a file in the page's own-background picker (Share Studio)
+        if (up >= 0) { await p.setInputFiles('#own', args[up + 1]); await p.waitForTimeout(2500); }
+        const ck = args.indexOf('--click');   // --click <css selector>: click it once before the shot
+        if (ck >= 0) { await p.click(args[ck + 1]).catch(() => {}); await p.waitForTimeout(1500); }
         const m = await p.evaluate(() => {
           const res = {};
           const body = document.querySelector('.app-main > .app-body') || document.querySelector('main');
