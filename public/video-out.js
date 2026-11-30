@@ -28,8 +28,18 @@
     return null;
   }
   const idle = () => new Promise((r) => setTimeout(r, 0));
+  // sound for the MP4: AAC where the browser can make it (plays everywhere: Instagram, WhatsApp, iPhone), else Opus
+  async function pickAudio(sampleRate, numberOfChannels) {
+    if (!window.AudioEncoder || !window.AudioData) return null;
+    for (const [codec, mux] of [['mp4a.40.2', 'aac'], ['opus', 'opus']]) {
+      const cfg = { codec, sampleRate, numberOfChannels, bitrate: 160000 };
+      try { const r = await AudioEncoder.isConfigSupported(cfg); if (r && r.supported) return { cfg, mux }; } catch (e) { /* next */ }
+    }
+    return null;
+  }
 
-  /* opts: { canvas, seconds, fps = 30, draw(t) -> sync or Promise, onProgress(p) }
+  /* opts: { canvas, seconds, fps = 30, draw(t) -> sync or Promise, onProgress(p), audio?: { sampleRate, channels: [Float32Array] } }
+     (audio is optional: when the browser cannot encode it, the video is made silent as before)
      returns { blob, ext: 'mp4' } or null when this browser cannot do it */
   async function render(opts) {
     const { canvas } = opts, fps = opts.fps || 30;
@@ -40,7 +50,11 @@
     if (!cfg) return null;
     let M;
     try { M = await loadMuxer(); } catch (e) { return null; }
-    const muxer = new M.Muxer({ target: new M.ArrayBufferTarget(), video: { codec: 'avc', width, height, frameRate: fps }, fastStart: 'in-memory', firstTimestampBehavior: 'offset' });
+    const au = opts.audio && opts.audio.channels && opts.audio.channels.length ? opts.audio : null;
+    const ac = au ? await pickAudio(au.sampleRate, Math.min(2, au.channels.length)) : null;
+    const muxer = new M.Muxer({ target: new M.ArrayBufferTarget(), video: { codec: 'avc', width, height, frameRate: fps },
+      audio: ac ? { codec: ac.mux, numberOfChannels: ac.cfg.numberOfChannels, sampleRate: ac.cfg.sampleRate } : undefined,
+      fastStart: 'in-memory', firstTimestampBehavior: 'offset' });
     let failed = null;
     const enc = new VideoEncoder({ output: (chunk, meta) => muxer.addVideoChunk(chunk, meta), error: (e) => { failed = e; } });
     enc.configure(cfg);
@@ -57,6 +71,22 @@
     }
     if (failed) { try { enc.close(); } catch (e) {} return null; }
     await enc.flush(); enc.close();
+    if (ac) {
+      try {
+        let aFail = null;
+        const aenc = new AudioEncoder({ output: (chunk, meta) => muxer.addAudioChunk(chunk, meta), error: (e) => { aFail = e; } });
+        aenc.configure(ac.cfg);
+        const ch = au.channels.slice(0, ac.cfg.numberOfChannels), sr = ac.cfg.sampleRate, total = ch[0].length, N = 1024;
+        for (let i = 0; i < total && !aFail; i += N) {
+          const len = Math.min(N, total - i), buf = new Float32Array(len * ch.length);
+          ch.forEach((d, k) => buf.set(d.subarray(i, i + len), k * len));   // planar: channel after channel
+          const ad = new AudioData({ format: 'f32-planar', sampleRate: sr, numberOfFrames: len, numberOfChannels: ch.length, timestamp: Math.round(i / sr * 1e6), data: buf });
+          aenc.encode(ad); ad.close();
+          if (aenc.encodeQueueSize > 20) await new Promise((r) => setTimeout(r, 2));
+        }
+        await aenc.flush(); aenc.close();
+      } catch (e) { /* the picture is done: keep it, even if the sound could not be added */ }
+    }
     muxer.finalize();
     if (opts.onProgress) opts.onProgress(1);
     return { blob: new Blob([muxer.target.buffer], { type: 'video/mp4' }), ext: 'mp4' };
