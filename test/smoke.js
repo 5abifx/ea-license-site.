@@ -386,6 +386,17 @@ function client(base, ip) {
     assert.match(r.text, /marked blown/);
     assert.match(r.text, /class="tag st st-blown">Blown</);
     assert.match(r.text, /Its 1 trades stay in your journal, calendar and stats/);
+    // Prop accounts page: costs and payouts, totals, blown vs paid out
+    r = await bob.post('/journal/accounts/money', { account: 'Sim101', kind: 'fee', amount: '99', day: '2026-11-01', note: 'Test fee' });
+    assert.match(r.text, /Account fee of \$99\.00 added/);
+    assert.match(r.text, /Spent on accounts/);
+    assert.match(r.text, /−\$99\.00/);
+    assert.match(r.text, /Mark at least one account/);
+    { const C = require('../src/propbook').compare(
+        [[{ close_time: '2026-11-02T10:00', net: -500, lots: 2, sl: 1, risk_pct: 2 }, { close_time: '2026-11-02T11:00', net: -500, lots: 2, sl: 0, risk_pct: 2 }]],
+        [[{ close_time: '2026-11-03T10:00', net: 300, lots: 1, sl: 1, risk_pct: 0.5 }]]);
+      assert.strictEqual(C.rows.length > 5, true);
+      assert.match(C.lines.join(' '), /Risk: blown accounts risked/); }
     r = await bob.post('/journal/accounts/Sim101/delete', {});   // a removed account's trades can be deleted for good
     assert.match(r.text, /Deleted 1 trade of account Sim101/);
     r = await bob.get('/journal');

@@ -54,18 +54,33 @@ for (let d = 40; d >= 0; d--) {
   }
 }
 
-// --ended: three more prop accounts that ended (blown, paid out, removed from My Tools) with their trades
+// --ended: prop accounts that ended (2 blown, 1 passed, 1 paid out, one blown removed from My Tools) with trades, fees and payouts
 if (args.includes('--ended')) {
-  const ended = [['8800121', 'FundedNext-Server', 'blown', 1], ['8800544', 'FTMO-Server3', 'payout', 1], ['5512090', 'FundedNext-Server', '', 0]];
-  ended.forEach(([num, broker, st, keep], j) => {
+  const insE = db.prepare(`INSERT INTO journal_trades (user_id, account_number, position_id, symbol, side, lots, entry, exit, sl, tp, digits,
+    open_time, close_time, profit, net, r, risk_pct, balance_after, currency, broker) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`);
+  const ended = [['8800121', 'FundedNext-Server', 'blown', 1, 25000], ['5512090', 'FTMO-Server3', 'blown', 0, 50000],
+    ['8800544', 'FTMO-Server3', 'payout', 1, 25000], ['8800900', 'FundedNext-Server', 'passed', 1, 25000]];
+  ended.forEach(([num, broker, st, keep, start], j) => {
     if (keep) db.prepare("INSERT INTO accounts (user_id, account_number, label) VALUES (?, ?, 'Prop')").run(uid, num);
-    if (st) db.prepare('INSERT INTO journal_acct_status (user_id, account_number, status) VALUES (?, ?, ?)').run(uid, num, st);
-    for (let d = 60 - j * 12; d >= 20 - j * 6; d -= 2) {
-      const day = new Date(Date.now() - d * 864e5); if ([0, 6].includes(day.getDay())) continue;
-      const r = st === 'blown' ? (rnd() < 0.35 ? 1.2 : -1) : (rnd() < 0.6 ? 1.4 : -1), t = day.toISOString().slice(0, 10) + 'T15:10:00';
-      ins.run(uid, num, 'e' + n++, 'XAUUSD', 'BUY', 1, 2650, 2655, 2645, 2660, 2, t, t.replace(':10:00', ':40:00'), r * 250, r * 250, r, 'USD', broker);
+    db.prepare('INSERT INTO journal_acct_status (user_id, account_number, status) VALUES (?, ?, ?)').run(uid, num, st);
+    const blown = st === 'blown'; let bal = start;
+    for (let d = 70 - j * 10; d >= 22 - j * 4; d--) {
+      const day = new Date(Date.now() - d * 864e5); if ([0, 6].includes(day.getDay()) || rnd() < 0.3) continue;
+      const per = blown ? 2 + Math.floor(rnd() * 4) : 1 + Math.floor(rnd() * 2);
+      let lost = false;
+      for (let k = 0; k < per; k++) {
+        const risk = blown ? (lost ? 2.2 : 1.2) : 0.5, win = rnd() < (blown ? (lost ? 0.3 : 0.45) : 0.55);
+        const r = win ? 1.5 : -1, net = Math.round(start * risk / 100 * r * 100) / 100; bal += net; if (net < 0) lost = true;
+        const t = day.toISOString().slice(0, 10) + `T${13 + k}:10:00`;
+        insE.run(uid, num, 'e' + n++, 'XAUUSD', k % 2 ? 'BUY' : 'SELL', blown && lost ? 3 : 1, 2650, 2655, blown && rnd() < 0.2 ? null : 2645, 2660, 2,
+          t, t.replace(':10:00', ':40:00'), net, net, r, risk, bal, 'USD', broker);
+      }
     }
   });
+  const m = db.prepare("INSERT INTO prop_money (user_id, account_number, kind, amount, day, note) VALUES (?, ?, ?, ?, date('now', ?), ?)");
+  [['8800121', 'fee', 199, '-75 days', 'FundedNext 25k'], ['5512090', 'fee', 345, '-65 days', 'FTMO 50k'], ['5512090', 'reset', 99, '-40 days', ''],
+   ['8800544', 'fee', 199, '-60 days', 'FTMO 25k'], ['8800544', 'payout', 1840, '-20 days', 'First payout'], ['8800544', 'payout', 960, '-6 days', ''],
+   ['8800900', 'fee', 199, '-45 days', 'FundedNext 25k'], ['7700310', 'fee', 155, '-90 days', 'Old account, no journal']].forEach((x) => m.run(uid, ...x));
 }
 if (copierDemo) require('./copier-demo')(db, uid);
 if (dayDemo) require('./dayplan-demo')(db, uid);

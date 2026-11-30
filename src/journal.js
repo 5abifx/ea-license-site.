@@ -229,7 +229,7 @@ module.exports = function registerJournal(app, { db, page, flash, requireUser, i
   // "Account history": every ended account with its badge, trades, result and dates (journal page, All accounts)
   const fmtDay = (t) => (t ? new Date(t.slice(0, 10) + 'T00:00:00Z').toLocaleDateString('en-US', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }) : '');
   const historyCard = (list, qs) => (!list.length ? '' : `<section class="card acct-hist">
-      <div class="row between"><h2>Account history</h2><span class="muted small">${list.length} ended · trades kept in your calendar and stats</span></div>
+      <div class="row between"><h2>Account history</h2><span class="muted small">${list.length} ended · trades kept in your calendar and stats · <a href="/journal/accounts">Costs, payouts, blown vs paid out ›</a></span></div>
       <div class="ah-list">${list.map((a) => `<a class="ah-row st-${a.status}" href="/journal${qs({ account: a.account_number, month: '' })}">
         <span class="ah-n">${statusTag(a)}<b>${platTag(a)}${acctLabel(a)}</b><small class="muted">${fmtDay(a.first_t)} – ${fmtDay(a.last_t)}${a.removed ? ' · off My Tools' : ''}</small></span>
         <span class="ah-v"><b class="${cls(a.net)}">${money(a.net, a.cur)}</b><small class="muted">${a.n} trades</small></span></a>`).join('')}</div>
@@ -731,6 +731,7 @@ module.exports = function registerJournal(app, { db, page, flash, requireUser, i
 
   // the Desk: mistake forecast, today's rules, day map, next trade check, you vs your rules
   // second-screen live view (src/live.js); before /journal/:id
+  require('./propbook')(app, { db, page, flash, requireUser, requireJournal, cleanAccount, scope, money, statusTag, acctLabel, platTag, LT });   // Prop accounts: costs, payouts, blown vs paid out
   require('./live')(app, { db, page, requireUser, requireJournal, scope, acctBar, desk, prep, DESK_COLS, PROP_COLS, limitsOf, hasJournal: syncOk });
 
   app.get('/journal/desk', requireUser, requireJournal, (req, res) => {
