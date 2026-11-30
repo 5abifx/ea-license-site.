@@ -3,7 +3,8 @@
 //   node scripts/shots.js --public / /mentorship        signed out
 //   node scripts/shots.js --look ph-gt /journal           same, with a members Appearance background (names: BG list in src/look.js)
 //   node scripts/shots.js --out /mnt/project-files/shots/my-change /journal
-//   add --full for whole-page shots instead of the first screen
+//   add --full for whole-page shots instead of the first screen, --at '.css-selector' to scroll to a part first
+//   node scripts/shots.js --ended /journal                     + ended prop accounts (blown, paid out, removed) with trades
 //   node scripts/shots.js --copier /copier                     + 5ABI Copier demo (Master, 2 Followers, copies)
 //   node scripts/shots.js --dayplan /journal/day /mentor/plans   + Day plan demo (plan, review, students)
 //   node scripts/shots.js --invite --public /i/DEMO2345     + invite demo (link DEMO2345 for "John", used and waiting invites)
@@ -53,6 +54,39 @@ for (let d = 40; d >= 0; d--) {
   }
 }
 
+// --ended: prop accounts that ended (2 blown, 1 passed, 1 paid out, one blown removed from My Tools) with trades, fees and payouts
+if (args.includes('--ended')) {
+  const insE = db.prepare(`INSERT INTO journal_trades (user_id, account_number, position_id, symbol, side, lots, entry, exit, sl, tp, digits,
+    open_time, close_time, profit, net, r, risk_pct, balance_after, currency, broker) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`);
+  const ended = [['8800121', 'FundedNext-Server', 'blown', 1, 25000], ['5512090', 'FTMO-Server3', 'blown', 0, 50000],
+    ['8800544', 'FTMO-Server3', 'payout', 1, 25000], ['8800900', 'FundedNext-Server', 'passed', 1, 25000]];
+  ended.forEach(([num, broker, st, keep, start], j) => {
+    if (keep) db.prepare("INSERT INTO accounts (user_id, account_number, label) VALUES (?, ?, 'Prop')").run(uid, num);
+    db.prepare('INSERT INTO journal_acct_status (user_id, account_number, status) VALUES (?, ?, ?)').run(uid, num, st);
+    const blown = st === 'blown'; let bal = start, dead = false;
+    for (let d = 70 - j * 10; d >= 22 - j * 4 && !dead; d--) {
+      const day = new Date(Date.now() - d * 864e5); if ([0, 6].includes(day.getDay()) || rnd() < 0.3) continue;
+      if (blown && bal < start * 0.95) {   // the day it blew: many trades, bigger size, down to the max loss
+        for (let k = 0; bal > start * 0.9; k++) { const net = -Math.round(start * 0.012 * 100) / 100; bal += net; const t = day.toISOString().slice(0, 10) + `T${13 + (k % 9)}:${10 + k}:00`;
+          insE.run(uid, num, 'e' + n++, 'XAUUSD', 'SELL', 3, 2650, 2645, k % 3 ? 2655 : null, 2640, 2, t, t, net, net, -1, 2.4, bal, 'USD', broker); }
+        dead = true; break;
+      }
+      const per = blown ? 2 + Math.floor(rnd() * 4) : 1 + Math.floor(rnd() * 2);
+      let lost = false;
+      for (let k = 0; k < per; k++) {
+        const risk = blown ? (lost ? 1.4 : 0.9) : 0.5, win = rnd() < (blown ? (lost ? 0.35 : 0.5) : 0.55);
+        const r = win ? 1.5 : -1, net = Math.round(start * risk / 100 * r * 100) / 100; bal += net; if (net < 0) lost = true;
+        const t = day.toISOString().slice(0, 10) + `T${13 + k}:10:00`;
+        insE.run(uid, num, 'e' + n++, 'XAUUSD', k % 2 ? 'BUY' : 'SELL', blown && lost ? 3 : 1, 2650, 2655, blown && rnd() < 0.2 ? null : 2645, 2660, 2,
+          t, t.replace(':10:00', ':40:00'), net, net, r, risk, bal, 'USD', broker);
+      }
+    }
+  });
+  const m = db.prepare("INSERT INTO prop_money (user_id, account_number, kind, amount, day, note) VALUES (?, ?, ?, ?, date('now', ?), ?)");
+  [['8800121', 'fee', 199, '-75 days', 'FundedNext 25k'], ['5512090', 'fee', 345, '-65 days', 'FTMO 50k'], ['5512090', 'reset', 99, '-40 days', ''],
+   ['8800544', 'fee', 199, '-60 days', 'FTMO 25k'], ['8800544', 'payout', 1840, '-20 days', 'First payout'], ['8800544', 'payout', 960, '-6 days', ''],
+   ['8800900', 'fee', 199, '-45 days', 'FundedNext 25k'], ['7700310', 'fee', 155, '-90 days', 'Old account, no journal']].forEach((x) => m.run(uid, ...x));
+}
 if (copierDemo) require('./copier-demo')(db, uid);
 if (dayDemo) require('./dayplan-demo')(db, uid);
 if (args.includes('--invite')) {
@@ -170,6 +204,8 @@ const server = app.listen(0, async () => {
         if (m.sideways) bad.push('page scrolls sideways');
         if (m.icons.some((x) => x > 1)) bad.push(`round icon off-centre by ${Math.max(...m.icons)}px`);
         const file = path.join(out, `${u.replace(/^\/$/, '/home').replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '')}-${name}.png`);
+        const at = args.indexOf('--at');   // --at <css selector>: scroll that part of the page into view first
+        if (at >= 0) { await p.evaluate((sel) => { const el = document.querySelector(sel); if (el) el.scrollIntoView({ block: 'start' }); }, args[at + 1]); await p.waitForTimeout(400); }
         await p.screenshot({ path: file, fullPage: args.includes('--full') && !phone });   // phones scroll inside the app frame
         console.log(`${bad.length ? 'FAIL' : 'ok  '} ${name} ${u}${bad.length ? '  ' + bad.join('; ') : ''}  -> ${file}`);
         fails += bad.length ? 1 : 0;

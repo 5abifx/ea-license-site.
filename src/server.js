@@ -680,7 +680,7 @@ app.post('/accounts', requireUser, (req, res) => {
 
 app.post('/accounts/:id/delete', requireUser, (req, res) => {
   const r = db.prepare('DELETE FROM accounts WHERE id = ? AND user_id = ?').run(req.params.id, req.user.id);
-  if (r.changes) flash(req, 'ok', 'Account removed.');
+  if (r.changes) flash(req, 'ok', 'Account removed. Its trades stay in your journal and calendar, marked Ended (you can mark it Blown, Passed or Paid out there).');
   res.redirect('/dashboard');
 });
 

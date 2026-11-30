@@ -23,5 +23,7 @@
   { "id": "2026-11-29-copier", "name": "5ABI Copier", "line": "Copy trades to every account, each with its limits", "link": "/copier", "icon": "split" },
   { "id": "2026-11-29-copier-phone", "name": "Copier on your phone", "line": "Pause or close every copy from the Copier page", "link": "/copier", "icon": "phone" },
   { "id": "2026-11-29-day-plan", "name": "Day plan", "line": "Write your plan before the open: Plan A and B", "link": "/journal/day", "icon": "note" },
-  { "id": "2026-11-29-day-review", "name": "Plan vs execution", "line": "Review the day: was it the plan or the click?", "link": "/journal/day?tab=post", "icon": "chart" }
+  { "id": "2026-11-29-day-review", "name": "Plan vs execution", "line": "Review the day: was it the plan or the click?", "link": "/journal/day?tab=post", "icon": "chart" },
+  { "id": "2026-11-30-ended-accounts", "name": "Blown accounts kept", "line": "Mark Blown, Passed or Paid out; trades stay", "link": "/journal", "icon": "chart" },
+  { "id": "2026-11-30-prop-accounts", "name": "Prop accounts", "line": "Spent vs payouts, and why accounts blew", "link": "/journal/accounts", "icon": "chart" }
 ]
