@@ -466,7 +466,7 @@ function create(canvas, data, opts) {
       const l = document.createElement('video'); Object.assign(l, { muted: true, loop: true, playsInline: true, preload: 'auto' }); l.setAttribute('playsinline', ''); l.setAttribute('muted', '');
       l.onloadeddata = () => {
         if (media === v) {   // swap in the copy from memory; the preview carries on where it was
-          const at0 = v.currentTime || 0, wasPlaying = !v.paused; v.pause(); media = l; l._film = v._film;
+          const at0 = v.currentTime || 0, wasPlaying = !v.paused; v.pause(); media = l; l._film = v._film; l._trimSet = v._trimSet;
           try { l.currentTime = at0 % (l.duration || 1); } catch (e) { /* fine */ }
           if (wasPlaying && !exporting) l.play().catch(() => {});
         } else URL.revokeObjectURL(l.src);

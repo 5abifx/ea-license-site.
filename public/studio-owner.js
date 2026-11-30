@@ -157,6 +157,9 @@ window.StudioOwner = function (S) {
   const mmss = (x) => `${Math.floor(x / 60)}:${String(Math.floor(x % 60)).padStart(2, '0')}`;
   function film(v, cv) {
     if (v._film) { cv.getContext('2d').drawImage(v._film, 0, 0, cv.width, cv.height); return; }
+    // a shuffled clip still streaming: wait for the copy in memory (a few seconds) instead of downloading it twice
+    if (!/^blob:/.test(v.currentSrc || v.src)) { setTimeout(() => { const nv = cc.video(), c = $('soFilm'); if (c && nv && nv !== v) film(nv, c); }, 3000); return; }
+    if (v._filming) return; v._filming = true;
     const n = 8, f = document.createElement('canvas'); f.width = cv.width; f.height = cv.height;
     const fc = f.getContext('2d'), w = f.width / n, s = document.createElement('video');
     Object.assign(s, { muted: true, playsInline: true, preload: 'auto' }); s.setAttribute('playsinline', ''); s.setAttribute('muted', '');
@@ -213,7 +216,10 @@ window.StudioOwner = function (S) {
     let drag = null;
     tl.onpointerdown = (e) => {
       const t = cc.trim(), rc = tl.getBoundingClientRect(), x = (e.clientX - rc.left) / rc.width * t.d;
-      const h = e.target.closest('.so-h'), inWin = e.target.closest('#soWin');
+      // inside the window: its outer edges resize, the middle moves it (a short part on a phone is only ~35px wide)
+      const wr = $('soWin').getBoundingClientRect(), edge = Math.min(22, wr.width * 0.3);
+      const inWin = e.clientX >= wr.left - 6 && e.clientX <= wr.right + 6;
+      const h = !inWin ? null : (e.clientX - wr.left < edge ? { dataset: { h: 'a' } } : wr.right - e.clientX < edge ? { dataset: { h: 'b' } } : null);
       if (!h && !inWin) { const span = t.b - t.a; set(x - span / 2, x + span / 2, 'a'); }   // tap the strip: move the part there
       const t2 = cc.trim();
       drag = { mode: h ? h.dataset.h : 'move', x0: e.clientX, a: t2.a, b: t2.b, w: rc.width, d: t.d };
