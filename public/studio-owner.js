@@ -62,13 +62,13 @@ window.StudioOwner = function (S) {
   $('soTabs').onclick = (e) => { const b = e.target.closest('[data-tab]'); if (!b) return; tab = b.dataset.tab; const l = pickList(tab); paintTabs(); if (l.length) choose(tab === 'day' ? 'd:' + (DEF.day || (OPTS.day[0] || {}).k) : (DEF[tab] || l[0].k)); };
   $('soPick').onchange = (e) => choose(e.target.value);
   $('soReplay').onclick = () => cc.play();
-  // Sound: hear the video's own audio while editing (the saved video stays silent; add music in Instagram / TikTok)
+  // Sound: hear the video's own audio while editing (the saved video gets it too, unless Format > Silent)
   function paintSnd() {
     const b = $('soSnd'), on = cc.sound(); b.hidden = !cc.video();
     b.innerHTML = ico(on ? I.snd : I.mute); b.setAttribute('aria-pressed', on); b.setAttribute('aria-label', on ? 'Sound on: tap to mute' : 'Sound off: tap to hear the video'); b.title = on ? 'Mute' : 'Hear the video';
   }
   $('soSnd').onclick = () => { cc.setSound(!cc.sound()); paintSnd(); };
-  cc.set({ onSound: paintSnd });
+  cc.set({ onSound: paintSnd, audio: store.get('ss.audio') !== '0' });
   $('soSub').onclick = (e) => { const b = e.target.closest('[data-sub]'); if (b) { sub = b.dataset.sub; paintBody(); } };
 
   // ---------- tab bodies ----------
@@ -98,7 +98,8 @@ window.StudioOwner = function (S) {
       h = `<p class="ss-sub">SIZE</p><div class="ss-chips">${[['story', 'Story 9:16'], ['post', 'Post 4:5'], ['wide', 'Wide 16:9']].map(([v, l]) => chip('size', v, l, o.size === v)).join('')}</div>
         ${o.size === 'wide' ? `<p class="ss-sub">LAYOUT</p><div class="ss-chips">${chip('layout', 'center', 'Centred', o.layout !== 'split')}${chip('layout', 'split', 'Number left, chart right', o.layout === 'split')}</div>` : ''}
         <p class="ss-sub">SHOW THE RESULT IN</p><div class="ss-chips">${[['money', 'Money'], ['pips', 'Pips'], ['r', 'R'], ['pct', '%']].map(([v, l]) => chip('unit', v, l, o.unit === v)).join('')}</div>
-        <p class="ss-sub">VIDEO LENGTH</p><div class="ss-chips">${[[8, '8 s'], [12, '12 s'], [15, '15 s']].map(([v, l]) => chip('len', v, l, Number(o.len) === v)).join('')}</div>`;
+        <p class="ss-sub">VIDEO LENGTH</p><div class="ss-chips">${[[8, '8 s'], [12, '12 s · more motion'], [15, '15 s · more motion']].map(([v, l]) => chip('len', v, l, Number(o.len) === v)).join('')}</div>
+        ${cc.video() ? `<p class="ss-sub">SOUND IN THE SAVED VIDEO</p><div class="ss-chips">${chip('audio', '1', 'Video sound', o.audio !== false)}${chip('audio', '', 'Silent', o.audio === false)}</div>` : ''}`;
     }
     if (sub === 'txt') {
       const nt = A.card === 'notrade';
@@ -127,6 +128,7 @@ window.StudioOwner = function (S) {
     const k = b.dataset.key, v = b.dataset.v;
     if (k === 'show') { const on = b.getAttribute('aria-pressed') !== 'true'; const kind = cc.get().kind; show[kind] = Object.assign({}, cc.get().show, { [v]: on }); store.set('ss.show', JSON.stringify(show)); cc.set({ show: { [v]: on } }); }
     else if (k === 'color') cc.set({ color: !!v });
+    else if (k === 'audio') { cc.set({ audio: v === '1' }); store.set('ss.audio', v || '0'); }
     else if (k === 'len') { cc.set({ len: Number(v) }); store.set('ss.len', v); A.len = Number(v); }
     else { cc.set({ [k]: v }); A[k] = v; store.set('ss.' + k, v); if (k === 'size') { A.size = v; wrap.classList.toggle('is-wide', v === 'wide'); } }
     cc.play(); paintBody();

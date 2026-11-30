@@ -101,6 +101,22 @@ function create(canvas, data, opts) {
   o.show = Object.assign({}, DEFAULTS[o.kind], (opts || {}).show);
   let W = 1080, H = 1920, SC = 1, media = null, avatar = null, raf = 0, t0 = 0, frozen = null, trim = null, gen = 0, sound = false;   // gen: bumps on every background change, so a slow clip that arrives late never replaces a newer pick   // trim: {a, b} seconds of a video background to use (the rest is skipped)
   const len = () => Math.max(6, Number(o.len) || 8);
+  /* Hold motion (12 s and 15 s videos): once the card is built, the long hold gets small touches so it never sits
+     still: the light sweep on the number repeats, one line of text flickers like a neon sign (the title, then the
+     KATANA line), the chart's last point pulses with a flickering wick, and a video background slowly pushes in.
+     All cheap shapes, no blur, so it stays smooth on phones and sharp in the HD export. */
+  const hold = () => len() >= 12;
+  const FLICK = [5.6, 8.8, 11.9, 14.2];   // the title flickers on even ones, the KATANA line on odd ones
+  function flick(tm, who) {
+    if (!hold()) return 1;
+    for (let i = 0; i < FLICK.length; i++) {
+      if (i % 2 !== who) continue;
+      const d = tm - FLICK[i]; if (d < 0 || d > 0.42) continue;
+      // neon stutter: off, on, off, half, on (alpha never drops to zero, so it reads as a flicker, not a glitch)
+      return d < 0.05 ? 0.25 : d < 0.11 ? 1 : d < 0.16 ? 0.3 : d < 0.26 ? 0.75 : d < 0.3 ? 0.35 : 1;
+    }
+    return 1;
+  }
   const c = canvas.getContext('2d');
   // The preview is drawn smaller than the export (it is shown ~400px wide anyway): a full 1080x1920 frame with blurred
   // text and a colour grade 60 times a second lagged phones and iPads. Shadow blur is in screen pixels, so it is scaled
@@ -125,7 +141,7 @@ function create(canvas, data, opts) {
     a.fillStyle = '#0a0a0c'; a.fillRect(0, 0, W, H);
     if (o.art === 'own' && media) {
       const mw = media.videoWidth || media.naturalWidth, mh = media.videoHeight || media.naturalHeight;
-      if (mw && mh) { const s = Math.max(W / mw, H / mh) * (media.tagName === 'VIDEO' ? 1 : 1.04 + 0.06 * tm / len()); a.drawImage(media, (W - mw * s) / 2, (H - mh * s) / 2, mw * s, mh * s); }
+      if (mw && mh) { const s = Math.max(W / mw, H / mh) * (media.tagName === 'VIDEO' ? (hold() ? 1 + 0.05 * ease(clamp(tm / len())) : 1) : 1.04 + 0.06 * tm / len()); a.drawImage(media, (W - mw * s) / 2, (H - mh * s) / 2, mw * s, mh * s); }
     } else if (o.art === 'ember') {
       const z = 1.08 + 0.05 * Math.sin(tm / len() * 6.28), s = Math.max(W / 1080, H / 1920) * z;
       a.save(); a.translate(W / 2 + 30 * Math.sin(tm * 0.6), H / 2); a.scale(s, s); a.drawImage(glow, -540, -960);
@@ -209,6 +225,12 @@ function create(canvas, data, opts) {
       // the pill pops the moment the line reaches its candle (undo the line's ease to find that time)
       const tag = (i, s) => { if (i <= upto && i >= 0) { const at = 0.3 + 1.8 * (1 - Math.sqrt(1 - i / (n - 1))); c.globalAlpha = A(tm, at, at + 0.18); pill(c, s, X(i), Y(k[i]) - 34, false); c.fillStyle = '#fff'; c.beginPath(); c.arc(X(i), Y(k[i]), 7, 0, 7); c.fill(); } };
       tag(data.iEntry, 'Entry'); tag(data.iExit, 'Exit');
+      if (hold() && pr >= 1) {   // live tip: a ring that keeps pulsing and a short wick that flickers on the last price
+        const lx = X(n - 1), ly = Y(k[n - 1]), ph = ((tm - 2.1) % 1.6) / 1.6, fl = 0.55 + 0.45 * Math.abs(Math.sin(tm * 9.1) * Math.sin(tm * 3.7));
+        c.globalAlpha = 0.6 * (1 - ph); c.strokeStyle = '#fff'; c.lineWidth = 3; c.beginPath(); c.arc(lx, ly, 8 + 30 * ph, 0, 7); c.stroke();
+        c.globalAlpha = fl; c.lineWidth = 3; c.beginPath(); c.moveTo(lx, ly - 30); c.lineTo(lx, ly + 30); c.stroke();
+        c.globalAlpha = 1; c.fillStyle = '#fff'; c.beginPath(); c.arc(lx, ly, 7, 0, 7); c.fill();
+      }
       c.restore();
       return;
     }
@@ -221,6 +243,10 @@ function create(canvas, data, opts) {
       const h = fin(v) ? (pos ? up : dn) * Math.abs(v) / mx * g : 0;
       c.globalAlpha = 1; c.fillStyle = pos ? 'rgba(255,255,255,.92)' : 'rgba(255,255,255,.32)';
       c.beginPath(); if (c.roundRect) c.roundRect(px - bw / 2, pos ? zero - h : zero, bw, Math.max(h, 3), 8); else c.rect(px - bw / 2, pos ? zero - h : zero, bw, Math.max(h, 3)); c.fill();
+      if (hold() && g >= 1 && pos && fin(v) && v === Math.max(...vs.filter(fin)) && v > 0) {   // the best bar: a light that flickers on its top
+        const sv = c.shadowBlur; c.shadowBlur = 0; c.globalAlpha = 0.35 + 0.65 * Math.abs(Math.sin(tm * 8.3) * Math.sin(tm * 2.9)); c.fillStyle = '#fff';
+        c.fillRect(px - bw / 2 - 6, zero - h - 12, bw + 12, 4); c.shadowBlur = sv;
+      }
       c.globalAlpha = A(tm, 0.9 + i * step, 1.3 + i * step);
       // narrow bars: numbers only on the best and worst bar, labels on every few bars, so nothing overlaps
       const roomy = slot >= 70, vMax = Math.max(...vs.filter(fin)), vMin = Math.min(...vs.filter(fin));
@@ -236,14 +262,14 @@ function create(canvas, data, opts) {
     const p = expo(seg(tm, 0.6, 2.4)), tx = fmt(fin(total) ? total * (p >= 1 ? 1 : p) : null, o.unit);
     c.globalAlpha = A(tm, 0.5, 0.9);
     c.save(); c.shadowColor = 'rgba(255,255,255,.35)'; c.shadowBlur = 40; text(c, tx, x, y, { fam: BIG, w: 700, size: ns, color: col, ls: -6, align }); c.restore();
-    const sw = seg(tm, 3.0, 3.9);
+    const sw = hold() && tm >= 6.5 ? seg((tm - 6.5) % 3.5, 0, 0.9) : seg(tm, 3.0, 3.9);
     if (sw > 0 && sw < 1) { const sx = -300 + sw * (W + 600), g = c.createLinearGradient(sx - 140, 0, sx + 140, 0); g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(0.5, 'rgba(255,255,255,.55)'); g.addColorStop(1, 'rgba(255,255,255,0)'); c.save(); c.shadowBlur = 0; text(c, tx, x, y, { fam: BIG, w: 700, size: ns, color: g, ls: -6, align }); c.restore(); }
   }
   // the corner mark: always on, small and faint, cannot be hidden
   function corner() { text(c, '5ABIFX', W > H ? 56 : 60, W > H ? 64 : 76, { fam: BIG, size: 24, w: 700, ls: 6, color: 'rgba(255,255,255,.4)', align: 'left' }); }
   // footer: logo, KATANA, × name, optional photo and the MT5 synced tick (automatic: shows only when every trade came from the EA, cannot be switched off or faked)
   function footer(tm, x, fy, align, noName) {
-    c.globalAlpha = A(tm, 0.1, 0.6); // brand shows at first glance
+    c.globalAlpha = A(tm, 0.1, 0.6) * flick(tm, 1); // brand shows at first glance
     const lw2 = 60, brand = o.brand || 'KATANA', S = o.show;
     const hd = !noName && S.handle ? String(o.tag || data.handle || '').trim() : '';
     const av = hd && avatar && S.avatar !== false ? 52 : 0, tick = data.synced === true ? 40 : 0;
@@ -320,7 +346,7 @@ function create(canvas, data, opts) {
   function frameCenter(tm) {
     const S = o.show, wide = W > H, post = !wide && H < 1900, cx = W / 2;
     const top = wide ? 150 : post ? 170 : 250;
-    c.globalAlpha = A(tm, 0.1, 0.7); drawTitle(top, cx, 'center');
+    c.globalAlpha = A(tm, 0.1, 0.7) * flick(tm, 0); drawTitle(top, cx, 'center');
     const chart = hasChart(), on = detailRows();
     // story keeps the receipt list; post and wide show the stats as an even grid of columns
     const grid = wide || post, perRow = !grid ? 1 : on.length <= (wide ? 5 : 4) ? on.length : Math.ceil(on.length / 2);
@@ -383,7 +409,7 @@ function create(canvas, data, opts) {
   function frameSplit(tm) {
     const S = o.show, L = 110, top = 160, chart = hasChart(), on = detailRows();
     const colW = chart ? 860 : W - 2 * L;
-    c.globalAlpha = A(tm, 0.1, 0.7); drawTitle(o.kind === 'trade' ? top : top + 40, L, 'left');
+    c.globalAlpha = A(tm, 0.1, 0.7) * flick(tm, 0); drawTitle(o.kind === 'trade' ? top : top + 40, L, 'left');
     let y = o.kind === 'trade' ? top + 90 : top + 130;
     if (S.quote && o.quote) {
       c.globalAlpha = A(tm, 1.2, 1.9); const q = o.quote.toUpperCase();
@@ -418,7 +444,7 @@ function create(canvas, data, opts) {
     if (!window.VideoOut) return Promise.resolve();
     return VideoOut.seek(media, at(t), t === 0).then(() => { if (isVid() && media._free && trim) { const w = win(); if (media.currentTime >= w.b - 0.03 || media.currentTime < w.a - 0.25) media.currentTime = w.a; } });
   }
-  function loop(now) { if (!t0) t0 = now; keepInWin(); frame(frozen ?? ((now - t0) / 1000) % (Math.min(len(), 9) + 1)); raf = requestAnimationFrame(loop); }
+  function loop(now) { if (!t0) t0 = now; keepInWin(); frame(frozen ?? ((now - t0) / 1000) % ((hold() ? len() : Math.min(len(), 9)) + 1)); raf = requestAnimationFrame(loop); }
   // Sound: the preview can play the video's own audio (off by default: browsers only autoplay muted video)
   function go(v) { v.muted = !sound; return v.play().catch(() => { if (!v.muted) { v.muted = true; sound = false; if (o.onSound) o.onSound(false); return v.play().catch(() => {}); } }); }
   function setSound(on) { sound = !!on; if (isVid()) { media.muted = !sound; if (sound && media.paused && !exporting) go(media); } }
@@ -485,14 +511,35 @@ function create(canvas, data, opts) {
     if (onProgress) onProgress(0);
     return localClip().then(() => recordFrames(onProgress));
   }
+  /* the video background's own sound for the saved MP4: the same part (trim) the picture uses, looped the same way,
+     with tiny fades where it loops so there is no click. null = no sound (switched off, a picture, or a clip without audio). */
+  function buildAudio() {
+    if (o.audio === false || !isVid() || !media.src || media.duration > 900) return Promise.resolve(null);
+    const Ctx = window.OfflineAudioContext || window.webkitOfflineAudioContext; if (!Ctx || !window.AudioEncoder) return Promise.resolve(null);
+    const SR = 48000;
+    return fetch(media.src).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error('no file'))))
+      .then((buf) => new Promise((res, rej) => { const ctx = new Ctx(2, SR, SR); const p = ctx.decodeAudioData(buf, res, rej); if (p && p.then) p.then(res, rej); }))
+      .then((ab) => {
+        const nch = Math.min(2, ab.numberOfChannels), n = Math.round(len() * SR), w = win(), span = w.b - w.a, F = SR * 0.012;
+        const src = Array.from({ length: nch }, (_, k) => ab.getChannelData(k)), out = src.map(() => new Float32Array(n));
+        let loud = 0;
+        for (let i = 0; i < n; i++) {
+          const t = i / SR, p = span > 0 ? t % span : t, j = Math.min(ab.length - 1, Math.round(at(t) * SR));
+          const g = Math.min(1, p * SR / F, (span - p) * SR / F, (n - i) / F);   // fade at every loop point and at the very end
+          for (let k = 0; k < nch; k++) { const v = src[k][j] * g; out[k][i] = v; if (v > 0.002 || v < -0.002) loud++; }
+        }
+        return loud > SR * 0.05 ? { sampleRate: SR, channels: out } : null;   // basically silent: leave the sound out
+      })
+      .catch(() => null);
+  }
   function recordFrames(onProgress) {
     cancelAnimationFrame(raf); raf = 0;
     if (media && media.pause) media.pause();
     toFull(1);
     const done = 5.5, posterT = o.poster ? 0.1 : 0;
-    return VideoOut.render({ canvas, seconds: len(), fps: FPS, onProgress, draw: (t) => seekTo(t).then(() => frame(t < posterT ? done : t - posterT)) })
+    return buildAudio().then((audio) => VideoOut.render({ canvas, seconds: len(), fps: FPS, onProgress, audio, draw: (t) => seekTo(t).then(() => frame(t < posterT ? done : t - posterT)) })
       .catch(() => null)
-      .then((r) => { if (r) { endFull(); play(); return r; } return recordLive(onProgress); });
+      .then((r) => { if (r) { endFull(); play(); return r; } return recordLive(onProgress); }));
   }
   function recordLive(onProgress) {
     const mime = format();
