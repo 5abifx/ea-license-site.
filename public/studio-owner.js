@@ -40,7 +40,7 @@ window.StudioOwner = function (S) {
   const pv = $('pv'), q = $('q');
   const stage = document.createElement('div'); stage.className = 'so-stage';
   stage.innerHTML = `<div class="so-head"><div class="so-seg" id="soTabs" role="tablist"></div><button type="button" class="so-btn so-ic" id="soSnd" hidden></button><button type="button" class="so-btn" id="soReplay">${ico(I.replay)}Replay</button></div>
-    <select class="so-pick" id="soPick" aria-label="Which one"></select>`;
+    <select class="so-pick" id="soPick" aria-label="Which one" autocomplete="off"></select>`;
   wrap.insertBefore(stage, pv); stage.appendChild(pv);
   q.className = 'so-panel';
   q.innerHTML = `<div class="so-tabs" id="soSub" role="tablist">${[['bg', 'Background'], ['adj', 'Adjust'], ['fmt', 'Format'], ['txt', 'Text']].map(([k, l]) => `<button type="button" data-sub="${k}">${l}</button>`).join('')}</div>
@@ -52,7 +52,11 @@ window.StudioOwner = function (S) {
     $('soTabs').innerHTML = TABS.filter(([k]) => OPTS[k].length || k === 'day').map(([k, l]) => `<button type="button" role="tab" data-tab="${k}" aria-selected="${tab === k}">${l}</button>`).join('');
     const list = pickList(tab), cur = tab === 'day' ? (A.card === 'notrade' ? 'n:' + A.pick.notrade : 'd:' + A.pick.day) : A.pick[tab];
     $('soPick').innerHTML = list.map((o) => `<option value="${esc(o.k)}"${o.k === cur ? ' selected' : ''}>${esc(o.l)}</option>`).join('');
+    // set it in code too: a phone browser that restores the page (back button, reopened tab) put back the old row of
+    // the list while the card showed the picked trade, so the list said "sell" over a buy card
+    if (list.some((o) => o.k === cur)) $('soPick').value = cur;
   }
+  window.addEventListener('pageshow', () => paintTabs());
   function choose(v) {
     if (tab === 'day' && v.startsWith('n:')) { A.card = 'notrade'; A.pick.notrade = v.slice(2); }
     else if (tab === 'day') { A.card = 'day'; A.pick.day = v.slice(2); }

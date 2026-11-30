@@ -179,7 +179,7 @@
     let body = '';
     if (s.k === 'Card') {
       body = `<div class="ss-chips big" data-key="card">${Object.keys(NAMES).filter((k) => OPTS[k].length).map((k) => chip(k, NAMES[k][0], NAMES[k][1], A.card === k, ic(k))).join('')}</div>
-        <p class="ss-sub">WHICH ONE</p><select class="ss-pick" id="pick" aria-label="Which one">${OPTS[A.card].map((x) => `<option value="${esc(x.k)}"${x.k === A.pick[A.card] ? ' selected' : ''}>${esc(x.l)}${x.k === DEF[A.card] ? '  ★' : ''}</option>`).join('')}</select>`;
+        <p class="ss-sub">WHICH ONE</p><select class="ss-pick" id="pick" aria-label="Which one" autocomplete="off">${OPTS[A.card].map((x) => `<option value="${esc(x.k)}"${x.k === A.pick[A.card] ? ' selected' : ''}>${esc(x.l)}${x.k === DEF[A.card] ? '  ★' : ''}</option>`).join('')}</select>`;
     }
     if (s.k === 'Result') body = `<div class="ss-chips big" data-key="unit">${[['money', 'Money'], ['pips', 'Pips'], ['r', 'R multiple'], ['pct', 'Percent']].map(([v, l]) => chip(v, l, unitTxt(v), A.unit === v, ic(v))).join('')}</div>`;
     if (s.k === 'On the card') {
