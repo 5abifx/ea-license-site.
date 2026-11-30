@@ -145,6 +145,15 @@ db.exec(`CREATE TABLE IF NOT EXISTS trial_accounts (
 )`);
 
 // Journal accounts the user chose to hide (left out of the account tabs and "All accounts"; trades are kept)
+// how a journal account ended (blown / passed / paid out). No row = active, or "ended" once it is off My Tools.
+// Kept by account number, so the label stays after the account is removed from My Tools.
+db.exec(`CREATE TABLE IF NOT EXISTS journal_acct_status (
+  user_id        INTEGER NOT NULL,
+  account_number TEXT NOT NULL,
+  status         TEXT NOT NULL,
+  set_at         TEXT NOT NULL DEFAULT (datetime('now')),
+  PRIMARY KEY (user_id, account_number)
+)`);
 db.exec(`CREATE TABLE IF NOT EXISTS journal_hidden (
   user_id        INTEGER NOT NULL,
   account_number TEXT NOT NULL,

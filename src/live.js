@@ -76,7 +76,7 @@ module.exports = function registerLive(app, { db, page, requireUser, requireJour
     const net = rows.reduce((s, t) => s + (t.net || 0), 0);
     const rs = rows.filter((t) => t.r !== null && t.r !== undefined);
     // guard rails: the prop firm daily limit of the account in view (set once on the Desk), else none
-    const one = sel && !sel.removed ? sel : liveAccts[0] || null;
+    const one = sel && !sel.ended ? sel : sc.activeAccts[0] || null;
     let daily = null;
     if (one) {
       const acc = db.prepare(`SELECT ${PROP_COLS} FROM accounts WHERE user_id = ? AND account_number = ?`).get(u.id, one.account_number);

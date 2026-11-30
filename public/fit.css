@@ -289,3 +289,28 @@ html.calm .app-body :not(.plx, .plx *) { transition-duration: .12s !important; }
   html.sc-wide .fr { right: 29px; bottom: 29px; }
   html.sc-wide .fr-pop { right: 29px; bottom: 72px; }
 }
+
+/* Ended accounts (blown / passed / paid out / off My Tools): badge on the account tab, the day list and Account history */
+.tag.st { display: inline-block; margin-right: 5px; padding: 1px 6px; border-radius: 999px; font: 700 9.5px/1.5 Manrope, system-ui, sans-serif;
+  letter-spacing: .04em; text-transform: uppercase; vertical-align: 1px; border: 1px solid rgba(255,255,255,.18); color: #c9c9cf; background: rgba(255,255,255,.06); }
+.tag.st-blown { color: #ff8a8d; border-color: rgba(240,70,75,.45); background: rgba(240,70,75,.14); }
+.tag.st-passed { color: #5fe0bd; border-color: rgba(38,198,160,.45); background: rgba(38,198,160,.13); }
+.tag.st-payout { color: #ffb38f; border-color: rgba(255,90,31,.5); background: rgba(255,90,31,.14); }
+.acct-hidebar .acct-st { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.acct-hidebar .acct-st > span { margin-right: 4px; }
+.acct-hidebar .acct-st button[aria-pressed="true"].st-blown { background: #f0464b; border-color: #f0464b; color: #fff; }
+.acct-hidebar .acct-st button[aria-pressed="true"].st-passed { background: #26c6a0; border-color: #26c6a0; color: #04130f; }
+.acct-ended p { margin: 0 0 8px; }
+.acct-ended p:last-child { margin-bottom: 0; }
+.acct-hist .ah-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 8px; margin-top: 10px; }
+.acct-hist .ah-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 12px; text-decoration: none; color: inherit;
+  background: rgba(255,255,255,.03); border: 1px dashed rgba(255,255,255,.14); border-left: 3px solid rgba(255,255,255,.25); }
+.acct-hist .ah-row:hover { background: rgba(255,255,255,.06); }
+.acct-hist .ah-row.st-blown { border-left-color: #f0464b; }
+.acct-hist .ah-row.st-passed { border-left-color: #26c6a0; }
+.acct-hist .ah-row.st-payout { border-left-color: #ff5a1f; }
+.acct-hist .ah-n, .acct-hist .ah-v { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.acct-hist .ah-n .tag.st { align-self: flex-start; }
+.acct-hist .ah-n b { font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.acct-hist .ah-v { align-items: flex-end; text-align: right; flex: none; }
+.acct-hist small { font-size: 11px; }

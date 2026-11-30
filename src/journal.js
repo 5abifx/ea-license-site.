@@ -164,20 +164,33 @@ module.exports = function registerJournal(app, { db, page, flash, requireUser, i
   // small platform tag on each account tab: MT5 / NinjaTrader / Quantower
   const platTag = (a) => (a.platform && a.account_number !== LT.MANUAL ? `<span class="plat">${esc(a.platform === 'NinjaTrader' ? 'NT8' : a.platform)}</span> · ` : '');
 
-  // accounts: live ones are still on My EAs; removed ones keep their trades in their own tab;
+  // account status: how an account ended. Ended accounts (blown, passed, paid out, or gone from My Tools)
+  // keep their trades in the calendar, "All accounts" and the stats, with a badge on the account.
+  const STATUS = { active: 'Active', blown: 'Blown', passed: 'Passed', payout: 'Paid out', ended: 'Ended' };
+  const statusTag = (a) => (a.ended ? `<span class="tag st st-${a.status}">${STATUS[a.status]}</span>` : '');
+
+  // accounts: live ones are still on My Tools; removed ones keep their trades and count as "Ended";
   // hidden ones (user's choice) are left out of the tabs and "All accounts" until shown again.
-  // ?account= picks one (hidden ones too); without it, all live, not hidden accounts.
+  // ?account= picks one (hidden ones too); without it, every account that is not hidden.
+  // liveAccts = the accounts in "All accounts" (active first, then ended); activeAccts = still trading (prop desk).
   const scope = (req) => {
     const u = req.user;
     const live = new Set(db.prepare('SELECT account_number FROM accounts WHERE user_id = ?').all(u.id).map((a) => a.account_number));
     live.add(LT.MANUAL);   // trades logged by hand are always live
     const hidden = new Set(db.prepare('SELECT account_number FROM journal_hidden WHERE user_id = ?').all(u.id).map((a) => a.account_number));
+    const st = Object.fromEntries(db.prepare('SELECT account_number, status FROM journal_acct_status WHERE user_id = ?').all(u.id).map((a) => [a.account_number, a.status]));
     const accts = db.prepare(`SELECT account_number, COUNT(*) AS n, SUM(net) AS net, MAX(broker) AS broker, MAX(currency) AS cur,
-        MAX(CASE WHEN manual = 1 THEN '' ELSE platform END) AS platform
+        MAX(CASE WHEN manual = 1 THEN '' ELSE platform END) AS platform, MIN(close_time) AS first_t, MAX(close_time) AS last_t
         FROM journal_trades WHERE user_id = ? GROUP BY account_number ORDER BY MAX(close_time) DESC`).all(u.id);
-    accts.forEach((a) => { a.removed = !live.has(a.account_number); a.hidden = hidden.has(a.account_number); });
+    accts.forEach((a) => {
+      a.removed = !live.has(a.account_number); a.hidden = hidden.has(a.account_number);
+      a.status = STATUS[st[a.account_number]] && st[a.account_number] !== 'ended' ? st[a.account_number] : a.removed ? 'ended' : 'active';
+      if (a.account_number === LT.MANUAL) a.status = 'active';
+      a.ended = a.status !== 'active';
+    });
     const shown = accts.filter((a) => !a.hidden);
-    const liveAccts = shown.filter((a) => !a.removed), removedAccts = shown.filter((a) => a.removed);
+    const activeAccts = shown.filter((a) => !a.ended), removedAccts = shown.filter((a) => a.ended);
+    const liveAccts = [...activeAccts, ...removedAccts];
     const hiddenAccts = accts.filter((a) => a.hidden);
     const q = cleanAccount(req.query.account);
     const sel = accts.find((a) => a.account_number === q) || null;
@@ -185,29 +198,42 @@ module.exports = function registerJournal(app, { db, page, flash, requireUser, i
     const where = sel ? 'user_id = ? AND account_number = ?'
       : `user_id = ? AND account_number IN (${liveNums.map(() => '?').join(', ') || "''"})`;
     const args = sel ? [u.id, sel.account_number] : [u.id, ...liveNums];
-    return { accts, liveAccts, removedAccts, hiddenAccts, sel, where, args };
+    return { accts, liveAccts, activeAccts, removedAccts, hiddenAccts, sel, where, args };
   };
 
-  // account tabs (journal and insights pages) + the hide / show bar of the picked account
-  const acctBar = (req, base, qs, { accts, liveAccts, removedAccts, hiddenAccts, sel }, cur) => {
+  // account tabs (journal and insights pages) + the status / hide bar of the picked account
+  const acctBar = (req, base, qs, { accts, liveAccts, activeAccts, removedAccts, hiddenAccts, sel }, cur) => {
     if (!accts.length) return '';
-    const chip = (a, label, sub, href, on) => `<a class="acct${a && (a.removed || a.hidden) ? ' removed' : ''}${on ? ' on' : ''}" href="${href}">
+    const chip = (a, label, sub, href, on) => `<a class="acct${a && (a.ended || a.hidden) ? ' removed' : ''}${a && a.ended ? ' st-' + a.status : ''}${on ? ' on' : ''}" href="${href}">
       <small>${label}</small><b class="${cls(a ? a.net : 0)}">${a ? money(a.net, a.cur) : ''}</b><small>${sub}</small></a>`;
     const allNet = liveAccts.reduce((s, a) => s + (a.net || 0), 0), allN = liveAccts.reduce((s, a) => s + a.n, 0);
     const openHidden = hiddenAccts.length && (req.query.hidden === '1' || (sel && sel.hidden));
     const back = encodeURIComponent(base + qs({}));
+    const stBtns = sel && sel.account_number !== LT.MANUAL ? `<form method="post" action="/journal/accounts/${esc(sel.account_number)}/status?back=${back}" class="inline acct-st" role="group" aria-label="Account status">
+        <span class="muted small">Account status</span>${['active', 'blown', 'passed', 'payout'].map((k) => {
+          const on = sel.status === k || (k === 'active' && sel.status === 'ended');
+          return `<button class="small${on ? '' : ' secondary'} st-b st-${k}" name="status" value="${k}" aria-pressed="${on}">${k === 'active' && sel.removed ? 'Ended' : STATUS[k]}</button>`; }).join('')}</form>` : '';
     const bar = sel ? `<div class="acct-hidebar">${sel.hidden
       ? `<span class="muted small">This account is hidden: it is left out of the tabs and "All accounts". Its trades are kept.</span>
         <form method="post" action="/journal/accounts/${esc(sel.account_number)}/show?back=${back}" class="inline"><button class="small">Show account again</button></form>`
-      : `<form method="post" action="/journal/accounts/${esc(sel.account_number)}/hide?back=${encodeURIComponent(base)}" class="inline"><button class="small secondary" title="Leaves this account out of the tabs and All accounts. Its trades stay saved and you can show it again.">Hide this account</button></form>`}</div>` : '';
+      : `${stBtns}<form method="post" action="/journal/accounts/${esc(sel.account_number)}/hide?back=${encodeURIComponent(base)}" class="inline"><button class="small secondary" title="Leaves this account out of the tabs and All accounts. Its trades stay saved and you can show it again.">Hide this account</button></form>`}</div>` : '';
     return `<div class="accts" role="navigation" aria-label="Accounts">
-      ${liveAccts.length > 1 || removedAccts.length || (hiddenAccts.length && liveAccts.length) ? `<a class="acct${sel ? '' : ' on'}" href="${base}${qs({ account: '' })}"><small>All accounts</small><b class="${cls(allNet)}">${money(allNet, cur)}</b><small>${allN} trades</small></a>` : ''}
-      ${liveAccts.map((a) => chip(a, platTag(a) + acctLabel(a), `${a.n} trades`, `${base}${qs({ account: a.account_number })}`, sel === a || (!sel && liveAccts.length === 1 && !removedAccts.length && !hiddenAccts.length))).join('')}
-      ${removedAccts.map((a) => chip(a, platTag(a) + acctLabel(a), '<span class="tag">Removed</span>', `${base}${qs({ account: a.account_number })}`, sel === a)).join('')}
+      ${liveAccts.length > 1 || (hiddenAccts.length && liveAccts.length) ? `<a class="acct${sel ? '' : ' on'}" href="${base}${qs({ account: '' })}"><small>All accounts${removedAccts.length ? ` · ${removedAccts.length} ended` : ''}</small><b class="${cls(allNet)}">${money(allNet, cur)}</b><small>${allN} trades</small></a>` : ''}
+      ${activeAccts.map((a) => chip(a, platTag(a) + acctLabel(a), `${a.n} trades`, `${base}${qs({ account: a.account_number })}`, sel === a || (!sel && liveAccts.length === 1 && !hiddenAccts.length))).join('')}
+      ${removedAccts.map((a) => chip(a, statusTag(a) + platTag(a) + acctLabel(a), `${a.n} trades`, `${base}${qs({ account: a.account_number })}`, sel === a || (!sel && liveAccts.length === 1 && !hiddenAccts.length))).join('')}
       ${openHidden ? hiddenAccts.map((a) => chip(a, platTag(a) + acctLabel(a), '<span class="tag">Hidden</span>', `${base}${qs({ account: a.account_number })}`, sel === a)).join('')
         : hiddenAccts.length ? `<a class="acct acct-more" href="${base}${qs({ hidden: '1' })}"><small>Hidden accounts</small><b>${hiddenAccts.length}</b><small>Tap to see</small></a>` : ''}
     </div><script src="/acct-dial.js"></script>${bar}`;
   };
+
+  // "Account history": every ended account with its badge, trades, result and dates (journal page, All accounts)
+  const fmtDay = (t) => (t ? new Date(t.slice(0, 10) + 'T00:00:00Z').toLocaleDateString('en-US', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }) : '');
+  const historyCard = (list, qs) => (!list.length ? '' : `<section class="card acct-hist">
+      <div class="row between"><h2>Account history</h2><span class="muted small">${list.length} ended · trades kept in your calendar and stats</span></div>
+      <div class="ah-list">${list.map((a) => `<a class="ah-row st-${a.status}" href="/journal${qs({ account: a.account_number, month: '' })}">
+        <span class="ah-n">${statusTag(a)}<b>${platTag(a)}${acctLabel(a)}</b><small class="muted">${fmtDay(a.first_t)} – ${fmtDay(a.last_t)}${a.removed ? ' · off My Tools' : ''}</small></span>
+        <span class="ah-v"><b class="${cls(a.net)}">${money(a.net, a.cur)}</b><small class="muted">${a.n} trades</small></span></a>`).join('')}</div>
+    </section>`);
 
   // columns the insights read
   const INS_COLS = `id, account_number, symbol, side, lots, entry, exit, sl, tp, open_time, close_time, net, r, risk_pct,
@@ -245,7 +271,7 @@ module.exports = function registerJournal(app, { db, page, flash, requireUser, i
     TP.match(db, u);
     const plans = plansByTrade(u.id);
     const cur = (sel ? sel.cur : liveAccts[0]?.cur) || '';
-    const days = {};
+    const days = {}, aBy = Object.fromEntries(accts.map((a) => [a.account_number, a]));
     trades.forEach((t) => { (days[t.close_time.slice(0, 10)] ||= []).push(t); });
     // days the trader logged as "no trade" (from Log trade)
     const noTrade = Object.fromEntries(db.prepare('SELECT day, reasons FROM journal_days WHERE user_id = ? AND substr(day, 1, 7) = ?').all(u.id, month).map((d) => [d.day, d.reasons]));
@@ -326,7 +352,7 @@ module.exports = function registerJournal(app, { db, page, flash, requireUser, i
         <p class="muted">${l.length} trade${l.length > 1 ? 's' : ''} · <strong class="${cls(s)}">${money(s, cur)}</strong></p>
         <div class="dayp-scroll"><table><tbody>${l.map((t) => `<tr>
           <td class="muted">${esc(t.close_time.slice(11, 16))}</td>
-          <td><strong>${esc(t.symbol)}</strong> ${esc(t.side)} ${t.lots ?? ''}${t.still_open ? ' <span class="muted small" title="Partial booked, the rest of the position is still running">· partial, still open</span>' : ''}${!sel && liveAccts.length > 1 ? `<br><span class="muted small">${priv(`${esc(t.broker || 'Account')} · ${esc(t.account_number)}`, `Account ••${esc(String(t.account_number).slice(-2))}`)}</span>` : ''}${t.setup ? `<br><span class="muted small">${esc(t.setup)}</span>` : ''}${planTag(plans[t.id])}</td>
+          <td><strong>${esc(t.symbol)}</strong> ${esc(t.side)} ${t.lots ?? ''}${t.still_open ? ' <span class="muted small" title="Partial booked, the rest of the position is still running">· partial, still open</span>' : ''}${!sel && liveAccts.length > 1 ? `<br><span class="muted small">${aBy[t.account_number] ? statusTag(aBy[t.account_number]) : ''}${priv(`${esc(t.broker || 'Account')} · ${esc(t.account_number)}`, `Account ••${esc(String(t.account_number).slice(-2))}`)}</span>` : ''}${t.setup ? `<br><span class="muted small">${esc(t.setup)}</span>` : ''}${planTag(plans[t.id])}</td>
           <td class="right"><span class="${cls(t.net)}">${money(t.net)}</span><br><a class="small" href="/journal/${t.id}">Open ›</a></td></tr>`).join('')}
         </tbody></table></div></div>`;
     }).join('');
@@ -372,8 +398,8 @@ module.exports = function registerJournal(app, { db, page, flash, requireUser, i
     const multi = !sel && liveAccts.length > 1;
     const recapHtml = deskView.recapHtml(desk.recap(recent), { money: (v) => money(v, cur), mask: (t) => (multi ? priv(esc(t.account_number), maskNum(t.account_number)) : esc(t.side)) });
     // prop firm desk: accounts with rules
-    const dk = deskCards(u, sel ? (sel.removed ? [] : [sel]) : liveAccts, cur, (a) => `/journal/insights?tab=prop&account=${encodeURIComponent(a.account_number)}`);
-    const deskHtml = !liveAccts.length ? '' : dk.some((x) => x.has)
+    const dk = deskCards(u, sel ? (sel.ended ? [] : [sel]) : sc.activeAccts, cur, (a) => `/journal/insights?tab=prop&account=${encodeURIComponent(a.account_number)}`);
+    const deskHtml = !sc.activeAccts.length ? '' : dk.some((x) => x.has)
       ? `<section class="desk-row"><div class="row between"><h2>Prop firm desk</h2><a class="small" href="/journal/insights?tab=prop${sel ? '&account=' + encodeURIComponent(sel.account_number) : ''}">All rules ›</a></div><div class="dk-grid">${dk.filter((x) => x.has).map((x) => x.html).join('')}</div></section>`
       : `<p class="small muted desk-hint">Trading a prop firm? <a href="/journal/insights?tab=prop${sel ? '&account=' + encodeURIComponent(sel.account_number) : ''}">Add its rules</a> to see the room left today, the room to max loss and the target on this page.</p>`;
 
@@ -391,10 +417,11 @@ module.exports = function registerJournal(app, { db, page, flash, requireUser, i
       <a class="btn small lt-tagbtn" href="/journal/tag">Tag now</a></div>` : ''; })()}
     <script src="/logtrade.js" defer></script>
 
-    ${sel && sel.removed ? `<section class="card notice">
-      <p><strong>Account ${esc(sel.account_number)} is no longer on <a href="/dashboard">My Tools</a>.</strong> Its ${sel.n} trades are kept here and left out of "All accounts". Add the account again on My Tools to bring it back, or delete these trades for good.</p>
-      <form method="post" action="/journal/accounts/${esc(sel.account_number)}/delete" onsubmit="return confirm('Delete all ${sel.n} trades of account ${esc(sel.account_number)}? This cannot be undone.')">
-        <button class="small danger">Delete these trades</button></form>
+    ${sel && sel.ended ? `<section class="card notice acct-ended">
+      <p>${statusTag(sel)} <strong>${sel.removed ? `Account ${esc(sel.account_number)} is no longer on <a href="/dashboard">My Tools</a>.` : `Account ${esc(sel.account_number)} is marked ${esc(STATUS[sel.status].toLowerCase())}.`}</strong>
+      Its ${sel.n} trades stay in your journal, calendar and stats (All accounts), from ${fmtDay(sel.first_t)} to ${fmtDay(sel.last_t)}. The Journal EA does not need to stay on it.</p>
+      ${sel.removed ? `<form method="post" action="/journal/accounts/${esc(sel.account_number)}/delete" onsubmit="return confirm('Delete all ${sel.n} trades of account ${esc(sel.account_number)}? This cannot be undone.')">
+        <button class="small danger">Delete these trades</button></form>` : ''}
     </section>` : ''}
 
     ${heroHtml}
@@ -416,6 +443,7 @@ module.exports = function registerJournal(app, { db, page, flash, requireUser, i
     ${recapHtml}
     ${foundHtml}
     ${deskHtml}
+    ${sel ? '' : historyCard(sc.removedAccts, qs)}
 
     ${insightsHtml}
 
@@ -615,6 +643,18 @@ module.exports = function registerJournal(app, { db, page, flash, requireUser, i
     res.redirect(backTo(req));
   });
 
+  // set how an account ended: active / blown / passed / payout (its trades always stay)
+  app.post('/journal/accounts/:num/status', requireUser, requireJournal, (req, res) => {
+    const num = cleanAccount(req.params.num), k = String(req.body.status || '');
+    if (num && num !== LT.MANUAL && ['active', 'blown', 'passed', 'payout'].includes(k)
+      && db.prepare('SELECT 1 FROM journal_trades WHERE user_id = ? AND account_number = ? LIMIT 1').get(req.user.id, num)) {
+      if (k === 'active') db.prepare('DELETE FROM journal_acct_status WHERE user_id = ? AND account_number = ?').run(req.user.id, num);
+      else db.prepare("INSERT INTO journal_acct_status (user_id, account_number, status) VALUES (?, ?, ?) ON CONFLICT(user_id, account_number) DO UPDATE SET status = excluded.status, set_at = datetime('now')").run(req.user.id, num, k);
+      flash(req, 'ok', k === 'active' ? `Account ${num} is active again.` : `Account ${num} marked ${STATUS[k].toLowerCase()}. Its trades stay in your journal and calendar.`);
+    }
+    res.redirect(backTo(req));
+  });
+
   app.post('/journal/key', requireUser, requireJournal, (req, res) => {
     db.prepare('UPDATE users SET journal_key = ? WHERE id = ?').run(crypto.randomBytes(16).toString('hex'), req.user.id);
     flash(req, 'ok', 'New journal key created. Paste it into the Trade Journal on every platform you use.');
@@ -664,7 +704,7 @@ module.exports = function registerJournal(app, { db, page, flash, requireUser, i
         : dr.length ? deskView.habitsHtml(desk.habits(dr), { money: (v) => money(v, cur === 'USD' ? 'USD' : '') }) : '<section class="card"><p class="muted">No trades in this period.</p></section>';
     } else {
       // prop firm: one account in full (desk + history + rules form), or a card per account
-      if (sel && !sel.removed) {
+      if (sel && !sel.ended) {
         const acc = db.prepare(`SELECT ${PROP_COLS} FROM accounts WHERE user_id = ? AND account_number = ?`).get(u.id, sel.account_number);
         const L = limitsOf(acc);
         const card = deskCards(u, [sel], cur, () => '')[0];
@@ -672,8 +712,8 @@ module.exports = function registerJournal(app, { db, page, flash, requireUser, i
         body = `<div class="dk-detail"><section class="card"><h2>Today</h2>${card.has ? card.html : '<p class="muted small">Add the rules on the right to see the room left today, the room to max loss and the target.</p>'}</section>
           <section class="card"><h2>Your firm's rules</h2>${deskView.deskForm(sel.account_number, L)}</section></div>
           ${P && !P.error ? insightsView.propHtml(P, sel.account_number, L).replace(/<details[\s\S]*<\/details>/, '') : ''}`;
-      } else if (liveAccts.length) {
-        const dk = deskCards(u, liveAccts, cur, insHref);
+      } else if (sc.activeAccts.length) {
+        const dk = deskCards(u, sc.activeAccts, cur, insHref);
         body = `<p class="muted small">Pick an account above to type or change its rules.</p><div class="dk-grid">${dk.map((x) => x.html).join('')}</div>`;
       } else body = '<section class="card"><p class="muted">No live accounts. Add one on My Tools.</p></section>';
     }
@@ -707,7 +747,7 @@ module.exports = function registerJournal(app, { db, page, flash, requireUser, i
     const rows = db.prepare(`SELECT ${INS_COLS} FROM journal_trades WHERE ${where} ORDER BY close_time`).all(...args);
     const A = rows.length >= MIN_TRADES ? analyze(rows, { money: m, esc }) : { items: [] };
     // prop firm numbers when one live account is in view and it has rules
-    const one = sel && !sel.removed ? sel : !sel && liveAccts.length === 1 ? liveAccts[0] : null;
+    const one = sel && !sel.ended ? sel : !sel && sc.activeAccts.length === 1 ? sc.activeAccts[0] : null;
     let prop = null;
     if (one) {
       const acc = db.prepare(`SELECT ${PROP_COLS} FROM accounts WHERE user_id = ? AND account_number = ?`).get(u.id, one.account_number);

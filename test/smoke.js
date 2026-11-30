@@ -378,7 +378,18 @@ function client(base, ip) {
     await admin.post(`/admin/users/${bobId}`, [['name', 'Bob'], ['status', 'active'], ['max_accounts', '10'], ['expires_at', ''], ['ea', '1'], ['ea', '2']]);
     r = await bob.get('/journal');
     assert.match(r.text, /XAUUSD/);
-    assert.strictEqual(new Set(r.text.match(/href="\/journal\/\d+"/g) || []).size, 1);   // one trade (links to it appear in the calendar and the recap)
+    // the removed Sim101 account keeps its trade in All accounts, marked Ended, plus the MT5 trade
+    assert.strictEqual(new Set(r.text.match(/href="\/journal\/\d+"/g) || []).size, 2);
+    assert.match(r.text, /class="tag st st-ended">Ended</);
+    assert.match(r.text, /Account history/);
+    r = await bob.post('/journal/accounts/Sim101/status?back=%2Fjournal%3Faccount%3DSim101', { status: 'blown' });
+    assert.match(r.text, /marked blown/);
+    assert.match(r.text, /class="tag st st-blown">Blown</);
+    assert.match(r.text, /Its 1 trades stay in your journal, calendar and stats/);
+    r = await bob.post('/journal/accounts/Sim101/delete', {});   // a removed account's trades can be deleted for good
+    assert.match(r.text, /Deleted 1 trade of account Sim101/);
+    r = await bob.get('/journal');
+    assert.strictEqual(new Set(r.text.match(/href="\/journal\/\d+"/g) || []).size, 1);
     const tid = r.text.match(/href="\/journal\/(\d+)"/)[1];
     assert.match(r.text, /Share report/);
     // trade page: TradingView chart + replay, served from our own copy of the library
@@ -533,12 +544,12 @@ function client(base, ip) {
     r = await bob.post('/journal/accounts/1001/show?back=%2Fjournal', {});
     assert.match(r.text, /href="\/journal\/\d+"/);
     assert.doesNotMatch(r.text, /Hidden accounts/);
-    // removing the account keeps its trades in a separate Removed tab, out of "All accounts"
+    // removing the account keeps its trades in the journal, calendar and "All accounts", marked Ended
     const accId = (await bob.get('/dashboard')).text.match(/action="\/accounts\/(\d+)\/delete"/)[1];
     await bob.post(`/accounts/${accId}/delete`, {});
     r = await bob.get('/journal');
-    assert.match(r.text, /Removed/);
-    assert.doesNotMatch(r.text, /href="\/journal\/\d+"/);                         // not shown under All accounts
+    assert.match(r.text, /st-ended">Ended</);
+    assert.match(r.text, /href="\/journal\/\d+"/);                               // still in the calendar
     r = await bob.get('/journal?account=1001');
     assert.match(r.text, /no longer on/);
     assert.match(r.text, /href="\/journal\/\d+"/);

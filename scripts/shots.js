@@ -4,6 +4,7 @@
 //   node scripts/shots.js --look ph-gt /journal           same, with a members Appearance background (names: BG list in src/look.js)
 //   node scripts/shots.js --out /mnt/project-files/shots/my-change /journal
 //   add --full for whole-page shots instead of the first screen
+//   node scripts/shots.js --ended /journal                     + ended prop accounts (blown, paid out, removed) with trades
 //   node scripts/shots.js --copier /copier                     + 5ABI Copier demo (Master, 2 Followers, copies)
 //   node scripts/shots.js --dayplan /journal/day /mentor/plans   + Day plan demo (plan, review, students)
 //   node scripts/shots.js --invite --public /i/DEMO2345     + invite demo (link DEMO2345 for "John", used and waiting invites)
@@ -53,6 +54,19 @@ for (let d = 40; d >= 0; d--) {
   }
 }
 
+// --ended: three more prop accounts that ended (blown, paid out, removed from My Tools) with their trades
+if (args.includes('--ended')) {
+  const ended = [['8800121', 'FundedNext-Server', 'blown', 1], ['8800544', 'FTMO-Server3', 'payout', 1], ['5512090', 'FundedNext-Server', '', 0]];
+  ended.forEach(([num, broker, st, keep], j) => {
+    if (keep) db.prepare("INSERT INTO accounts (user_id, account_number, label) VALUES (?, ?, 'Prop')").run(uid, num);
+    if (st) db.prepare('INSERT INTO journal_acct_status (user_id, account_number, status) VALUES (?, ?, ?)').run(uid, num, st);
+    for (let d = 60 - j * 12; d >= 20 - j * 6; d -= 2) {
+      const day = new Date(Date.now() - d * 864e5); if ([0, 6].includes(day.getDay())) continue;
+      const r = st === 'blown' ? (rnd() < 0.35 ? 1.2 : -1) : (rnd() < 0.6 ? 1.4 : -1), t = day.toISOString().slice(0, 10) + 'T15:10:00';
+      ins.run(uid, num, 'e' + n++, 'XAUUSD', 'BUY', 1, 2650, 2655, 2645, 2660, 2, t, t.replace(':10:00', ':40:00'), r * 250, r * 250, r, 'USD', broker);
+    }
+  });
+}
 if (copierDemo) require('./copier-demo')(db, uid);
 if (dayDemo) require('./dayplan-demo')(db, uid);
 if (args.includes('--invite')) {
