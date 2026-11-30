@@ -187,7 +187,7 @@ module.exports = function registerPropbook(app, { db, page, flash, requireUser, 
     const tl = [...rows].filter((a) => a.first_t).sort((a, b) => String(a.first_t).localeCompare(String(b.first_t)));
     const hero = PV.heroHtml({ spent, paid, nFee: entries.filter((e) => e.kind === 'fee').length, nReset: entries.filter((e) => e.kind === 'reset').length, nPay, counts, money: usd });
     const cards = PV.cardsHtml(ord, { money: usd, payOf });
-    const journey = PV.journeyHtml(tl, entries, { money: usd, counts });
+    const journey = PV.journeyHtml(tl, entries, { money: usd, counts, payOf });
     const vs = C.B && C.W ? PV.versusHtml(C, blownL)
       : `<section class="pv-vs pq"><div class="pq-h"><div><small class="pq-k">Blown vs paid out</small><h2>Why accounts blew</h2><p>Mark at least one account <b>Blown</b> and one <b>Passed</b> or <b>Paid out</b> (on the journal, under the account tabs). Then this compares how you traded on each side.</p></div></div></section>`;
 

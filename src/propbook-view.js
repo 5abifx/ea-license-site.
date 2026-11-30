@@ -80,8 +80,9 @@ function cardsHtml(accts, { money, payOf }) {
   }).join('')}</div>`;
 }
 
-// 3. prop journey: money line (fees down, payouts up) with tags, one lane per account under it on the same dates
-function journeyHtml(accts, entries, { money, counts }) {
+// 3. prop journey (quiet, like "Why accounts blew"): a white money line (fees down, payouts up, only payouts labelled),
+// then one thin grey lane per account on the same dates. Orange only marks a blown account.
+function journeyHtml(accts, entries, { money, counts, payOf }) {
   const now = tOf(new Date().toISOString());
   const pts = [];
   accts.forEach((a) => { if (a.first_t) pts.push(tOf(a.first_t), tOf(a.last_t)); });
@@ -95,46 +96,36 @@ function journeyHtml(accts, entries, { money, counts }) {
   ev.forEach((e) => { cum += e.kind === 'payout' ? e.amount : -e.amount; P.push([tOf(e.day), cum, e]); });
   P.push([t1, cum]);
   const lo = Math.min(0, ...P.map((p) => p[1])), hi = Math.max(0, ...P.map((p) => p[1])), sp = (hi - lo) || 1;
-  const Y = (v) => 10 + (1 - (v - lo) / sp) * 80, z = Y(0);
+  const Y = (v) => 12 + (1 - (v - lo) / sp) * 76, z = Y(0);
   const d = P.map(([t, v], i) => `${i ? 'L' : 'M'}${X(t).toFixed(2)},${Y(v).toFixed(2)}`).join(' ');
-  const zf = (z / 100).toFixed(3);
-  // y labels: 3 round steps
-  const step = (() => { const r = sp / 3, m = Math.pow(10, Math.floor(Math.log10(r))); return [1, 2, 2.5, 5, 10].map((k) => k * m).find((k) => k >= r) || r; })();
-  const yl = []; for (let v = Math.ceil(lo / step) * step; v <= hi + 1e-6; v += step) yl.push(v);
-  const tags = P.filter((p) => p[2]).map(([t, v, e]) => `<span class="pv-tag ${e.kind === 'payout' ? 'in' : 'out'}" style="left:${X(t).toFixed(2)}%;top:${Y(v).toFixed(2)}%">
-    <em>${ic(e.kind === 'payout' ? 'coins' : 'tag', 13)}${money(e.kind === 'payout' ? e.amount : -e.amount).replace('.00', '')}</em></span>`).join('');
+  const short = (v) => money(v).replace('.00', '');
+  const dots = P.filter((p) => p[2]).map(([t, v, e]) => `<span class="pj-dot ${e.kind === 'payout' ? 'in' : 'out'}" style="left:${X(t).toFixed(2)}%;top:${Y(v).toFixed(2)}%" title="${esc(e.day)} · ${short(e.kind === 'payout' ? e.amount : -e.amount)}">${e.kind === 'payout' ? `<em>${short(e.amount)}</em>` : ''}</span>`).join('');
   const ticks = []; const dt = new Date(t0); dt.setUTCDate(1);
-  const span = t1 - t0, half = span < 120 * DAY;
-  for (dt.setUTCMonth(dt.getUTCMonth() + 1); dt.getTime() < t1; ) { ticks.push(dt.getTime()); if (half) { const m = new Date(dt); m.setUTCDate(15); if (m.getTime() < t1) ticks.push(m.getTime()); } dt.setUTCMonth(dt.getUTCMonth() + 1); }
-  const lab = (t) => new Date(t).toLocaleString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' }).toUpperCase();
-  const axis = ticks.filter((t) => Math.abs(X(t) - X(now)) > 4).map((t) => `<span style="left:${X(t).toFixed(2)}%">${lab(t)}</span>`).join('') + `<span class="now" style="left:${X(now).toFixed(2)}%">TODAY</span>`;
-  const lanes = accts.filter((a) => a.first_t).map((a, i) => {
-    const s = X(tOf(a.first_t)), e = a.ended ? X(tOf(a.last_t) + DAY) : X(now), c = COL[a.status] || COL.active;
-    const end = a.status === 'blown' ? `<span class="pv-end burst" style="left:${e.toFixed(2)}%;--c:${c}">${ic('x', 20)}</span>`
-      : a.status === 'payout' ? `<span class="pv-end coins" style="left:${e.toFixed(2)}%;--c:${c}">${ic('coins', 20)}</span>`
-      : a.status === 'passed' ? `<span class="pv-end" style="left:${e.toFixed(2)}%;--c:${c}">${ic('check', 20)}</span>`
-      : a.status === 'ended' ? `<span class="pv-end" style="left:${e.toFixed(2)}%;--c:${c}">${ic('x', 18)}</span>`
-      : `<span class="pv-end live" style="left:${e.toFixed(2)}%;--c:${c}"></span>`;
-    return `<a class="pv-lane" href="/journal?account=${encodeURIComponent(a.account_number)}" title="${esc(firmOf(a))} ${esc(a.account_number)}">
-      <span class="pv-ln"><em>#${i + 1}</em>${sizeOf(a.start) || esc(firmOf(a).slice(0, 5))}</span>
-      <span class="pv-lt"><i style="left:${s.toFixed(2)}%;width:${Math.max(0.8, e - s).toFixed(2)}%;--c:${c}"></i><b class="pv-start" style="left:${s.toFixed(2)}%"></b>${end}</span></a>`;
+  for (dt.setUTCMonth(dt.getUTCMonth() + 1); dt.getTime() < t1; dt.setUTCMonth(dt.getUTCMonth() + 1)) ticks.push(dt.getTime());
+  const axis = ticks.filter((t) => Math.abs(X(t) - X(now)) > 5).map((t) => `<span style="left:${X(t).toFixed(2)}%">${new Date(t).toLocaleString('en-US', { month: 'short', timeZone: 'UTC' })}</span>`).join('') + `<span class="now" style="left:${X(now).toFixed(2)}%">Today</span>`;
+  const MARK = { blown: ['x', 'Blown'], passed: ['check', 'Passed'], payout: ['dollar', 'Paid out'], ended: ['x', 'Ended'], active: ['', 'Trading'] };
+  const lanes = accts.filter((a) => a.first_t).map((a) => {
+    const s = X(tOf(a.first_t)), e = a.ended ? X(tOf(a.last_t) + DAY) : X(now), st = MARK[a.status] ? a.status : 'active';
+    const pay = st === 'payout' && payOf ? payOf(a) : 0;
+    return `<a class="pj-lane st-${st}" href="/journal?account=${encodeURIComponent(a.account_number)}">
+      <span class="pj-n"><b>${esc(firmOf(a))}</b><small>${sizeOf(a.start) || ''}</small></span>
+      <span class="pj-t"><i style="left:${s.toFixed(2)}%;width:${Math.max(0.6, e - s).toFixed(2)}%"></i><u style="left:${s.toFixed(2)}%"></u>
+        <span class="pj-end" style="left:${e.toFixed(2)}%">${MARK[st][0] ? ic(MARK[st][0], 14) : ''}</span></span>
+      <span class="pj-r">${MARK[st][1]}${pay ? ` <b>${short(pay)}</b>` : ''}</span></a>`;
   }).join('');
-  const stat = (k, n, l, c) => `<div style="--c:${c}">${ic(k, 20)}<b>${n}</b><small>${l}</small></div>`;
-  return `<section class="pv-jy">
-    <div class="pv-jy-h"><div><h2>Your prop journey</h2><p>Every challenge, account and payout, in one track.</p></div>
-      <div class="pv-jy-s"><div class="big"><small>Money in and out</small><b class="${cum >= 0 ? 'pos' : 'neg'}">${money(cum)}</b></div>
-      ${stat('stack', counts.all, 'Accounts', '#e8e8ec')}${stat('check', counts.passed, 'Passed', COL.passed)}${stat('coins', counts.payout, 'Payout', COL.payout)}${stat('x', counts.blown, 'Blown', COL.blown)}</div></div>
-    ${ev.length ? `<div class="pv-jy-chart"><div class="pv-yl">${yl.map((v) => `<span style="top:${Y(v).toFixed(2)}%">${money(v).replace('+', '').replace('.00', '')}</span>`).join('')}</div>
-      <div class="pv-jy-plot"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
-        <defs><linearGradient id="pv-jl" x1="0" y1="0" x2="0" y2="100" gradientUnits="userSpaceOnUse"><stop offset="${z.toFixed(2)}" stop-color="#5fffd2"/><stop offset="${z.toFixed(2)}" stop-color="#ff5a5f"/></linearGradient>
-        <linearGradient id="pv-ja" x1="0" y1="0" x2="0" y2="100" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#26c6a0" stop-opacity=".32"/><stop offset="${z.toFixed(2)}" stop-color="#26c6a0" stop-opacity=".02"/><stop offset="${z.toFixed(2)}" stop-color="#f0464b" stop-opacity=".02"/><stop offset="1" stop-color="#f0464b" stop-opacity=".25"/></linearGradient></defs>
-        ${yl.map((v) => `<line x1="0" x2="100" y1="${Y(v).toFixed(2)}" y2="${Y(v).toFixed(2)}" stroke="rgba(255,255,255,${v === 0 ? '.22' : '.06'})" vector-effect="non-scaling-stroke"/>`).join('')}
-        <path d="${d} L100,${z.toFixed(2)} L0,${z.toFixed(2)} Z" fill="url(#pv-ja)"/>
-        <path d="${d}" fill="none" stroke="url(#pv-jl)" stroke-width="2.4" stroke-linejoin="round" vector-effect="non-scaling-stroke" style="filter:drop-shadow(0 0 6px rgba(95,255,210,.5))"/></svg>
-        ${tags}<span class="pv-final ${cum >= 0 ? 'in' : 'out'}" style="top:${Y(cum).toFixed(2)}%">${money(cum).replace('.00', '')}</span></div></div>` : ''}
-    <div class="pv-axis">${axis}</div>
-    <div class="pv-lanes">${lanes}</div>
-    <div class="pv-legend"><span><i class="ln"></i>Money in and out</span><span><b class="pv-start"></b>Account bought</span><span style="color:${COL.passed}">${ic('check', 15)}Passed</span><span style="color:${COL.payout}">${ic('coins', 15)}Payout</span><span style="color:${COL.blown}">${ic('x', 15)}Blown</span></div>
+  return `<section class="pv-jy pj">
+    <div class="pj-h"><div><small class="pq-k">Your prop journey</small><h2>Money in and out</h2>
+      <p>${counts.all} account${counts.all === 1 ? '' : 's'} · ${counts.passed} passed · ${counts.payout} paid out · ${counts.blown} blown</p></div>
+      <div class="pj-big"><b>${money(cum)}</b><small>after every fee and payout</small></div></div>
+    ${ev.length ? `<div class="pj-chart"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+        <defs><linearGradient id="pj-a" x1="0" y1="0" x2="0" y2="100" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#fff" stop-opacity=".14"/><stop offset="${z.toFixed(2)}" stop-color="#fff" stop-opacity=".02"/><stop offset="1" stop-color="#fff" stop-opacity=".06"/></linearGradient></defs>
+        <line x1="0" x2="100" y1="${z.toFixed(2)}" y2="${z.toFixed(2)}" stroke="rgba(255,255,255,.2)" stroke-dasharray="3 3" vector-effect="non-scaling-stroke"/>
+        <path d="${d} L100,${z.toFixed(2)} L0,${z.toFixed(2)} Z" fill="url(#pj-a)"/>
+        <path d="${d}" fill="none" stroke="#fff" stroke-width="1.8" stroke-linejoin="round" vector-effect="non-scaling-stroke"/></svg>
+        <span class="pj-zero" style="top:${z.toFixed(2)}%">$0</span>${dots}</div>` : ''}
+    <div class="pj-axis">${axis}</div>
+    <div class="pj-lanes">${lanes}</div>
+    <div class="pj-key"><span><i class="ln"></i>Money in and out</span><span><i class="fee"></i>Fee or reset</span><span><i class="pay"></i>Payout</span><span><i class="bl"></i>Blown</span></div>
   </section>`;
 }
 
