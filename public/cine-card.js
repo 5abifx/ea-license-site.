@@ -383,11 +383,14 @@ function create(canvas, data, opts) {
     drawNumber(tm, cx, y, ns, 'center');
     if (alt) { c.globalAlpha = A(tm, 2.2, 2.8); text(c, alt, cx, y + 62, { size: 36, w: 600, color: 'rgba(255,255,255,.8)' }); y += 50; }
     if (on.length && !grid) {
-      let ry = y + 90; const lw = 360;
+      // label column as wide as the longest label ("Winning trades", "Green weeks"), the pair centred
+      let ry = y + 90;
+      const mw = (f, l) => { c.font = f; return Math.max(...l.map((x) => c.measureText(String(x)).width)); };
+      const lw = Math.max(180, mw(`500 38px ${TXT}`, on.map((x) => x[1]))), vw = mw(`700 38px ${TXT}`, on.map((x) => x[2])), x0 = cx - (lw + 40 + vw) / 2;
       on.forEach(([, l, v], i) => {
         c.globalAlpha = A(tm, 2.4 + i * 0.15, 2.9 + i * 0.15);
-        text(c, l, cx - lw / 2 - 20, ry, { size: 38, w: 500, color: 'rgba(255,255,255,.6)', align: 'left' });
-        text(c, v, cx + 20, ry, { size: 38, w: 700, align: 'left' });
+        text(c, l, x0, ry, { size: 38, w: 500, color: 'rgba(255,255,255,.6)', align: 'left' });
+        text(c, v, x0 + lw + 40, ry, { size: 38, w: 700, align: 'left' });
         ry += 62;
       });
     } else if (on.length) {
@@ -421,10 +424,11 @@ function create(canvas, data, opts) {
     y += ns * 0.92; drawNumber(tm, L - 6, y, ns, 'left');
     if (alt) { c.globalAlpha = A(tm, 2.2, 2.8); text(c, alt, L, y + 58, { size: 36, w: 600, color: 'rgba(255,255,255,.8)', align: 'left' }); y += 54; }
     let ry = y + 74;
+    c.font = `500 34px ${TXT}`; const lw = Math.max(180, ...on.map((x) => c.measureText(String(x[1])).width)) + 40;
     on.forEach(([, l, v], i) => {
       c.globalAlpha = A(tm, 2.4 + i * 0.15, 2.9 + i * 0.15);
       text(c, l, L, ry, { size: 34, w: 500, color: 'rgba(255,255,255,.6)', align: 'left' });
-      text(c, v, L + 220, ry, { size: 34, w: 700, align: 'left' }); ry += 56;
+      text(c, v, L + lw, ry, { size: 34, w: 700, align: 'left' }); ry += 56;
     });
     if (chart) drawChart(tm, 1060, o.kind === 'trade' ? 210 : 230, 760, o.kind === 'trade' ? 560 : 520);
     footer(tm, L, fy, 'left');
