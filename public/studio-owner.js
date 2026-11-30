@@ -79,7 +79,7 @@ window.StudioOwner = function (S) {
         <button type="button" class="so-arrow" data-page="1" aria-label="More backgrounds"${page < pages - 1 ? '' : ' disabled'}>›</button></div>
         ${pages > 1 ? `<div class="so-dots" aria-hidden="true">${Array.from({ length: pages }, (_, i) => `<i${i === page ? ' class="on"' : ''}></i>`).join('')}</div>` : ''}
         <div class="so-row"><button type="button" class="so-btn wide" id="soUp">${ico(I.upload)}Upload image, GIF or video</button><button type="button" class="so-btn" id="soRm">Remove</button></div>
-        <p class="ss-note" id="credit"></p>`;
+        <p class="ss-note" id="credit"></p><div id="soTrim"></div>`;
     }
     if (sub === 'adj') {
       h = `<p class="ss-sub">DARKEN</p><input type="range" id="soDim" min="0" max="0.9" step="0.05" value="${o.dim}" class="so-range" aria-label="Darken">
@@ -100,7 +100,7 @@ window.StudioOwner = function (S) {
         ${nt ? '' : `<p class="ss-sub">ON THE CARD</p><div class="ss-chips">${Object.entries(window.CineCard.fields[o.kind]).map(([k, l]) => chip('show', k, l, !!o.show[k])).join('')}</div>`}`;
     }
     $('soBody').innerHTML = h;
-    wireBody(); showCredit();
+    wireBody(); showCredit(); paintTrim();
   }
   function wireBody() {
     q.querySelectorAll('.so-arrow').forEach((a) => { a.onclick = () => { page = Math.max(0, page + Number(a.dataset.page)); paintBody(); }; });
@@ -151,12 +151,104 @@ window.StudioOwner = function (S) {
   // a picture on every topic tile: one quick search per topic (cached on the server for an hour)
   if (D.stock) TOPICS.forEach(([v]) => fetch('/journal/studio/clips?topic=' + v, { credentials: 'same-origin' }).then((r) => r.json()).then((j) => { const t = (j.clips || []).find((x) => x.thumb); if (t) { thumbs[v] = t.thumb; const el = q.querySelector(`.so-tile[data-bg="${v}"]`); if (el) el.style.backgroundImage = `url('${t.thumb}')`; } }).catch(() => {}));
 
+  // ---------- trim: pick which part of a video background plays behind the card ----------
+  // A strip of 8 frames with a window on it: drag the window (or its ends) to the scene you want. Nothing is cut or
+  // uploaded; the card just plays that part (and loops it if it is shorter than the video length).
+  const mmss = (x) => `${Math.floor(x / 60)}:${String(Math.floor(x % 60)).padStart(2, '0')}`;
+  function film(v, cv) {
+    if (v._film) { cv.getContext('2d').drawImage(v._film, 0, 0, cv.width, cv.height); return; }
+    // a shuffled clip still streaming: wait for the copy in memory (a few seconds) instead of downloading it twice
+    if (!/^blob:/.test(v.currentSrc || v.src)) { setTimeout(() => { const nv = cc.video(), c = $('soFilm'); if (c && nv && nv !== v) film(nv, c); }, 3000); return; }
+    if (v._filming) return; v._filming = true;
+    const n = 8, f = document.createElement('canvas'); f.width = cv.width; f.height = cv.height;
+    const fc = f.getContext('2d'), w = f.width / n, s = document.createElement('video');
+    Object.assign(s, { muted: true, playsInline: true, preload: 'auto' }); s.setAttribute('playsinline', ''); s.setAttribute('muted', '');
+    if (v.crossOrigin) s.crossOrigin = v.crossOrigin;
+    let i = 0;
+    const next = () => {
+      if (i >= n) { v._film = f; s.removeAttribute('src'); s.load(); return; }
+      const t = Math.min(v.duration - 0.05, (i + 0.5) * v.duration / n), k = setTimeout(done, 1500);
+      function done() {
+        clearTimeout(k); s.onseeked = null;
+        const vw = s.videoWidth || 16, vh = s.videoHeight || 9, sc = Math.max(w / vw, f.height / vh);
+        fc.save(); fc.beginPath(); fc.rect(i * w, 0, w, f.height); fc.clip();
+        try { fc.drawImage(s, i * w + (w - vw * sc) / 2, (f.height - vh * sc) / 2, vw * sc, vh * sc); } catch (e) { /* not ready: leave dark */ }
+        fc.restore(); i++;
+        const live = $('soFilm'); if (live && cc.video() === v) live.getContext('2d').drawImage(f, 0, 0, live.width, live.height);
+        next();
+      }
+      s.onseeked = done; s.currentTime = t;
+    };
+    s.onloadeddata = next; s.onerror = () => {}; s.src = v.currentSrc || v.src;
+  }
+  function paintTrim() {
+    const box = $('soTrim'); if (!box) return;
+    const v = cc.video(), tr = cc.trim();
+    if (!v || !tr || tr.d < 1.5) { box.innerHTML = ''; return; }
+    // nothing picked yet: start with the first part as long as the card video (that is what plays anyway)
+    if (!v._trimSet) { v._trimSet = true; cc.setTrim(0, Math.min(tr.d, Number(cc.get().len) || 8)); }
+    box.innerHTML = `<p class="ss-sub">PICK THE PART THAT PLAYS <b class="so-trt" id="soTrT"></b></p>
+      <div class="so-tl" id="soTl"><canvas id="soFilm" class="so-film" aria-hidden="true"></canvas><i class="so-shade" id="soShL"></i><i class="so-shade r" id="soShR"></i>
+        <div class="so-win" id="soWin"><i class="so-h a" tabindex="0" role="slider" aria-label="Start of the part" data-h="a"></i><i class="so-h b" tabindex="0" role="slider" aria-label="End of the part" data-h="b"></i></div><i class="so-ph" id="soPh"></i></div>
+      <div class="so-tq"><span>${mmss(0)}</span><div class="ss-chips">${[['start', 'Start'], ['mid', 'Middle'], ['end', 'Ending']].map(([k, l]) => `<button type="button" class="ss-chip" data-tq="${k}"><span>${l}</span></button>`).join('')}</div><span>${mmss(tr.d)}</span></div>`;
+    const cv = $('soFilm'), r = cv.getBoundingClientRect(), dpr = Math.min(2, window.devicePixelRatio || 1);
+    cv.width = Math.round((r.width || 300) * dpr); cv.height = Math.round((r.height || 52) * dpr);
+    film(v, cv); drawTrim(); wireTrim(v);
+    if (!v._ph) { v._ph = true; v.addEventListener('timeupdate', () => { const ph = $('soPh'); if (ph && cc.video() === v) ph.style.left = (100 * v.currentTime / v.duration) + '%'; }); }
+  }
+  function drawTrim() {
+    const t = cc.trim(); if (!t || !$('soWin')) return;
+    const L = 100 * t.a / t.d, R = 100 * t.b / t.d;
+    $('soWin').style.left = L + '%'; $('soWin').style.width = (R - L) + '%';
+    $('soShL').style.width = L + '%'; $('soShR').style.width = (100 - R) + '%';
+    const span = t.b - t.a, len = Number(cc.get().len) || 8;
+    $('soTrT').textContent = `${mmss(t.a)} – ${mmss(t.b)} · ${span.toFixed(1)} s${span < len - 0.05 ? ' (loops)' : ''}`;
+    q.querySelectorAll('.so-h').forEach((h) => { const x = h.dataset.h === 'a' ? t.a : t.b; h.setAttribute('aria-valuemin', 0); h.setAttribute('aria-valuemax', Math.round(t.d)); h.setAttribute('aria-valuenow', Math.round(x)); h.setAttribute('aria-valuetext', mmss(x)); });
+  }
+  function wireTrim(v) {
+    const tl = $('soTl'), MIN = 1;
+    const set = (a, b, show) => {
+      const d = v.duration; a = Math.max(0, Math.min(a, d - MIN)); b = Math.max(a + MIN, Math.min(b, d));
+      cc.setTrim(a, b); drawTrim();
+      if (show != null && !v.seeking) { v.pause(); v.currentTime = show === 'b' ? Math.max(a, b - 0.1) : a; }   // live frame while dragging
+    };
+    const go = () => { const t = cc.trim(); v.currentTime = t.a; v.play().catch(() => {}); };
+    let drag = null;
+    tl.onpointerdown = (e) => {
+      const t = cc.trim(), rc = tl.getBoundingClientRect(), x = (e.clientX - rc.left) / rc.width * t.d;
+      // inside the window: its outer edges resize, the middle moves it (a short part on a phone is only ~35px wide)
+      const wr = $('soWin').getBoundingClientRect(), edge = Math.min(22, wr.width * 0.3);
+      const inWin = e.clientX >= wr.left - 6 && e.clientX <= wr.right + 6;
+      const h = !inWin ? null : (e.clientX - wr.left < edge ? { dataset: { h: 'a' } } : wr.right - e.clientX < edge ? { dataset: { h: 'b' } } : null);
+      if (!h && !inWin) { const span = t.b - t.a; set(x - span / 2, x + span / 2, 'a'); }   // tap the strip: move the part there
+      const t2 = cc.trim();
+      drag = { mode: h ? h.dataset.h : 'move', x0: e.clientX, a: t2.a, b: t2.b, w: rc.width, d: t.d };
+      tl.setPointerCapture(e.pointerId); e.preventDefault();
+    };
+    tl.onpointermove = (e) => {
+      if (!drag) return;
+      const dx = (e.clientX - drag.x0) / drag.w * drag.d;
+      if (drag.mode === 'a') set(drag.a + dx, drag.b, 'a');
+      else if (drag.mode === 'b') set(drag.a, drag.b + dx, 'b');
+      else { const span = drag.b - drag.a, a = Math.max(0, Math.min(drag.a + dx, drag.d - span)); set(a, a + span, 'a'); }
+    };
+    tl.onpointerup = tl.onpointercancel = () => { if (drag) { drag = null; go(); } };
+    q.querySelectorAll('.so-h').forEach((h) => { h.onkeydown = (e) => {
+      const st = { ArrowLeft: -0.5, ArrowRight: 0.5 }[e.key]; if (!st) return; e.preventDefault();
+      const t = cc.trim(); if (h.dataset.h === 'a') set(t.a + st, t.b, 'a'); else set(t.a, t.b + st, 'b'); go();
+    }; });
+    q.querySelectorAll('[data-tq]').forEach((b) => { b.onclick = () => {
+      const t = cc.trim(), span = Math.min(t.d, Number(cc.get().len) || 8), k = b.dataset.tq;
+      const a = k === 'start' ? 0 : k === 'end' ? t.d - span : (t.d - span) / 2; set(a, a + span); go();
+    }; });
+  }
+
   let last = null;
   // ---------- export ----------
   // Anything changed after a video was made (size, background, text, which trade...) makes that video old: drop it and
   // its Save button, so Share / Save never hand over the previous version (a 4:5 video got cropped in a Story).
   const stale = () => { const st = $('st'); if (!last || !st) return; last = null; if (window.SaveFile) window.SaveFile.clear(st); st.textContent = 'Changed. Tap Video, GIF or Photo to make the new version.'; };
-  ['set', 'data', 'setBackground', 'setBackgroundUrl', 'setAvatar', 'clearMedia'].forEach((k) => { const f = cc[k]; if (f) cc[k] = function () { stale(); return f.apply(cc, arguments); }; });
+  ['set', 'data', 'setBackground', 'setBackgroundUrl', 'setAvatar', 'clearMedia', 'setTrim'].forEach((k) => { const f = cc[k]; if (f) cc[k] = function () { stale(); return f.apply(cc, arguments); }; });
   const name = (ext) => `5abifx-${A.card}-${(A.pick[A.card] || '').replace(/[^\w-]+/g, '-')}.${ext}`;
   function deliver(x) {
     const st = $('st'); last = x;
