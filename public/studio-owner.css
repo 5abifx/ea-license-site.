@@ -97,3 +97,4 @@
 .so-tq .ss-chips{flex-wrap:nowrap}
 @media(max-width:420px){.so-tl{height:46px}}
 .so-tq .ss-chip{padding:6px 10px;font-size:12px;border-radius:10px}
+.so-btn.so-ic{padding:10px;flex:none}.so-btn.so-ic[aria-pressed="true"]{color:#ff5a1f;border-color:rgba(255,90,31,.5)}

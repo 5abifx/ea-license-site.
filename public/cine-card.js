@@ -99,7 +99,7 @@ function create(canvas, data, opts) {
   // poster (owner only for now): the first 3 frames show the finished card, so the preview in Instagram / WhatsApp shows the result
   const o = Object.assign({ kind: kindOf(data), unit: 'money', size: 'story', art: 'smoke', grade: 'bw', quote: '', color: false, layout: 'center', dim: 0.45, len: 8, poster: false }, opts || {});
   o.show = Object.assign({}, DEFAULTS[o.kind], (opts || {}).show);
-  let W = 1080, H = 1920, SC = 1, media = null, avatar = null, raf = 0, t0 = 0, frozen = null, trim = null;   // trim: {a, b} seconds of a video background to use (the rest is skipped)
+  let W = 1080, H = 1920, SC = 1, media = null, avatar = null, raf = 0, t0 = 0, frozen = null, trim = null, gen = 0, sound = false;   // gen: bumps on every background change, so a slow clip that arrives late never replaces a newer pick   // trim: {a, b} seconds of a video background to use (the rest is skipped)
   const len = () => Math.max(6, Number(o.len) || 8);
   const c = canvas.getContext('2d');
   // The preview is drawn smaller than the export (it is shown ~400px wide anyway): a full 1080x1920 frame with blurred
@@ -110,8 +110,8 @@ function create(canvas, data, opts) {
   let exporting = false;
   const prevScale = () => { const w = canvas.clientWidth || 420; return Math.min(1, Math.max(0.4, Math.round(w * (window.devicePixelRatio || 1) / W * 20) / 20)); };
   const toPreview = () => { if (exporting) return; const p = prevScale(); if (p !== SC) { SC = p; size(); } };
-  const toFull = (s) => { exporting = true; if (SC !== s) { SC = s; size(); } };
-  const endFull = () => { exporting = false; toPreview(); };
+  const toFull = (s) => { if (isVid()) media.muted = true; exporting = true; if (SC !== s) { SC = s; size(); } };
+  const endFull = () => { exporting = false; if (isVid()) media.muted = !sound; toPreview(); };
   const art = document.createElement('canvas'), ac = art.getContext('2d');
   const glow = document.createElement('canvas'); glow.width = 1080; glow.height = 1920; K.bg(glow.getContext('2d'), 1.3);
   const grain = document.createElement('canvas'); grain.width = grain.height = 256;
@@ -409,7 +409,7 @@ function create(canvas, data, opts) {
   function drawLogo(x, y, w) { if (logo.complete && logo.width) c.drawImage(logo, x, y, w, w * logo.height / logo.width); }
 
   // Trim: only the picked part of a video plays (and loops) behind the card, in the preview and in every export
-  const isVid = () => !!(media && media.tagName === 'VIDEO' && media.duration);
+  function isVid() { return !!(media && media.tagName === 'VIDEO' && media.duration); }
   const win = () => { const d = isVid() ? media.duration : 0; if (!trim || !d) return { a: 0, b: d }; const a = clamp(trim.a, 0, d), b = clamp(trim.b, a + 0.2, d); return { a, b }; };
   const at = (t) => { const w = win(), span = w.b - w.a; return span > 0 ? w.a + (t % span) : t; };   // clip time for card time t
   function keepInWin() { if (!isVid() || !trim || media.paused || media.seeking) return; const w = win(); if (media.currentTime >= w.b - 0.03 || media.currentTime < w.a - 0.25) media.currentTime = w.a; }
@@ -419,20 +419,23 @@ function create(canvas, data, opts) {
     return VideoOut.seek(media, at(t), t === 0).then(() => { if (isVid() && media._free && trim) { const w = win(); if (media.currentTime >= w.b - 0.03 || media.currentTime < w.a - 0.25) media.currentTime = w.a; } });
   }
   function loop(now) { if (!t0) t0 = now; keepInWin(); frame(frozen ?? ((now - t0) / 1000) % (Math.min(len(), 9) + 1)); raf = requestAnimationFrame(loop); }
-  function play() { toPreview(); cancelAnimationFrame(raf); t0 = 0; if (media && media.play) { media.currentTime = win().a; media.play().catch(() => {}); } raf = requestAnimationFrame(loop); }
+  // Sound: the preview can play the video's own audio (off by default: browsers only autoplay muted video)
+  function go(v) { v.muted = !sound; return v.play().catch(() => { if (!v.muted) { v.muted = true; sound = false; if (o.onSound) o.onSound(false); return v.play().catch(() => {}); } }); }
+  function setSound(on) { sound = !!on; if (isVid()) { media.muted = !sound; if (sound && media.paused && !exporting) go(media); } }
+  function play() { toPreview(); cancelAnimationFrame(raf); t0 = 0; if (media && media.play) { media.currentTime = win().a; go(media); } raf = requestAnimationFrame(loop); }
   function setTrim(a, b) { trim = (a == null) ? null : { a: Number(a) || 0, b: Number(b) || 0 }; }
   function setBackground(file) {
     if (media && media.pause) media.pause();
     if (media && media.src) URL.revokeObjectURL(media.src);
-    media = null; trim = null;
+    media = null; trim = null; const g = ++gen;
     if (!file) { play(); return Promise.resolve(); }
     const url = URL.createObjectURL(file);
     return new Promise((res, rej) => {
       if (file.type.startsWith('video/')) {
         const v = document.createElement('video'); Object.assign(v, { muted: true, loop: true, playsInline: true, src: url }); v.setAttribute('playsinline', ''); v.setAttribute('muted', '');
-        v.onloadeddata = () => { media = v; o.art = 'own'; play(); res(); }; v.onerror = () => rej(new Error('This video cannot be played in your browser. Try an MP4.'));
+        v.onloadeddata = () => { if (g !== gen) { v.removeAttribute('src'); return res(); } media = v; o.art = 'own'; play(); res(); }; v.onerror = () => rej(new Error('This video cannot be played in your browser. Try an MP4.'));
       } else {
-        const im = new Image(); im.onload = () => { media = im; o.art = 'own'; play(); res(); }; im.onerror = () => rej(new Error('This picture cannot be opened. Try a JPG or PNG.')); im.src = url;
+        const im = new Image(); im.onload = () => { if (g !== gen) return res(); media = im; o.art = 'own'; play(); res(); }; im.onerror = () => rej(new Error('This picture cannot be opened. Try a JPG or PNG.')); im.src = url;
       }
     });
   }
@@ -441,7 +444,7 @@ function create(canvas, data, opts) {
   function setBackgroundUrl(url, fallback) {
     if (media && media.pause) media.pause();
     if (media && media.src && media.src.startsWith('blob:')) URL.revokeObjectURL(media.src);
-    media = null; trim = null;
+    media = null; trim = null; const g = ++gen;
     const tryLoad = (src, cors) => new Promise((res, rej) => {
       const v = document.createElement('video'); Object.assign(v, { muted: true, loop: true, playsInline: true, preload: 'auto' }); v.setAttribute('playsinline', ''); v.setAttribute('muted', '');
       if (cors) v.crossOrigin = 'anonymous';
@@ -449,7 +452,7 @@ function create(canvas, data, opts) {
       v._urls = [url, fallback].filter(Boolean);   // for record(): the whole file is fetched once before export
     });
     return tryLoad(url, true).catch((e) => (fallback ? tryLoad(fallback, false) : Promise.reject(e)))
-      .then((v) => { media = v; o.art = 'own'; play(); setTimeout(() => { if (media === v) localClip(); }, 2500); });   // kept for a moment (not shuffled past): load it all so the preview runs smooth too
+      .then((v) => { if (g !== gen) { v.removeAttribute('src'); v.load(); return; } media = v; o.art = 'own'; play(); setTimeout(() => { if (media === v) localClip(); }, 2500); });   // kept for a moment (not shuffled past): load it all so the preview runs smooth too
   }
   function format() { const l = ['video/mp4;codecs=avc1.42E01F', 'video/mp4;codecs=avc1', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm']; return window.MediaRecorder ? l.find(m => MediaRecorder.isTypeSupported(m)) || '' : null; }
   /* frame by frame through VideoOut (exact start, no lag, sharp MP4); the live recorder only where that is missing */
@@ -468,7 +471,7 @@ function create(canvas, data, opts) {
         if (media === v) {   // swap in the copy from memory; the preview carries on where it was
           const at0 = v.currentTime || 0, wasPlaying = !v.paused; v.pause(); media = l; l._film = v._film; l._trimSet = v._trimSet;
           try { l.currentTime = at0 % (l.duration || 1); } catch (e) { /* fine */ }
-          if (wasPlaying && !exporting) l.play().catch(() => {});
+          if (wasPlaying && !exporting) go(l);
         } else URL.revokeObjectURL(l.src);
         res();
       };
@@ -546,7 +549,8 @@ function create(canvas, data, opts) {
   return {
     set(next) { const s0 = o.size; Object.assign(o, next || {}, next && next.show ? { show: Object.assign(o.show, next.show) } : {}); if (o.size !== s0) size(); },
     data(d, kind) { data = d; if (kind && kind !== o.kind) { o.kind = kind; o.show = Object.assign({}, DEFAULTS[kind]); } },
-    get: () => o, setBackground, setBackgroundUrl, setAvatar, hasAvatar: () => !!avatar, play, record, still, gif, thumb, hasMedia: () => !!media, clearMedia() { if (media && media.pause) media.pause(); media = null; trim = null; },
+    get: () => o, setBackground, setBackgroundUrl, setAvatar, hasAvatar: () => !!avatar, play, record, still, gif, thumb, hasMedia: () => !!media, clearMedia() { if (media && media.pause) media.pause(); media = null; trim = null; gen++; },
+    setSound, sound: () => sound,
     setTrim, trim: () => (isVid() ? Object.assign({ d: media.duration }, win()) : null), video: () => (isVid() ? media : null), freeze(s) { frozen = s; }, canRecord: () => format() !== null && !!canvas.captureStream,
   };
 }
