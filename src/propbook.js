@@ -109,7 +109,141 @@ function compare(blownAccts, okAccts) {
   if (B.topMistake && B.topMistake.pct >= 10) c.push([1.1, `Most common mistake on blown accounts: <b>${esc(B.topMistake.name)}</b> (${Math.round(B.topMistake.pct)}% of trades).`]);
   if (B.topWeekday) c.push([1.01, `<b>${B.topWeekday}</b> lost the most on blown accounts${W.topWeekday && W.topWeekday !== B.topWeekday ? ` (on paid-out it was ${W.topWeekday})` : ''}.`]);
   const lines = c.sort((a, b) => b[0] - a[0]).slice(0, 5).map((x) => x[1]);
-  return { B, W, rows, lines };
+  // mirror chart rows: label, blown value, worked value, unit, true when a higher number is worse
+  const mirror = [
+    ['Risk per trade', B.risk, W.risk, '%', true, 2],
+    ['Trades a day', B.perDay, W.perDay, '', true, 1],
+    ['Trades after a loss', B.afterLoss, W.afterLoss, '%', true, 0],
+    ['No stop loss', B.noStop, W.noStop, '%', true, 0],
+    ['Bigger lots', B.sizeUp, W.sizeUp, '%', true, 0],
+    ['Worst day share', B.worstShare, W.worstShare, '%', true, 0],
+    ['Win rate', B.winRate, W.winRate, '%', false, 0],
+    ['Plan followed', B.followed, W.followed, '%', false, 0],
+  ].filter((r) => r[1] != null && r[2] != null && (r[1] > 0 || r[2] > 0));
+  return { B, W, rows, lines, mirror };
+}
+
+
+// ---------- visuals (HTML + inline SVG, no library) ----------
+const DAY = 864e5;
+const tOf = (d) => Date.parse(String(d).slice(0, 10) + 'T00:00:00Z');
+const STCOL = { blown: '#f0464b', passed: '#26c6a0', payout: '#ff5a1f', ended: '#8a8a94', active: '#e8e8ec' };
+const ENDMARK = { blown: '✕', passed: '✓', payout: '$', ended: '■', active: '' };
+
+// one account's balance path as % of its start: [{t, p}]
+function eqPath(trades) {
+  const t = trades.filter((x) => x.close_time);
+  if (!t.length) return [];
+  const st = acctStats(t), start = st && st.start > 0 ? st.start : null;
+  let run = 0;
+  return t.map((x) => { run += Number(x.net) || 0; return { t: Date.parse(x.close_time.replace(' ', 'T') + (x.close_time.length <= 16 ? ':00Z' : 'Z')) || tOf(x.close_time), p: start ? (x.balance_after != null ? (Number(x.balance_after) - start) / start * 100 : run / start * 100) : null, m: run }; });
+}
+
+// timeline: money flow (spent vs payouts, step line) on top, one lifeline per account under it, same time axis
+function journeyHtml(accts, entries, { money, label }) {
+  const pts = [];
+  accts.forEach((a) => { if (a.first_t) pts.push(tOf(a.first_t), tOf(a.last_t)); });
+  entries.forEach((e) => pts.push(tOf(e.day)));
+  if (!pts.length) return '';
+  const now = tOf(new Date().toISOString());
+  let t0 = Math.min(...pts), t1 = Math.max(now, ...pts);
+  const pad = Math.max(2 * DAY, (t1 - t0) * 0.02); t0 -= pad; t1 += pad;
+  const X = (t) => ((t - t0) / (t1 - t0)) * 100;
+  // month ticks
+  const ticks = []; const d = new Date(t0); d.setUTCDate(1); d.setUTCMonth(d.getUTCMonth() + 1);
+  for (; d.getTime() < t1; d.setUTCMonth(d.getUTCMonth() + 1)) if (Math.abs(X(d.getTime()) - X(now)) > 5) ticks.push([X(d.getTime()), d.toLocaleString('en-US', { month: 'short', timeZone: 'UTC' })]);
+  const axis = `<div class="jy-axis">${ticks.map(([x, l]) => `<span style="left:${x.toFixed(2)}%">${l}</span>`).join('')}<span class="jy-now" style="left:${X(now).toFixed(2)}%">Today</span></div>`;
+  const grid = `<div class="jy-grid" aria-hidden="true">${ticks.map(([x]) => `<i style="left:${x.toFixed(2)}%"></i>`).join('')}</div>`;
+
+  // money flow: cumulative payouts minus spent, as a step line from 0
+  const ev = [...entries].sort((a, b) => tOf(a.day) - tOf(b.day) || a.id - b.id);
+  let flow = '';
+  if (ev.length) {
+    let cum = 0; const steps = [[t0, 0]];
+    ev.forEach((e) => { steps.push([tOf(e.day), cum]); cum += e.kind === 'payout' ? e.amount : -e.amount; steps.push([tOf(e.day), cum]); });
+    steps.push([t1, cum]);
+    const lo = Math.min(0, ...steps.map((x) => x[1])), hi = Math.max(0, ...steps.map((x) => x[1]));
+    const span = hi - lo || 1, Y = (v) => 8 + (1 - (v - lo) / span) * 84;
+    const path = steps.map(([t, v], i) => `${i ? 'L' : 'M'}${X(t).toFixed(2)},${Y(v).toFixed(2)}`).join(' ');
+    const area = `${path} L100,${Y(0).toFixed(2)} L0,${Y(0).toFixed(2)} Z`;
+    const z = Y(0).toFixed(2);
+    const coins = ev.map((e) => `<span class="jy-coin ${e.kind === 'payout' ? 'in' : 'out'}" style="left:${X(tOf(e.day)).toFixed(2)}%;top:${Y(e.kind === 'payout' ? Math.max(0, 0) : 0).toFixed(0)}%" title="${esc(e.day)} · ${KINDS[e.kind]} ${money(e.kind === 'payout' ? e.amount : -e.amount)}">${e.kind === 'payout' ? '$' : '−'}</span>`).join('');
+    flow = `<div class="jy-flow">
+      <div class="jy-lbl"><small>Money in and out</small><b class="${cum >= 0 ? 'pos' : 'neg'}">${money(cum)}</b></div>
+      <div class="jy-plot"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+        <defs><clipPath id="jy-up"><rect x="0" y="0" width="100" height="${z}"/></clipPath><clipPath id="jy-dn"><rect x="0" y="${z}" width="100" height="${(100 - z).toFixed(2)}"/></clipPath></defs>
+        <path d="${area}" fill="rgba(38,198,160,.22)" clip-path="url(#jy-up)"/><path d="${area}" fill="rgba(240,70,75,.2)" clip-path="url(#jy-dn)"/>
+        <line x1="0" x2="100" y1="${z}" y2="${z}" stroke="rgba(255,255,255,.25)" stroke-dasharray="1 1" vector-effect="non-scaling-stroke"/>
+        <path d="${path}" fill="none" stroke="#fff" stroke-width="1.6" vector-effect="non-scaling-stroke"/></svg>${coins}
+        <span class="jy-zero" style="top:${z}%">$0</span></div></div>`;
+  }
+
+  // lifelines
+  const rows = accts.map((a) => {
+    const name = `<span class="jy-dot" style="background:${STCOL[a.status]}"></span><span class="jy-nm">${label(a)}</span>`;
+    const e = entries.filter((x) => x.account_number === a.account_number);
+    const marks = e.map((x) => `<span class="jy-mk ${x.kind}" style="left:${X(tOf(x.day)).toFixed(2)}%" title="${esc(x.day)} · ${KINDS[x.kind]} ${money(x.kind === 'payout' ? x.amount : -x.amount)}">${x.kind === 'payout' ? '$' : ''}</span>`).join('');
+    if (!a.first_t) return `<div class="jy-row st-${a.status}"><div class="jy-name">${name}</div><div class="jy-track">${marks}<span class="jy-none">No journal trades</span></div><div class="jy-v"></div></div>`;
+    const a0 = tOf(a.first_t), a1 = a.ended ? tOf(a.last_t) + DAY : now;
+    const left = X(a0), width = Math.max(1.2, X(a1) - left);
+    const eq = (a.eq || []).filter((q) => q.p != null);
+    let spark = '';
+    if (eq.length > 1) {
+      const lo = Math.min(0, ...eq.map((q) => q.p)), hi = Math.max(0, ...eq.map((q) => q.p)), sp = hi - lo || 1;
+      const xs = (t) => Math.min(100, Math.max(0, ((t - a0) / Math.max(DAY, a1 - a0)) * 100));
+      const ys = (p) => 12 + (1 - (p - lo) / sp) * 76;
+      spark = `<svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><line x1="0" x2="100" y1="${ys(0).toFixed(1)}" y2="${ys(0).toFixed(1)}" stroke="rgba(255,255,255,.18)" vector-effect="non-scaling-stroke"/>
+        <path d="M0,${ys(0).toFixed(1)} ${eq.map((q) => `L${xs(q.t).toFixed(2)},${ys(q.p).toFixed(1)}`).join(' ')}" fill="none" stroke="${STCOL[a.status]}" stroke-width="1.5" vector-effect="non-scaling-stroke"/></svg>`;
+    }
+    const end = a.ended ? `<span class="jy-end" style="left:${(left + width).toFixed(2)}%;--c:${STCOL[a.status]}">${ENDMARK[a.status]}</span>` : '<span class="jy-live" aria-hidden="true"></span>';
+    return `<a class="jy-row st-${a.status}" href="/journal?account=${encodeURIComponent(a.account_number)}"><div class="jy-name">${name}</div>
+      <div class="jy-track"><div class="jy-bar" style="left:${left.toFixed(2)}%;width:${width.toFixed(2)}%;--c:${STCOL[a.status]}">${spark}${a.ended ? '' : '<span class="jy-live" aria-hidden="true"></span>'}</div>${a.ended ? end : ''}${marks}</div>
+      <div class="jy-v"><b class="${a.net > 0 ? 'pos' : a.net < 0 ? 'neg' : ''}">${money(a.net)}</b><small>${a.n} trades</small></div></a>`;
+  }).join('');
+  const legend = `<div class="jy-legend">${[['blown', 'Blown'], ['passed', 'Passed'], ['payout', 'Paid out'], ['active', 'Trading now']].map(([k, l]) => `<span><i style="background:${STCOL[k]}"></i>${l}</span>`).join('')}<span><em class="jy-mk payout">$</em>Payout</span><span><em class="jy-mk fee"></em>Fee or reset</span></div>`;
+  return `${flow}<div class="jy-wrap">${grid}<div class="jy-rows">${rows}</div>${axis}</div>${legend}`;
+}
+
+// equity race: every account's balance in % of its start, by day of the account. Blown red, paid out orange, passed teal.
+function raceHtml(accts) {
+  const L = accts.filter((a) => (a.eq || []).some((q) => q.p != null) && a.status !== 'active' && a.status !== 'ended');
+  if (!L.length) return '';
+  let maxD = 1, lo = -10, hi = 10;
+  L.forEach((a) => { const t0 = a.eq[0].t; a.eq.forEach((q) => { if (q.p == null) return; maxD = Math.max(maxD, (q.t - t0) / DAY); lo = Math.min(lo, q.p); hi = Math.max(hi, q.p); }); });
+  lo = Math.floor(lo - 1); hi = Math.ceil(hi + 1);
+  const X = (d) => (d / maxD) * 100, Y = (p) => (1 - (p - lo) / (hi - lo)) * 100;
+  const lines = L.map((a) => { const t0 = a.eq[0].t; const pts = a.eq.filter((q) => q.p != null);
+    return `<path d="M0,${Y(0).toFixed(2)} ${pts.map((q) => `L${X((q.t - t0) / DAY).toFixed(2)},${Y(q.p).toFixed(2)}`).join(' ')}" fill="none" stroke="${STCOL[a.status]}" stroke-width="${a.status === 'blown' ? 2 : 2.2}" stroke-opacity=".9" vector-effect="non-scaling-stroke"/>`; }).join('');
+  const ends = L.map((a) => { const t0 = a.eq[0].t, q = a.eq.filter((x) => x.p != null).slice(-1)[0];
+    return `<span class="rc-end" style="left:${X((q.t - t0) / DAY).toFixed(2)}%;top:${Y(q.p).toFixed(2)}%;--c:${STCOL[a.status]}">${ENDMARK[a.status]}</span>`; }).join('');
+  const gl = (p, t, c) => (p > lo && p < hi ? `<div class="rc-gl ${c}" style="top:${Y(p).toFixed(2)}%"><span>${t}</span></div>` : '');
+  return `<div class="rc"><div class="rc-plot"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+      <rect x="0" y="${Y(-10).toFixed(2)}" width="100" height="${(100 - Y(-10)).toFixed(2)}" fill="rgba(240,70,75,.08)"/>
+      <line x1="0" x2="100" y1="${Y(0).toFixed(2)}" y2="${Y(0).toFixed(2)}" stroke="rgba(255,255,255,.3)" vector-effect="non-scaling-stroke"/>${lines}</svg>
+      ${gl(8, '+8% usual target', 'up')}${gl(-10, '−10% usual max loss', 'dn')}<span class="rc-y0" style="top:${Y(0).toFixed(2)}%">Start</span>${ends}</div>
+    <div class="rc-x"><span>Day 1</span><span>Day ${Math.round(maxD)}</span></div></div>`;
+}
+
+// mirror chart: blown to the left, paid out / passed to the right, the worse side glows
+function mirrorHtml(rows) {
+  return `<div class="mr"><div class="mr-head"><span class="b">Blown</span><span></span><span class="w">Paid out / Passed</span></div>${rows.map(([l, b, w, u, highBad, dp]) => {
+    const mx = Math.max(b, w) || 1, f = (v) => `${v.toFixed(dp)}${u}`;
+    const bWorse = highBad ? b > w * 1.15 : b < w * 0.87;
+    return `<div class="mr-row${bWorse ? ' hot' : ''}"><div class="mr-side b"><i style="width:${(b / mx * 100).toFixed(1)}%"></i><span>${f(b)}</span></div>
+      <div class="mr-l">${l}</div><div class="mr-side w"><i style="width:${(w / mx * 100).toFixed(1)}%"></i><span>${f(w)}</span></div></div>`; }).join('')}</div>`;
+}
+
+// the last 10 trading days of each blown account: bars = trades that day, red = losing day, the last one is the day it blew
+function blowDaysHtml(blown, normal, { label, money }) {
+  if (!blown.length) return '';
+  return `<div class="bd">${blown.map((a) => {
+    const days = {};
+    a.trades.forEach((x) => { const d = x.close_time.slice(0, 10); (days[d] ||= { n: 0, net: 0 }); days[d].n++; days[d].net += Number(x.net) || 0; });
+    const keys = Object.keys(days).sort().slice(-10), mx = Math.max(4, ...keys.map((k) => days[k].n), normal || 0);
+    const last = days[keys[keys.length - 1]];
+    return `<div class="bd-card"><div class="bd-t"><span class="jy-nm">${label(a)}</span></div>
+      <div class="bd-bars">${normal ? `<div class="bd-norm" style="bottom:${(normal / mx * 100).toFixed(1)}%"><span>your normal</span></div>` : ''}${keys.map((k, i) => `<i class="${days[k].net < 0 ? 'l' : 'g'}${i === keys.length - 1 ? ' last' : ''}" style="height:${(days[k].n / mx * 100).toFixed(1)}%" title="${k}: ${days[k].n} trades, ${money(days[k].net)}"></i>`).join('')}</div>
+      <div class="bd-f"><span>Last 10 trading days</span><b class="${last.net < 0 ? 'neg' : ''}">Last day: ${last.n} trades · ${money(last.net)}</b></div></div>`; }).join('')}</div>`;
 }
 
 module.exports = function registerPropbook(app, { db, page, flash, requireUser, requireJournal, cleanAccount, scope, money, statusTag, acctLabel, platTag, LT }) {
@@ -128,6 +262,8 @@ module.exports = function registerPropbook(app, { db, page, flash, requireUser, 
   const cls = (v) => (v > 0 ? 'pos' : v < 0 ? 'neg' : '');
   const fmtDay = (d) => (d ? new Date(d.slice(0, 10) + 'T00:00:00Z').toLocaleDateString('en-US', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }) : '');
   const TCOLS = 'account_number, lots, sl, net, risk_pct, risk_money, balance_after, close_time, followed, mistakes';
+  const shortName = (a) => (a.money_only ? `<span class="priv"><span class="priv-real">${esc(a.account_number)}</span><span class="priv-mask">Account ••${esc(String(a.account_number).slice(-2))}</span></span>`
+    : `<span class="priv"><span class="priv-real">${esc(a.broker ? String(a.broker).split(/[-\s]/)[0] : 'Account')} ${esc(a.account_number)}</span><span class="priv-mask">${esc(a.broker ? String(a.broker).split(/[-\s]/)[0] : 'Account')} ••${esc(String(a.account_number).slice(-2))}</span></span>`);
 
   app.get('/journal/accounts', requireUser, requireJournal, (req, res) => {
     const u = req.user;
@@ -148,8 +284,13 @@ module.exports = function registerPropbook(app, { db, page, flash, requireUser, 
     const decided = blownN + passedN + payoutN;
 
     // blown vs worked
-    const tradesOf = (a) => db.prepare(`SELECT ${TCOLS} FROM journal_trades WHERE user_id = ? AND account_number = ? ORDER BY close_time`).all(u.id, a.account_number);
-    const C = compare(list.filter((a) => a.status === 'blown').map(tradesOf), list.filter((a) => a.status === 'passed' || a.status === 'payout').map(tradesOf));
+    const tradesOf = (a) => (a.trades ||= db.prepare(`SELECT ${TCOLS} FROM journal_trades WHERE user_id = ? AND account_number = ? ORDER BY close_time`).all(u.id, a.account_number));
+    list.forEach((a) => { a.eq = eqPath(tradesOf(a)); });
+    const blownL = list.filter((a) => a.status === 'blown'), okL = list.filter((a) => a.status === 'passed' || a.status === 'payout');
+    const C = compare(blownL.map(tradesOf), okL.map(tradesOf));
+    // timeline order: active first, then by start date
+    const tl = [...rows].sort((a, b) => (a.status === 'active') - (b.status === 'active') || String(a.first_t || '9').localeCompare(String(b.first_t || '9')));
+    const journey = journeyHtml(tl, entries, { money: usd, label: shortName });
 
     const acctOpts = rows.map((a) => `<option value="${esc(a.account_number)}">${esc(a.broker || '')}</option>`).join('');
     const rowHtml = rows.map((a) => {
@@ -169,12 +310,16 @@ module.exports = function registerPropbook(app, { db, page, flash, requireUser, 
     }).join('');
 
     const cmpHtml = C.B && C.W ? `<section class="card pb-cmp">
-        <div class="row between"><h2>Blown vs Paid out</h2><span class="muted small">${C.B.accounts} blown · ${C.W.accounts} passed or paid out · from your journal trades</span></div>
-        ${C.lines.length ? `<h3 class="pb-h">What the blown accounts did differently</h3><ol class="pb-lines">${C.lines.map((l) => `<li>${l}</li>`).join('')}</ol>` : '<p class="muted">No big difference found yet. More trades on both sides make this clearer.</p>'}
-        <div class="pb-tw"><table class="pb-tab"><thead><tr><th></th><th class="b">Blown</th><th class="w">Paid out / Passed</th></tr></thead>
-        <tbody>${C.rows.map(([k, b, w]) => `<tr><td>${k}</td><td class="b">${b}</td><td class="w">${w}</td></tr>`).join('')}</tbody></table></div>
+        <div class="row between"><h2>Blown vs Paid out</h2><span class="muted small">${C.B.accounts} blown · ${C.W.accounts} passed or paid out</span></div>
+        <div class="pb-vis">
+          <div><h3 class="pb-h">How each account's balance moved</h3>${raceHtml(list)}</div>
+          <div><h3 class="pb-h">Habits side by side</h3>${mirrorHtml(C.mirror)}<p class="muted small pb-key"><span class="pb-hot"></span> where the blown accounts were worse</p></div>
+        </div>
+        <h3 class="pb-h">The last 10 days of each blown account</h3>
+        ${blowDaysHtml(blownL, C.W.perDay, { label: shortName, money: usd })}
+        ${C.lines.length ? `<ol class="pb-lines">${C.lines.slice(0, 3).map((l) => `<li>${l}</li>`).join('')}</ol>` : ''}
       </section>` : `<section class="card pb-cmp"><h2>Blown vs Paid out</h2>
-        <p class="muted">Mark at least one account <b>Blown</b> and one <b>Passed</b> or <b>Paid out</b> (on the journal, under the account tabs). This then shows what the blown accounts did differently: risk, size, trades a day, trading after a loss, the day they blew.</p></section>`;
+        <p class="muted">Mark at least one account <b>Blown</b> and one <b>Passed</b> or <b>Paid out</b> (on the journal, under the account tabs). Then this shows the balance of every account, your habits side by side and the days before each account blew.</p></section>`;
 
     page(req, res, 'Prop accounts', `
     <div class="row between page-head"><h1>Prop accounts</h1>
@@ -197,6 +342,7 @@ module.exports = function registerPropbook(app, { db, page, flash, requireUser, 
         <button class="small">Add</button>
       </form>
     </section>
+    ${journey ? `<section class="card pb-jy"><div class="row between"><h2>Your prop journey</h2><span class="muted small">Every account on one timeline</span></div>${journey}</section>` : ''}
     ${cmpHtml}
     <section class="card pb-list"><div class="row between"><h2>Accounts</h2><span class="muted small">Tap an account to see its costs and payouts</span></div>
       ${rowHtml || '<p class="muted">No accounts yet.</p>'}</section>`);
@@ -221,3 +367,4 @@ module.exports = function registerPropbook(app, { db, page, flash, requireUser, 
   });
 };
 module.exports.compare = compare;
+module.exports.viz = { journeyHtml, raceHtml, mirrorHtml, blowDaysHtml };
