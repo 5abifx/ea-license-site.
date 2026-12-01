@@ -4,7 +4,7 @@
 .cg-h b { font: 600 15px Manrope, system-ui, sans-serif; color: #f2f2f4; }
 .cg-n { font: 500 11px/1 "JetBrains Mono", ui-monospace, monospace; letter-spacing: .12em; text-transform: uppercase; color: #a8a8b0; }
 .cg-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 12px; }
-.cg-t { position: relative; display: block; margin: 0; padding: 0; border: 1px solid rgba(255,255,255,.1); border-radius: 14px; overflow: hidden; background: #0c0c10; cursor: pointer; box-shadow: none; min-height: 0; text-transform: none; letter-spacing: 0; }
+.cg-t { position: relative; display: block; align-self: start; margin: 0; padding: 0; border: 1px solid rgba(255,255,255,.1); border-radius: 14px; overflow: hidden; background: #0c0c10; cursor: pointer; box-shadow: none; min-height: 0; text-transform: none; letter-spacing: 0; }
 .cg-t img { display: block; width: 100%; height: auto; aspect-ratio: 9 / 16; object-fit: cover; }
 .cg-t.wide { grid-column: span 2; } .cg-t.wide img { aspect-ratio: 16 / 9; }
 

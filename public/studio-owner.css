@@ -67,16 +67,18 @@
 .so-head{flex-wrap:wrap}
 .so-row{flex-wrap:wrap}.so-row .so-btn{min-width:0}
 .so-row .so-btn.wide{flex:1 1 220px}
+/* the card only stays pinned when My gallery sits beside it: with the gallery underneath, a pinned card let the
+   gallery scroll over it (owner 2026-12-01) */
 /* narrow (phones, small windows): one column, card on top */
 .ss-wrap.so,.ss-wrap.so.is-wide,.ss-wrap.so.has-g,.ss-wrap.so.has-g.is-wide{grid-template-columns:minmax(0,1fr);gap:18px}
 .ss-wrap.so .so-stage{position:static}
 .ss-wrap.so .so-stage #pv{max-width:340px}
-.ss-wrap.so .cg{grid-column:1/-1}
+.ss-wrap.so .cg{grid-column:1/-1;padding:14px;border-radius:20px;background:rgba(12,12,16,.78);border:1px solid rgba(255,255,255,.08);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}
 @container ss (max-width:520px){.so-seg button{font-size:12px;padding:8px 2px}}
 /* medium: card | settings, gallery underneath */
 @container ss (min-width:640px){
   .ss-wrap.so,.ss-wrap.so.has-g{grid-template-columns:minmax(0,300px) minmax(0,1fr);gap:22px}
-  .ss-wrap.so:not(.is-wide) .so-stage{position:sticky}
+  .ss-wrap.so:not(.is-wide):not(.has-g) .so-stage{position:sticky}
   .ss-wrap.so .so-stage #pv{max-width:300px}
 }
 @container ss (min-width:860px){
@@ -87,18 +89,19 @@
   .ss-wrap.so,.ss-wrap.so.has-g{grid-template-columns:minmax(0,400px) minmax(0,640px);gap:36px;justify-content:center}
   .ss-wrap.so .so-stage #pv{max-width:400px}
 }
-@container ss (min-width:1180px){.ss-wrap.so.is-wide,.ss-wrap.so.has-g.is-wide{grid-template-columns:minmax(0,560px) minmax(0,1fr);gap:28px}.ss-wrap.so.is-wide .so-stage{position:sticky}.ss-wrap.so.is-wide .so-stage #pv{max-width:560px}}
+@container ss (min-width:1180px){.ss-wrap.so.is-wide,.ss-wrap.so.has-g.is-wide{grid-template-columns:minmax(0,560px) minmax(0,1fr);gap:28px}.ss-wrap.so.is-wide:not(.has-g) .so-stage{position:sticky}.ss-wrap.so.is-wide .so-stage #pv{max-width:560px}}
 /* wide: card | settings | My gallery */
 @container ss (min-width:1290px){
   .ss-wrap.so.has-g{grid-template-columns:minmax(0,400px) minmax(0,580px) minmax(0,280px);gap:28px}
   .ss-wrap.so.has-g .cg{grid-column:auto;position:sticky;top:16px;display:flex;flex-direction:column;max-height:calc(100vh - 110px);padding:14px 12px 12px 14px;border-radius:20px;background:rgba(12,12,16,.78);border:1px solid rgba(255,255,255,.08);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}
+  .ss-wrap.so.has-g:not(.is-wide) .so-stage{position:sticky}
   .ss-wrap.so.has-g .cg-h{margin:0 2px 10px}
   .ss-wrap.so.has-g .cg-grid{flex:1 1 auto;min-height:0;grid-auto-rows:max-content;align-content:start;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;overflow-y:auto;padding-right:4px;scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.2) transparent}
   .ss-wrap.so.has-g .cg-t.wide{grid-column:span 2}
   .ss-wrap.so.has-g .cg-empty{font-size:12px;padding:14px}
   .ss-wrap.so.has-g.is-wide .cg{grid-column:1/-1;position:static;max-height:none}
 }
-@container ss (min-width:1480px){.ss-wrap.so.has-g.is-wide{grid-template-columns:minmax(0,560px) minmax(0,560px) minmax(0,280px)}.ss-wrap.so.has-g.is-wide .cg{grid-column:auto;position:sticky;max-height:calc(100vh - 110px)}}
+@container ss (min-width:1480px){.ss-wrap.so.has-g.is-wide{grid-template-columns:minmax(0,560px) minmax(0,560px) minmax(0,280px)}.ss-wrap.so.has-g.is-wide .cg{grid-column:auto;position:sticky;max-height:calc(100vh - 110px)}.ss-wrap.so.has-g.is-wide .so-stage{position:sticky}}
 /* Share | Video | GIF | Photo: one row when the panel has room, else Share on its own row */
 @container sop (max-width:470px){.so-act{grid-template-columns:repeat(3,minmax(0,1fr))}.so-act .so-share{grid-column:1/-1}}
 
