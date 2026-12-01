@@ -39,12 +39,6 @@
 .so-share:hover{background:#fff}
 .so-share:disabled{opacity:.5;cursor:wait}
 .so-out{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
-@media(max-width:820px){
-  .ss-wrap.so,.ss-wrap.so.is-wide{grid-template-columns:minmax(0,1fr);gap:18px}
-  .so-stage{position:static}
-  .so-stage #pv{max-width:340px}
-  .so-seg button{font-size:12px;padding:8px 2px}
-}
 @media(max-width:420px){.so-grid{gap:6px}.so-tile span{font-size:9px;left:6px}}
 .ss{margin-left:auto;margin-right:auto}
 
@@ -66,18 +60,47 @@
 .so-act .so-share{padding:10px 14px;border-radius:12px;font:700 14px Manrope,system-ui,sans-serif;box-shadow:none}
 .so-act .so-btn{padding:10px 8px}
 .ss-wrap.so .cg{margin:0;max-width:none;min-width:0}
-@media(min-width:1240px){
+/* Layout follows the room the Share page really has (container queries), not the screen width: with the side cards pinned
+   a 1920 laptop leaves ~950px in the middle, and screen-width rules squeezed 3 columns into it (owner 2026-12-01). */
+.ss.so-ss{container:ss/inline-size}
+.so-panel{container:sop/inline-size}
+.so-head{flex-wrap:wrap}
+.so-row{flex-wrap:wrap}.so-row .so-btn{min-width:0}
+.so-row .so-btn.wide{flex:1 1 220px}
+/* narrow (phones, small windows): one column, card on top */
+.ss-wrap.so,.ss-wrap.so.is-wide,.ss-wrap.so.has-g,.ss-wrap.so.has-g.is-wide{grid-template-columns:minmax(0,1fr);gap:18px}
+.ss-wrap.so .so-stage{position:static}
+.ss-wrap.so .so-stage #pv{max-width:340px}
+.ss-wrap.so .cg{grid-column:1/-1}
+@container ss (max-width:520px){.so-seg button{font-size:12px;padding:8px 2px}}
+/* medium: card | settings, gallery underneath */
+@container ss (min-width:640px){
+  .ss-wrap.so,.ss-wrap.so.has-g{grid-template-columns:minmax(0,300px) minmax(0,1fr);gap:22px}
+  .ss-wrap.so:not(.is-wide) .so-stage{position:sticky}
+  .ss-wrap.so .so-stage #pv{max-width:300px}
+}
+@container ss (min-width:860px){
+  .ss-wrap.so,.ss-wrap.so.has-g{grid-template-columns:minmax(0,360px) minmax(0,1fr);gap:28px}
+  .ss-wrap.so .so-stage #pv{max-width:360px}
+}
+@container ss (min-width:1000px){
+  .ss-wrap.so,.ss-wrap.so.has-g{grid-template-columns:minmax(0,400px) minmax(0,640px);gap:36px;justify-content:center}
+  .ss-wrap.so .so-stage #pv{max-width:400px}
+}
+@container ss (min-width:1180px){.ss-wrap.so.is-wide,.ss-wrap.so.has-g.is-wide{grid-template-columns:minmax(0,560px) minmax(0,1fr);gap:28px}.ss-wrap.so.is-wide .so-stage{position:sticky}.ss-wrap.so.is-wide .so-stage #pv{max-width:560px}}
+/* wide: card | settings | My gallery */
+@container ss (min-width:1290px){
   .ss-wrap.so.has-g{grid-template-columns:minmax(0,400px) minmax(0,580px) minmax(0,280px);gap:28px}
-  .ss-wrap.so.has-g .cg{position:sticky;top:16px;display:flex;flex-direction:column;max-height:calc(100vh - 110px);padding:14px 12px 12px 14px;border-radius:20px;background:rgba(12,12,16,.78);border:1px solid rgba(255,255,255,.08);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}
+  .ss-wrap.so.has-g .cg{grid-column:auto;position:sticky;top:16px;display:flex;flex-direction:column;max-height:calc(100vh - 110px);padding:14px 12px 12px 14px;border-radius:20px;background:rgba(12,12,16,.78);border:1px solid rgba(255,255,255,.08);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}
   .ss-wrap.so.has-g .cg-h{margin:0 2px 10px}
-  .ss-wrap.so.has-g .cg-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;overflow-y:auto;padding-right:4px;scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.2) transparent}
+  .ss-wrap.so.has-g .cg-grid{flex:1 1 auto;min-height:0;grid-auto-rows:max-content;align-content:start;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;overflow-y:auto;padding-right:4px;scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.2) transparent}
   .ss-wrap.so.has-g .cg-t.wide{grid-column:span 2}
   .ss-wrap.so.has-g .cg-empty{font-size:12px;padding:14px}
+  .ss-wrap.so.has-g.is-wide .cg{grid-column:1/-1;position:static;max-height:none}
 }
-@media(min-width:1240px) and (max-width:1599px){.ss-wrap.so.has-g.is-wide{grid-template-columns:minmax(0,560px) minmax(0,1fr)}.ss-wrap.so.has-g.is-wide .cg{grid-column:1/-1;position:static;max-height:none}}
-@media(min-width:1600px){.ss-wrap.so.has-g.is-wide{grid-template-columns:minmax(0,560px) minmax(0,560px) minmax(0,280px)}}
-@media(max-width:1239px){.ss-wrap.so.has-g .cg{grid-column:1/-1}}
-@media(max-width:480px){.so-act{grid-template-columns:repeat(3,minmax(0,1fr))}.so-act .so-share{grid-column:1/-1}}
+@container ss (min-width:1480px){.ss-wrap.so.has-g.is-wide{grid-template-columns:minmax(0,560px) minmax(0,560px) minmax(0,280px)}.ss-wrap.so.has-g.is-wide .cg{grid-column:auto;position:sticky;max-height:calc(100vh - 110px)}}
+/* Share | Video | GIF | Photo: one row when the panel has room, else Share on its own row */
+@container sop (max-width:470px){.so-act{grid-template-columns:repeat(3,minmax(0,1fr))}.so-act .so-share{grid-column:1/-1}}
 
 /* trim: which part of a video background plays (frame strip + draggable window) */
 .so-trt{font:600 11px Manrope,system-ui,sans-serif;letter-spacing:.02em;color:#e8e8ec;margin-left:6px;text-transform:none}
