@@ -30,7 +30,7 @@
   const fmt = (n, v) => (n.sign < 0 ? '−' : n.plus ? '+' : '') + n.pre + nf(n.dec, n.comma).format(v) + n.suf;
 
   function bars() {
-    return [...main.querySelectorAll('i[style*="width"], b[style*="width"]')].filter((el) => !el.closest('.pl-hero, table')).map((el) => ({ el, w: el.style.width }));
+    return [...main.querySelectorAll('i[style*="width"], b[style*="width"]')].filter((el) => !el.closest('.pl-hero, table, [data-no-ig]')).map((el) => ({ el, w: el.style.width }));
   }
   function arcs() {
     return [...main.querySelectorAll('svg circle[class][stroke-dasharray]')].map((el) => {

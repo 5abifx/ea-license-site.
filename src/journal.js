@@ -424,6 +424,7 @@ module.exports = function registerJournal(app, { db, page, flash, requireUser, i
         <button class="small danger">Delete these trades</button></form>` : ''}
     </section>` : ''}
 
+    ${recap.banner(u, where, args)}
     ${heroHtml}
     <div class="cal-split" id="cal">
       <section class="card">
@@ -628,7 +629,7 @@ module.exports = function registerJournal(app, { db, page, flash, requireUser, i
   });
 
   // hide / show an account in the journal (its trades stay saved)
-  const backTo = (req) => { const b = String(req.query.back || ''); return /^\/journal(\/insights)?(\?[\w=&%.-]*)?$/.test(b) ? b : '/journal'; };
+  const backTo = (req) => { const b = String(req.query.back || ''); return /^\/journal(\/insights|\/recap)?(\?[\w=&%.-]*)?$/.test(b) ? b : '/journal'; };
   app.post('/journal/accounts/:num/hide', requireUser, requireJournal, (req, res) => {
     const num = cleanAccount(req.params.num);
     if (num && db.prepare('SELECT 1 FROM journal_trades WHERE user_id = ? AND account_number = ? LIMIT 1').get(req.user.id, num)) {
@@ -732,6 +733,7 @@ module.exports = function registerJournal(app, { db, page, flash, requireUser, i
   // the Desk: mistake forecast, today's rules, day map, next trade check, you vs your rules
   // second-screen live view (src/live.js); before /journal/:id
   require('./propbook')(app, { db, page, flash, requireUser, requireJournal, cleanAccount, scope, money, statusTag, acctLabel, platTag, LT });   // Prop accounts: costs, payouts, blown vs paid out
+  const recap = require('./recap')(app, { db, page, requireUser, requireJournal, scope, money, priv });   // Monthly recap (Wrapped style)
   require('./live')(app, { db, page, requireUser, requireJournal, scope, acctBar, desk, prep, DESK_COLS, PROP_COLS, limitsOf, hasJournal: syncOk });
 
   app.get('/journal/desk', requireUser, requireJournal, (req, res) => {
@@ -794,6 +796,7 @@ module.exports = function registerJournal(app, { db, page, flash, requireUser, i
     <div class="row between page-head"><h1>Desk</h1>
       <span class="head-btns"><button type="button" class="small secondary replay-btn" data-replay title="Play the opening animation again">↻ Replay</button><button type="button" class="small secondary priv-toggle" aria-pressed="false" title="Hides account numbers, broker servers and your name, so you can screenshot this page">Hide private info</button></span></div>
     ${acctBar(req, '/journal/desk', qs, sc, cur)}
+    ${recap.banner(u, where, args)}
     ${pcHtml}
     ${ovHtml}
     <h2 class="ov-sec" data-live-end>Today's desk</h2>

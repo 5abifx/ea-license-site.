@@ -39,7 +39,7 @@ const uid = db.prepare("SELECT id FROM users WHERE email = 'admin@test.com'").ge
 if (look) db.prepare('UPDATE users SET look = ? WHERE id = ?').run(JSON.stringify({ bg: look }), uid);
 // clean shots: an MT5 account for the demo trades, no welcome screen or tour on top
 db.prepare("INSERT INTO accounts (user_id, account_number, label) VALUES (?, '1234567', 'Demo')").run(uid);
-for (const sql of ["UPDATE users SET intro_welcome = 0, intro_reveal = 'never' WHERE id = ?", "UPDATE users SET tour = 'done' WHERE id = ?"]) {
+for (const sql of ["UPDATE users SET intro_welcome = 0, intro_reveal = 'never' WHERE id = ?", "UPDATE users SET tour = 'done' WHERE id = ?", "UPDATE users SET whatsnew_seen = '2999-01-01' WHERE id = ?"]) {
   try { db.prepare(sql).run(uid); } catch (e) { /* column not in this version */ }
 }
 
