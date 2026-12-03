@@ -496,6 +496,9 @@ function client(base, ip) {
     assert.match(r.text, /class="fix"/);
     assert.match(r.text, /Equity and drawdown/);
     assert.match((await bob.get('/journal/insights?tab=prop')).text, /Pick an account above/);
+    // monthly recap: a story with the month's result, win rate and focus
+    r = await bob.get('/journal/recap');
+    assert.match(r.text, /data-mr[\s\S]*Monthly recap[\s\S]*How often you were right[\s\S]*Your focus for/);
     // Time and Habits tabs, journal hero + recap
     assert.match((await bob.get('/journal/insights?tab=time')).text, /Session clock[\s\S]*Sessions, ranked[\s\S]*Candle clock[\s\S]*BEFORE THE OPEN[\s\S]*Hour by weekday/);
     assert.match((await bob.get('/journal/insights?tab=time&tz=mt5')).text, /MT5 server time/);

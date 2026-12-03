@@ -151,8 +151,8 @@ function appShell(req, u, flashHtml, body, title) {
   const adminPage = req.path.startsWith('/admin');
   const wnNew = require('./whatsnew').count(u);   // What's new lines this member has not seen (orange dot)
   const wnDot = wnNew ? '<em class="wn-dot" aria-label="new"></em>' : '';
-  const jOn = { desk: on('/journal/desk'), plan: on('/journal/plan'), day: on('/journal/day'), ins: on('/journal/insights'), studio: on('/journal/studio'), mentor: on('/journal/mentor'), study: on('/journal/study'), live: on('/journal/live'), pb: on('/journal/accounts') };
-  const journalOn = on('/journal') && !jOn.desk && !jOn.plan && !jOn.day && !jOn.ins && !jOn.studio && !jOn.mentor && !jOn.study && !jOn.live && !jOn.pb;
+  const jOn = { desk: on('/journal/desk'), plan: on('/journal/plan'), day: on('/journal/day'), ins: on('/journal/insights'), studio: on('/journal/studio'), mentor: on('/journal/mentor'), study: on('/journal/study'), live: on('/journal/live'), pb: on('/journal/accounts'), recap: on('/journal/recap') };
+  const journalOn = on('/journal') && !jOn.desk && !jOn.plan && !jOn.day && !jOn.ins && !jOn.studio && !jOn.mentor && !jOn.study && !jOn.live && !jOn.pb && !jOn.recap;
   const mentor = req.mentorEligible && (req.hasJournal || u.mentor_share);
   // 5ABI Copier owners (plan or Pro) and admins get the Copier page in the menu
   const hasCopier = u.is_admin || !!require('./db').db.prepare(`SELECT 1 FROM user_eas ue JOIN eas e ON e.id = ue.ea_id WHERE ue.user_id = ? AND e.code = 'COPIER'`).get(u.id);
@@ -163,6 +163,7 @@ function appShell(req, u, flashHtml, body, title) {
       ${tile('/journal/day', 'day', 'Day plan', 'Pre-market plan, post-market review', jOn.day)}
       ${tile('/journal/plan', 'plan', 'Plan a trade', 'Entry, stop and size before you click', jOn.plan)}
       ${tile('/journal/insights', 'insights', 'Insights', 'Edge score, leaks, what works', jOn.ins)}
+      ${tile('/journal/recap', 'star', 'Monthly recap', 'Your month: best trades, wins, fixes', jOn.recap)}
       ${tile('/journal/accounts', 'shield', 'Prop accounts', 'Spent vs payouts, why accounts blew', jOn.pb)}
       ${tile('/journal/studio', 'studio', 'Share Studio', 'Cards and clips for socials', jOn.studio)}
       ${mentor ? tile('/journal/mentor', 'chat', 'Mentor review', 'Questions on your trades', jOn.mentor, req.mentorNew) : ''}` : '';
