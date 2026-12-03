@@ -128,6 +128,16 @@ const { parseBody } = require('../src/copier');
     assert.equal(fr.rules.sessions.as, 1);
     r = await go('GET', '/copier');
     assert.ok(r.text.includes('id="cfData"') && !/<\/script><script/.test(r.text.split('id="cfData"')[1].split('</script>')[0]), 'page data embedded safely');
+
+    // Control tab is on the page, and the cookie choice is saved
+    assert.ok(r.text.includes('id="cfControl"'), 'Control tab panel');
+    let ck = await fetch(`${base}/consent`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ all: false }) });
+    assert.equal(ck.status, 200);
+    assert.ok(ck.headers.getSetCookie().some((c) => c.startsWith('ck=ess')), 'reject saves ck=ess');
+    ck = await fetch(`${base}/consent`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ all: true }) });
+    assert.ok(ck.headers.getSetCookie().some((c) => c.startsWith('ck=all')), 'accept saves ck=all');
+    const home = await (await fetch(`${base}/privacy`)).text();
+    assert.ok(home.includes('/consent.js'), 'signed-out pages load the cookie box');
     console.log('Copier checks passed');
   } finally {
     srv.close();

@@ -134,6 +134,7 @@ ${opts.wide
 </div></footer>`}
 <script src="/menu.js"></script>
 <script src="/app/install.js" defer></script>
+${u ? '' : '<link rel="stylesheet" href="/consent.css"><script src="/consent.js" defer></script>'}
 ${u && !opts.wide ? '<script src="/ignite.js"></script><script src="/topbar.js"></script>' : ''}
 ${require('./support').supportWidget(req)}
 </body></html>`;

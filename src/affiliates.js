@@ -11,6 +11,7 @@
 // (refunds / chargebacks), and the owner pays them by hand from Admin > Affiliates ("Mark paid").
 // Rates live in the settings table so the owner can change them in Admin.
 const { esc, fmtDate } = require('./views');
+const express = require('express');
 
 const DEFAULTS = { aff_ea_pct: 20, aff_mentor_flat: 200, aff_min_payout: 50, aff_hold_days: 14, aff_cookie_days: 60 };
 const SOCIALS = [
@@ -123,10 +124,19 @@ function setup(app, { db, page, flash, requireUser, requireAdmin, refs }) {
     const code = refs.ensureCode(u);
     if (req.user) return;   // members are already signed up
     req.session.ref = code;
-    res.cookie('ref', code, { maxAge: Math.max(1, rates().days) * 864e5, httpOnly: true, sameSite: 'lax', secure: req.secure });
+    // the long "ref" cookie is optional: only after the visitor said yes to cookies (public/consent.js); the session keeps it for this visit
+    if (/(?:^|;\s*)ck=all/.test(req.headers.cookie || '')) res.cookie('ref', code, { maxAge: Math.max(1, rates().days) * 864e5, httpOnly: true, sameSite: 'lax', secure: req.secure });
     countClick(req, u.id);
   };
   refs.onVisit((req, res, u) => remember(req, res, u));
+  // cookie choice from the banner: yes = keep who referred this visitor for the affiliate window, no = drop it
+  app.post('/consent', express.json({ limit: '1kb' }), (req, res) => {
+    const all = !!(req.body && req.body.all);
+    res.cookie('ck', all ? 'all' : 'ess', { maxAge: 365 * 864e5, sameSite: 'lax', secure: req.secure });
+    if (all && req.session && req.session.ref && !req.user) res.cookie('ref', req.session.ref, { maxAge: Math.max(1, rates().days) * 864e5, httpOnly: true, sameSite: 'lax', secure: req.secure });
+    if (!all) res.clearCookie('ref');
+    res.json({ ok: true });
+  });
   refs.setRateText((u) => `You earn <b>${u && u.aff_rate != null ? u.aff_rate : rates().ea}%</b> of every plan payment they make, every month.`);   // /r/CODE also counts and sets the long cookie
 
   // ---------- public page ----------

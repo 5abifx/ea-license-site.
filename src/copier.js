@@ -208,6 +208,7 @@ CREATE INDEX IF NOT EXISTS idx_copier_cmds ON copier_cmds(user_id, channel, id);
 
   // ---------- the page ----------
   const ICON = {
+    control: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="6" r="2.5"/><circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="M8.5 6h7M6 8.5v7M18 8.5v7M8.5 18h7"/></svg>',
     desk: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="17" rx="3"/><path d="M3 9h18M8 2v4M16 2v4"/></svg>',
     live: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 12h4l3-7 4 14 3-7h4"/></svg>',
     accounts: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="6" rx="2"/><rect x="3" y="14" width="18" height="6" rx="2"/></svg>',
@@ -229,12 +230,13 @@ CREATE INDEX IF NOT EXISTS idx_copier_cmds ON copier_cmds(user_id, channel, id);
 <div class="row between page-head"><div class="cf-ph"><h1>Copier</h1><span class="cf-live" id="cfLiveTag"><i></i>Journal sync</span></div>
   <span class="head-btns"><button type="button" class="small secondary priv-toggle" aria-pressed="false" title="Hides account numbers, so you can screenshot this page">Hide private info</button></span></div>
 <div class="cf-bar">
-  <nav class="cf-tabs" role="tablist" id="cfTabs">${tab('desk', 'Desk')}${tab('live', 'Live', '<span class="n" id="cfLiveN" hidden></span>')}${tab('accounts', 'Accounts')}${tab('rules', 'Rules')}${tab('studio', '<span><span class="tl-x">Share </span>Studio</span>')}</nav>
+  <nav class="cf-tabs" role="tablist" id="cfTabs">${tab('control', 'Control')}${tab('desk', 'Desk')}${tab('live', 'Live', '<span class="n" id="cfLiveN" hidden></span>')}${tab('accounts', 'Accounts')}${tab('rules', 'Rules')}${tab('studio', '<span><span class="tl-x">Share </span>Studio</span>')}</nav>
   <div class="cf-seg" id="cfPhase" role="group" aria-label="Phase"><button type="button" aria-pressed="true" data-p="all">All</button><button type="button" aria-pressed="false" data-p="ev">Evaluation</button><button type="button" aria-pressed="false" data-p="fu">Funded</button><button type="button" aria-pressed="false" data-p="li">Live money</button></div>
 </div>
 <div class="accts" role="navigation" aria-label="Firms" id="cfFirms"></div>
 
-<section class="cf-panel" data-p="desk" id="cfDesk"></section>
+<section class="cf-panel" data-p="control" id="cfControl"></section>
+<section class="cf-panel" data-p="desk" id="cfDesk" hidden></section>
 <section class="cf-panel" data-p="live" id="cfLivePanel" hidden>
   <div id="cfLiveTop"></div>
   <section class="cf-mt5" id="cfMt5" hidden><div class="cf-h"><h2>MT5 Copier · live</h2><span class="cp-live" id="cpLive"><i></i><b>Connecting</b></span></div>

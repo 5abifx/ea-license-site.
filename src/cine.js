@@ -58,6 +58,7 @@ ${page}
 <p class="risk">${RISK}</p>
 <script src="/cine/${name}.js?v=${v}"></script>
 <script src="/app/install.js?v=${v}" defer></script>
+${req.user ? '' : `<link rel="stylesheet" href="/consent.css?v=${v}"><script src="/consent.js?v=${v}" defer></script>`}
 ${require('./support').supportWidget(req)}
 </body></html>`;
 }
