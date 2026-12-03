@@ -1,0 +1,11 @@
+# Cloudflare Worker that shows the 5ABI.FX "updating" page while Render deploys.
+# Setup steps: cloudflare/README.md
+name = "5abifx-updating"
+main = "worker.js"
+compatibility_date = "2026-11-01"
+workers_dev = false
+
+routes = [
+  { pattern = "5abifx.com/*", zone_name = "5abifx.com" },
+  { pattern = "www.5abifx.com/*", zone_name = "5abifx.com" },
+]
