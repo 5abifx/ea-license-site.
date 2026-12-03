@@ -464,31 +464,31 @@ const Studio = (function () {
     const g = GRPS[sel.group], dk = DAYS[sel.day];
     if (t === 'fleet' && g) {
       const d = new Date(g.t.slice(0, 10) + 'T12:00:00Z');
-      return { type: 'fleet', title: g.sym, sub: `${g.side === 'BUY' ? 'LONG' : 'SHORT'} · ${MON[d.getUTCMonth()].slice(0, 3).toUpperCase()} ${d.getUTCDate()}`, badge: sym(g.sym), big: g.total, label: `${g.copies.length} accounts · one click`, synced: true,
+      return { type: 'fleet', title: g.sym, sub: `${g.side === 'BUY' ? 'LONG' : 'SHORT'} · ${MON[d.getUTCMonth()].slice(0, 3).toUpperCase()} ${d.getUTCDate()}`, badge: sym(g.sym), big: g.total, label: `${g.copies.length} accounts · one click`, synced: !g.man,
         items: g.copies.map((c, i) => ({ tag: tagOf(byNum[c.a], i), v: c.net })) };
     }
     if (t === 'single' && g) {
       const c = g.copies[0], a = byNum[c.a];
-      return { type: 'single', title: a ? nm(a, hide).toUpperCase() : 'ACCOUNT', sub: `${g.sym} ${g.side === 'BUY' ? 'LONG' : 'SHORT'} · LEADER`, badge: sym(g.sym), big: c.net, label: `1 of ${g.copies.length} copies`, synced: true,
+      return { type: 'single', title: a ? nm(a, hide).toUpperCase() : 'ACCOUNT', sub: `${g.sym} ${g.side === 'BUY' ? 'LONG' : 'SHORT'} · LEADER`, badge: sym(g.sym), big: c.net, label: `1 of ${g.copies.length} copies`, synced: !g.man,
         rows: [['ENTRY', String(c.entry ?? '—')], ['SIZE', `${c.lots} ${a ? (a.platform === 'MT5' ? 'lot' : 'ct') : ''}`], ['COPIES', String(g.copies.length)], ['GROUP P&L', money(g.total)]] };
     }
     if (t === 'day' && dk) {
       const x = D.days[dk], d = new Date(dk + 'T12:00:00Z'), items = Object.entries(x.acc).filter(([n]) => byNum[n]).map(([n, v]) => ({ name: nm(byNum[n], hide), v })).sort((p, q) => q.v - p.v);
       const ng = D.groups.filter((z) => z.d === dk).length;
-      return { type: 'day', title: `${MON[d.getUTCMonth()].slice(0, 3).toUpperCase()} ${d.getUTCDate()}`, sub: `${DOW[d.getUTCDay()].toUpperCase()} · ${ng} TRADE${ng === 1 ? '' : 'S'}`, badge: 'D', big: x.v, label: `${items.length} accounts`, synced: true, items };
+      return { type: 'day', title: `${MON[d.getUTCMonth()].slice(0, 3).toUpperCase()} ${d.getUTCDate()}`, sub: `${DOW[d.getUTCDay()].toUpperCase()} · ${ng} TRADE${ng === 1 ? '' : 'S'}`, badge: 'D', big: x.v, label: `${items.length} accounts`, synced: !x.man, items };
     }
     if (t === 'risk') {
       const L = ACC.filter((a) => a.limit), h = L.filter((a) => a.used >= a.limit).length, fut = ACC.filter((a) => a.platform !== 'MT5');
       return { type: 'risk', title: 'RULES KEPT', sub: `TODAY · ${L.length} ACCOUNTS`, badge: '✓', big: 0, bigText: () => `${h} / ${L.length}`, label: 'daily loss limits hit',
-        items: L.map((a, i) => ({ tag: `${fshort(a.firm)} ${last2(a.num)}`, lp: a.used / a.limit })), foot: `${fut.length ? NF.format(sum(fut, (a) => a.lotsToday)) + ' CONTRACTS' : sum(ACC, (a) => a.lotsToday).toFixed(2) + ' LOTS'} · ${h ? h + ' PAUSED' : 'NONE PAUSED'}`, synced: true };
+        items: L.map((a, i) => ({ tag: `${fshort(a.firm)} ${last2(a.num)}`, lp: a.used / a.limit })), foot: `${fut.length ? NF.format(sum(fut, (a) => a.lotsToday)) + ' CONTRACTS' : sum(ACC, (a) => a.lotsToday).toFixed(2) + ' LOTS'} · ${h ? h + ' PAUSED' : 'NONE PAUSED'}`, synced: !D.manual };
     }
     if (t === 'firm') {
       const fs = firms().map((f) => ({ s: fshort(f.n), c: fcol(f.n), n: hide ? fname(f.n) : f.n, v: sum(f.a, (a) => a.month), k: f.a.length })).sort((p, q) => q.v - p.v);
-      return { type: 'rows', title: 'BY FIRM', sub: mname, badge: '$', big: sum(fs, (f) => f.v), label: `this month · ${fs.length} firms`, rows: fs, synced: true };
+      return { type: 'rows', title: 'BY FIRM', sub: mname, badge: '$', big: sum(fs, (f) => f.v), label: `this month · ${fs.length} firms`, rows: fs, synced: !D.manual };
     }
     if (t === 'pass') {
       const p = evs.filter((a) => a.target >= 1).length;
-      return { type: 'rows', title: 'EVALUATIONS', sub: mname, badge: '★', big: 0, bigText: (k) => `${Math.round(p * k)} / ${evs.length}`, label: 'passed', synced: true,
+      return { type: 'rows', title: 'EVALUATIONS', sub: mname, badge: '★', big: 0, bigText: (k) => `${Math.round(p * k)} / ${evs.length}`, label: 'passed', synced: !D.manual,
         rows: evs.map((a) => ({ s: fshort(a.firm), c: fcol(a.firm), n: nm(a, hide), pct: a.target, tag: a.target >= 1 ? 'PASSED' : Math.round(a.target * 100) + '%' })) };
     }
     if (t === 'payout') {
@@ -498,7 +498,7 @@ const Studio = (function () {
     if (t === 'equity') {
       const ds = DAYS.slice(0, 30).reverse(); let run = 0; const s = [0, ...ds.map((d) => (run += D.days[d].v))];
       let peak = s[0], dd = 0, a0 = 0, b0 = 0, pi = 0; s.forEach((v, i) => { if (v > peak) { peak = v; pi = i; } if (peak - v > dd) { dd = peak - v; a0 = pi; b0 = i; } });
-      return { type: 'equity', title: 'COMBINED', sub: `LAST ${ds.length} DAYS`, badge: '~', big: run, label: dd ? `max drawdown −$${NF.format(Math.round(dd))}` : 'no drawdown', series: s, dd: [a0, b0], synced: true };
+      return { type: 'equity', title: 'COMBINED', sub: `LAST ${ds.length} DAYS`, badge: '~', big: run, label: dd ? `max drawdown −$${NF.format(Math.round(dd))}` : 'no drawdown', series: s, dd: [a0, b0], synced: !D.manual };
     }
     return null;
   }

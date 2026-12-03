@@ -108,7 +108,7 @@ function hubData(db, userId, today) {
   const rules = rulesOf(db, userId);
   if (!nums.length) return { accounts: [], days: {}, groups: [], health: null, rules, today, payouts: { month: 0, list: [] } };
   const qs = nums.map(() => '?').join(',');
-  const trades = db.prepare(`SELECT account_number AS a, symbol, side, lots, entry, exit, digits, open_time, close_time, net, balance_after
+  const trades = db.prepare(`SELECT account_number AS a, symbol, side, lots, entry, exit, digits, open_time, close_time, net, balance_after, manual
     FROM journal_trades WHERE user_id = ? AND account_number IN (${qs}) AND close_time >= strftime('%Y-%m-%dT%H:%M:%S', 'now', '-40 days')
     ORDER BY open_time`).all(userId, ...nums);
   // balance: start (prop rules) + every trade, else the last balance the platform sent
@@ -126,13 +126,14 @@ function hubData(db, userId, today) {
     if (a.prop.max && a.start) { const floor = a.start * (1 - a.prop.max / 100); a.ddLeft = a.balance != null ? r2(a.balance - floor) : null; a.ddAllow = r2(a.start - floor); }
     if (a.prop.target && a.start && a.balance != null) a.target = Math.max(0, Math.min(1, (a.balance - a.start) / (a.prop.target / 100 * a.start)));
   }
-  let run = {};
+  let run = {}, manualSeen = false;
   let low = {};
   for (const t of [...trades].sort((x, y) => (x.close_time < y.close_time ? -1 : 1))) {
     const a = byNum.get(t.a); if (!a) continue;
     const d = dayOf(t.close_time), v = t.net || 0;
     const D = days[d] || (days[d] = { v: 0, acc: {} });
     D.v = r2(D.v + v); D.acc[t.a] = r2((D.acc[t.a] || 0) + v);
+    if (t.manual) { D.man = 1; manualSeen = true; }   // a typed-in trade: cards from this day get no verified tick
     if (d.slice(0, 7) === month) a.month = r2(a.month + v);
     a.series.push(v);
     if (d === today) {
@@ -155,6 +156,7 @@ function hubData(db, userId, today) {
       g = { key, fam, ts, t: String(t.open_time).slice(0, 16), d: dayOf(t.open_time), sym: symRoot(t.symbol), side: t.side, copies: [], digits: t.digits };
       open.set(key, g); groups.push(g);
     }
+    if (t.manual) g.man = 1;
     g.copies.push({ a: t.a, lots: t.lots, entry: t.entry, net: r2(t.net || 0), delay: Math.max(0, Math.round((ts - g.ts) * 10) / 10) });
   }
   for (const g of groups) {
@@ -197,7 +199,7 @@ function hubData(db, userId, today) {
   } catch (e) { /* prop book not set up */ }
 
   accts.forEach((a) => { delete a.prop; });
-  return { accounts: accts, days, groups: groups.slice(-400), health, rules, today, payouts };
+  return { accounts: accts, days, groups: groups.slice(-400), health, rules, today, payouts, manual: manualSeen };
 }
 
 const num = (v, max) => { const x = Number(String(v ?? '').replace(/[$,\s]/g, '')); return String(v ?? '').trim() !== '' && Number.isFinite(x) && x > 0 && x <= max ? x : null; };
