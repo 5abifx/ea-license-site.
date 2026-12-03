@@ -32,6 +32,9 @@ const CUR = { EUR: '099741', GBP: '096742', JPY: '097741', CHF: '092741', CAD: '
 function marketsOf(sym) {
   const s = String(sym || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
   const one = (code, inv = false) => [{ code, inv }];
+  const FX = 'EUR|GBP|USD|JPY|CHF|CAD|AUD|NZD|MXN';
+  const fx = s.match(new RegExp(`^(${FX})(${FX})`));
+  if (fx) return fxPair(fx[1], fx[2]);
   if (/XAU|GOLD/.test(s)) return one('088691');
   if (/XAG|SILVER/.test(s)) return one('084691');
   if (/COPPER|XCU|HG/.test(s) && !/[A-Z]{3}HG/.test(s)) return one('085692');
@@ -39,20 +42,18 @@ function marketsOf(sym) {
   if (/NGAS|NATGAS|XNG/.test(s)) return one('023651');
   if (/NAS|NDX|USTEC|US100|NQ/.test(s)) return one('209742');
   if (/SPX|US500|SP500|SPX500|^ES/.test(s)) return one('13874A');
-  if (/US30|DJ|DOW|WS30|^YM/.test(s)) return one('124603');
+  if (!fx && /US30|DJ30|DJI|DOW|WS30|^YM/.test(s)) return one('124603');
   if (/JP225|NIK|JPN225/.test(s)) return one('240741');
   if (/BTC|BITCOIN/.test(s)) return one('133741');
   if (/DXY|USDX|DOLLAR/.test(s)) return one('098662');
-  // forex pair: first 6 letters, e.g. EURUSD, USDJPY, EURJPYm
-  const m = s.match(/^([A-Z]{3})([A-Z]{3})/);
-  if (m) {
-    const [, base, quote] = m, out = [];
-    if (CUR[base]) out.push({ code: CUR[base], inv: false });
-    else if (base === 'USD' && !CUR[quote]) out.push({ code: '098662', inv: false });
-    if (CUR[quote]) out.push({ code: CUR[quote], inv: true });
-    return out;
-  }
   return [];
+}
+// forex pair, e.g. EURUSD, USDJPY, EURJPYm: base currency as is, quote currency read the other way round
+function fxPair(base, quote) {
+  const out = [];
+  if (CUR[base]) out.push({ code: CUR[base], inv: false });
+  if (CUR[quote]) out.push({ code: CUR[quote], inv: true });
+  return out;
 }
 
 // ---------- storage + refresh ----------
@@ -143,8 +144,8 @@ function read(M, inv, sym) {
   const lines = [];
   lines.push(`Big funds are net <b>${side}</b> of ${esc(M.short)} (${fmt(Math.abs(F.net))} contracts) and ${F.dnet === 0 ? 'did not change it' : adding ? 'added to that bet' : 'cut that bet'} (${sg(F.dnet)}${fmt(Math.abs(F.dnet))}).`);
   if (M.streak >= 3) lines.push(`That is ${M.streak} weeks in a row of ${M.dir > 0 ? 'buying' : 'selling'}.`);
-  lines.push(M.idx >= 85 ? 'Their buying is near the most in a year: the trade is crowded, late buyers can get trapped.'
-    : M.idx <= 15 ? 'Their selling is near the most in a year: the trade is crowded, late sellers can get trapped.'
+  lines.push(M.idx >= 85 ? (F.net > 0 ? 'Their buying is near the most in a year: the trade is crowded, late buyers can get trapped.' : 'Their selling is the smallest in a year: sellers are giving up.')
+    : M.idx <= 15 ? (F.net < 0 ? 'Their selling is near the most in a year: the trade is crowded, late sellers can get trapped.' : 'Their buying is the smallest in a year: buyers are giving up.')
     : `Their position sits at ${M.idx}% of its 1-year range (0 = most short, 100 = most long).`);
   lines.push(M.doi > 0 ? 'More contracts are open than last week: new money is coming in.' : M.doi < 0 ? 'Fewer contracts are open than last week: money is leaving.' : 'Open contracts are flat.');
   if (Math.sign(M.comm.net) !== Math.sign(F.net) && M.comm.net) lines.push('Hedgers (producers, banks) sit on the other side, as usual.');
@@ -188,12 +189,11 @@ function card({ M, sym, R }) {
   return `<article class="cot-card">
     <div class="cot-h"><div><span class="cot-sym">${esc(sym)}</span><span class="cot-mk">${esc(M.name)} futures</span></div><span class="cot-lean ${leanCls}">${R.leanTxt}</span></div>
     <h3 class="cot-head">${esc(R.head)}</h3>
-    ${R.forSym ? `<p class="cot-for">${R.forSym}</p>` : ''}
     <div class="cot-meter" aria-label="Big funds position in its 1-year range: ${M.idx}%"><div class="cot-mt"><i style="left:${M.idx}%"></i></div>
       <div class="cot-ml"><span>Most short</span><span>1-year range</span><span>Most long</span></div></div>
     <div class="cot-bars">${bar('Big funds', 'trend followers', M.funds)}${bar('Hedgers', 'producers, banks', M.comm)}${bar('Small traders', 'retail', M.small)}</div>
     <div class="cot-trend"><span>Big funds' net, 1 year</span>${spark(M.hist)}</div>
-    <ul class="cot-read">${R.lines.map((l) => `<li>${l}</li>`).join('')}</ul>
+    <ul class="cot-read">${R.forSym ? `<li class="cot-for">${R.forSym}</li>` : ''}${R.lines.map((l) => `<li>${l}</li>`).join('')}</ul>
     <div class="cot-f">Report of ${day(M.date)} vs ${day(M.prevDate)} · the line under each bar marks last week</div>
   </article>`;
 }
@@ -206,7 +206,7 @@ function html(T) {
     <p><b>The meter</b> shows where big funds sit in their last year: near the ends, the trade is crowded and turns get more likely.</p>
     <p>It is a weekly backdrop for bias, not an entry signal. The data is 3 days old when it comes out.</p></details>`;
   if (!T.picks.length) return '';
-  const body = T.cards.length ? `<div class="cot-grid">${T.cards.map(card).join('')}</div>`
+  const body = T.cards.length ? `<div class="cot-grid n${T.cards.length}">${T.cards.map(card).join('')}</div>`
     : '<p class="muted small cot-wait">The COT report is loading. It shows here after the next update (every 6 hours).</p>';
   return `<link rel="stylesheet" href="/cot.css"><section class="cot" id="cot"><div class="cot-top"><div><h2 class="ov-sec">COT report</h2>
     <p class="cot-sub">What the big money did this week in the markets you trade, in plain words.</p></div></div>

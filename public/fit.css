@@ -58,7 +58,7 @@
 html.mid-m .tm-day, html.mid-m .tm-mkt { grid-column: span 12; grid-row: auto; }
 html.mid-m .tm-tdy, html.mid-m .tm-rsk, html.mid-m .tm-upn, html.mid-m .tm-rl1,
 html.mid-m .tm.nomkt .tm-upn, html.mid-m .tm.nomkt .tm-rl1 { grid-column: span 6; }
-html.mid-m .tm-mkt .tm-tv { min-height: 440px; max-height: 560px; }
+html.mid-m .tm-mkt .tm-tv { min-height: clamp(460px, 62vh, 640px); max-height: 720px; }
 html.mid-m .tm-ckp, html.mid-m .tm-gh { grid-column: span 12; }
 html.mid-s .tm-fc, html.mid-s .tm-rules { grid-column: span 12; }
 html.mid-m .tm-rskb .tm-rt { font-size: 15px; }

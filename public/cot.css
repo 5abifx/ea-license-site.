@@ -3,8 +3,13 @@
 .cot-top { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; }
 .cot .ov-sec { margin-bottom: 2px; }
 .cot-sub { margin: 0 0 14px; font-size: 13px; color: #a3a3a7; }
-.cot-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); gap: 14px; }
-.cot-card { min-width: 0; border-radius: 18px; padding: 16px 18px; background: linear-gradient(180deg, rgba(23,23,24,.94), rgba(13,13,14,.94));
+.cot-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; align-items: stretch; }
+.cot-grid.n1 { grid-template-columns: minmax(0, 560px); }
+.cot-grid.n2, .cot-grid.n4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (min-width: 1800px) { .cot-grid.n4 { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+@media (max-width: 1100px) { .cot-grid.n3 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 760px) { .cot-grid, .cot-grid.n2, .cot-grid.n3, .cot-grid.n4 { grid-template-columns: minmax(0, 1fr); } }
+.cot-card { min-width: 0; display: flex; flex-direction: column; border-radius: 18px; padding: 16px 18px; background: linear-gradient(180deg, rgba(23,23,24,.94), rgba(13,13,14,.94));
   border: 1px solid rgba(255,255,255,.07); color: #e9e9ec; backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
 .cot-h { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin: 0; padding: 0; border: 0; background: none; }
 .cot-sym { display: block; font: 700 16px Sora, Manrope, sans-serif; letter-spacing: -.01em; color: #fff; }
@@ -13,7 +18,7 @@
 .cot-lean.pos { background: rgba(38,198,160,.14); color: #3fe0b8; }
 .cot-lean.neg { background: rgba(240,70,75,.14); color: #ff7a7e; }
 .cot-head { font: 600 15px/1.35 Manrope, sans-serif; margin: 12px 0 4px; color: #fff; }
-.cot-for { margin: 0 0 6px; font-size: 12.5px; color: #ffb08f; }
+.cot-read .cot-for { color: #ffb08f; }
 .cot-meter { margin: 12px 0 14px; }
 .cot-mt { position: relative; height: 8px; border-radius: 99px; background: linear-gradient(90deg, #f0464b, #3a3a40 45%, #3a3a40 55%, #26c6a0); }
 .cot-mt i { position: absolute; top: 50%; width: 14px; height: 14px; margin: -7px 0 0 -7px; border-radius: 50%; background: #fff; border: 3px solid #ff5a1f;
@@ -38,9 +43,9 @@
 .cot-sp polyline { fill: none; stroke-width: 2; vector-effect: non-scaling-stroke; }
 .cot-sp .up { stroke: #26c6a0; fill: none; } .cot-sp circle.up { fill: #26c6a0; }
 .cot-sp .dn { stroke: #f0464b; fill: none; } .cot-sp circle.dn { fill: #f0464b; }
-.cot-read { margin: 12px 0 0; padding: 0 0 0 16px; font-size: 12.5px; line-height: 1.5; color: #cfcfd3; }
+.cot-read { margin: 12px 0 10px; padding: 0 0 0 16px; font-size: 12.5px; line-height: 1.5; color: #cfcfd3; }
 .cot-read li { margin: 3px 0; } .cot-read b { color: #fff; }
-.cot-f { margin-top: 10px; font-size: 10.5px; color: #77777c; }
+.cot-f { margin-top: auto; padding-top: 10px; font-size: 10.5px; color: #77777c; }
 .cot-help { margin-top: 14px; border-radius: 14px; padding: 12px 16px; background: rgba(15,15,16,.9); border: 1px solid rgba(255,255,255,.07); font-size: 13px; color: #cfcfd3; }
 .cot-help summary { cursor: pointer; font-weight: 600; color: #ff8a5c; }
 .cot-help p, .cot-help ul { margin: 8px 0; line-height: 1.5; } .cot-help b { color: #fff; }

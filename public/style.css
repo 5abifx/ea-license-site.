@@ -1920,7 +1920,7 @@ html.tm-full-on, html.tm-full-on body { overflow: hidden; }
 .tm-day { grid-column: span 6; } .tm-tdy, .tm-rsk { grid-column: span 3; }
 .tm-mkt { grid-column: span 9; grid-row: span 2; } .tm-upn, .tm-rl1 { grid-column: span 3; }
 .tm.nomkt .tm-upn, .tm.nomkt .tm-rl1 { grid-column: span 6; }
-.tm-mkt .tm-tv { height: auto; flex: 1; min-height: 340px; max-height: 520px; }
+.tm-mkt .tm-tv { height: auto; flex: 1; min-height: clamp(460px, 62vh, 640px); max-height: 720px; }   /* owner, Dec 3: big enough to read and draw on */
 .tm-sessn { display: inline-flex; align-items: center; gap: 8px; font-size: 12px; }
 .tm-sessn b { font-weight: 600; }
 .tm-sessbar { width: 48px; height: 4px; border-radius: 4px; background: var(--card-2); overflow: hidden; }
