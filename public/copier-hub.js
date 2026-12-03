@@ -502,7 +502,7 @@ const Studio = (function () {
     }
     return null;
   }
-  const BGL = [['nightrun', 'Night run', '/look/nightrun.jpg'], ['coupe', 'Coupe', '/look/coupe.jpg'], ['katana', 'Katana', '/look/katana.jpg'], ['rivers', 'Five rivers', '/look/rivers.jpg'], ['smoke', 'Smoke'], ['ember', 'Ember'], ['floor', 'Trading floor'], ['chromecar', 'Chrome', '/look/chromecar.jpg']];
+  const BGL = [['stealth', 'Stealth', '/ghost/stealth.jpg'], ['fighter', 'Fighter', '/ghost/fighter.jpg'], ['supercar', 'Supercar', '/ghost/supercar.jpg'], ['privatejet', 'Private jet', '/ghost/privatejet.jpg'], ['convoy', 'Convoy', '/ghost/convoy.jpg'], ['helicopter', 'Chopper', '/ghost/helicopter.jpg'], ['tactical', 'Tactical', '/ghost/tactical.jpg'], ['armoury', 'Armoury', '/ghost/armoury.jpg'], ['penthouse', 'Penthouse', '/ghost/penthouse.jpg'], ['cashgold', 'Cash & gold', '/ghost/cashgold.jpg'], ['smoke', 'Smoke'], ['ember', 'Ember'], ['floor', 'Trading floor']];
   let card = null, built = false;
   function ui() {
     panel.innerHTML = `<div class="cf-st"><div class="cf-cardcol">

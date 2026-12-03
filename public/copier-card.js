@@ -8,7 +8,7 @@
 const NF = new Intl.NumberFormat('en-US');
 const SIZES = { story: [1080, 1920], post: [1080, 1350], wide: [1920, 1080] };
 const GR = { ember: { a: '255,90,31', pos: '#5ff0c8' }, teal: { a: '38,198,160', pos: '#5ff0c8' }, mono: { a: '220,220,230', pos: '#ffffff' } };
-const BG = { nightrun: '/look/nightrun.jpg', coupe: '/look/coupe.jpg', katana: '/look/katana.jpg', rivers: '/look/rivers.jpg', chromecar: '/look/chromecar.jpg' };
+const BG = { stealth: '/ghost/stealth.jpg', fighter: '/ghost/fighter.jpg', supercar: '/ghost/supercar.jpg', privatejet: '/ghost/privatejet.jpg', convoy: '/ghost/convoy.jpg', helicopter: '/ghost/helicopter.jpg', tactical: '/ghost/tactical.jpg', armoury: '/ghost/armoury.jpg', penthouse: '/ghost/penthouse.jpg', cashgold: '/ghost/cashgold.jpg' };
 const imgs = {};
 const img = (k) => { if (!BG[k]) return null; if (!imgs[k]) { imgs[k] = new Image(); imgs[k].src = BG[k]; } return imgs[k]; };
 const ease = (t) => (t <= 0 ? 0 : t >= 1 ? 1 : 1 - Math.pow(2, -10 * t));
@@ -27,7 +27,7 @@ function rr(c, x, y, w, h, r) { c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w
 
 function create(cv) {
   const c = cv.getContext('2d');
-  const O = { bg: 'nightrun', col: 'ember', size: 'story', len: 12, dark: 45, zoom: 8, glow: 70, name: '', quote: '', unit: 'usd', hide: true };
+  const O = { bg: 'stealth', col: 'ember', size: 'story', len: 12, dark: 45, zoom: 8, glow: 70, name: '', quote: '', unit: 'usd', hide: true };
   let D = null, W = 1080, H = 1920, raf = 0, t0 = 0, running = false;
   const SC = Math.min(0.5, (window.devicePixelRatio || 1) * 0.34);
 
@@ -150,7 +150,7 @@ function create(cv) {
     }
   }
   function foot(x, tm, cx, y, align, o) {
-    const lbl = 'COPIER' + (o.name ? ' × ' + o.name.toUpperCase() : '');
+    const lbl = 'GHOST' + (o.name ? ' × ' + o.name.toUpperCase() : '');
     x.save(); x.font = `600 24px ${MONO}`; if ('letterSpacing' in x) x.letterSpacing = '4px'; const fw = x.measureText(lbl).width + (D && D.synced ? 40 : 0); x.restore();
     x.save(); x.globalAlpha = cl(tm / 0.4, 0, 1);
     if (o.quote) T(x, '“' + o.quote + '”', cx, y - 90, { size: 34, w: 400, align, a: 0.92 });
@@ -164,7 +164,7 @@ function create(cv) {
   function frame(x, tm, w, h, o, d) {
     bg(x, tm, w, h, o);
     T(x, '5ABIFX', w > h ? 56 : 60, w > h ? 64 : 76, { size: 24, w: 700, ls: 6, a: 0.4, align: 'left' });
-    T(x, 'COPIER', w - (w > h ? 56 : 60), w > h ? 64 : 76, { size: 20, fam: MONO, ls: 5, a: 0.45, align: 'right' });
+    T(x, 'GHOST', w - (w > h ? 56 : 60), w > h ? 64 : 76, { size: 20, fam: MONO, ls: 5, a: 0.45, align: 'right' });
     if (!d) return;
     if (w > h) { head(x, tm, d, 370, 300); bigNum(x, tm, d, 110, 560, 'left', o, w); block(x, tm, d, w * 0.52, 220, w * 0.42, 640, o); foot(x, tm, 110, h - 80, 'left', o); return; }
     const post = h / w < 1.4, cx = w / 2;
