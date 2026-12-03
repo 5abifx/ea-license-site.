@@ -238,7 +238,7 @@ function found(rows, plansByTrade, { money, esc, off = NY_DEFAULT, planHref = '/
   const A = analyze(rows, { money, esc });
   const leak = !A.locked && [...A.items].filter((i) => i.tone === 'bad').sort((a, b) => (b.saved || 0) - (a.saved || 0))[0];
   if (leak) Q.push({ q: 'Costliest habit', a: esc(leak.tag), tone: 'acc', sub: leak.saved ? `−${amt(leak.saved)}` : '',
-    viz: V.icon(leak.kind), fix: esc(String(leak.rule || leak.fix).replace(/<[^>]+>/g, '').split('. ')[0].replace(/\.$/, '')) + '.', href: `/journal/insights#leak-${leak.kind}`, go: 'See the details' });
+    viz: V.icon(leak.kind), fix: esc(String(leak.rule || leak.fix).replace(/<[^>]+>/g, '').split('. ')[0].replace(/\.$/, '')) + '.', href: `/journal/insights?tab=overview#leak-${leak.code}${leak.kind}`, go: 'See the details' });
   // 5 left on the table: wins closed before their target (the plan's, else the trade's TP)
   let taken = 0, most = null;
   const early = T.filter((t) => t.net > 0 && fin(t.exit)).map((t) => {

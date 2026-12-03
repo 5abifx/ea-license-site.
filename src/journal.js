@@ -2,6 +2,7 @@
 const crypto = require('crypto');
 const { analyze, propGuard, prep, numbers, score, MIN_TRADES } = require('./insights');
 const insightsView = require('./insights-view');
+const guide = require('./insights-guide');
 const desk = require('./desk');
 const deskView = require('./desk-view');
 const terminal = require('./terminal');
@@ -363,7 +364,7 @@ module.exports = function registerJournal(app, { db, page, flash, requireUser, i
     const since = latest ? new Date(Date.parse(latest.slice(0, 10) + 'T00:00:00Z') - 89 * 864e5).toISOString().slice(0, 10) : '';
     const ins = latest ? analyze(db.prepare(`SELECT ${INS_COLS} FROM journal_trades WHERE ${where} AND close_time >= ? ORDER BY close_time`)
       .all(...args, since), { money: (v) => money(v, cur), esc }) : null;
-    const insHref = `/journal/insights${sel ? '?account=' + encodeURIComponent(sel.account_number) : ''}`;
+    const insHref = `/journal/insights?tab=overview${sel ? '&account=' + encodeURIComponent(sel.account_number) : ''}`;
     const insightsHtml = !ins ? '' : `<section class="card insights">
       <div class="row between"><h2>Insights</h2><span class="muted small">${ins.locked ? '' : `Last 90 days · ${ins.count} trades${sel ? '' : liveAccts.length > 1 ? ' · all accounts' : ''}`}</span></div>
       ${insightsView.stripHtml(ins, { money: (v) => money(v, cur), href: insHref })}
@@ -665,37 +666,99 @@ module.exports = function registerJournal(app, { db, page, flash, requireUser, i
   });
 
   // ---------- full Insights page ----------
+  // Trader DNA opens first. The period chip shows only where numbers depend on dates (Overview, Time, Habits).
+  // With "All accounts", the account type picker (Challenge / Funded / Live / All) narrows every tab to one kind of account.
   const PERIODS = { 30: 'Last 30 days', 90: 'Last 90 days', 365: 'Last 12 months', all: 'All time' };
+  const PERIOD_TABS = ['overview', 'time', 'habits'];
+  app.post('/journal/insights/types', requireUser, requireJournal, (req, res) => {
+    const nums = new Set(db.prepare('SELECT DISTINCT account_number FROM journal_trades WHERE user_id = ?').all(req.user.id).map((r) => r.account_number));
+    let n = 0;
+    Object.entries(req.body || {}).forEach(([k, v]) => { if (k.startsWith('t_') && nums.has(k.slice(2)) && guide.saveType(db, req.user.id, k.slice(2), String(v))) n++; });
+    if (n) flash(req, 'ok', 'Account types saved. The Copier uses them too.');
+    const b = String(req.body.back || ''); res.redirect(/^\/journal\/insights(\?[\w=&%.-]*)?$/.test(b) ? b : '/journal/insights');
+  });
   app.get('/journal/insights', requireUser, requireJournal, (req, res) => {
     const u = req.user;
-    const sc = scope(req);
-    const { accts, liveAccts, removedAccts, sel, where, args } = sc;
+    const sc0 = scope(req);
+    // account type: ?type= picks (and is remembered), else the member's last pick, else all
+    const types = guide.typesOf(db, u.id, sc0.liveAccts, LT.MANUAL);
+    const qType = String(req.query.type || '');
+    if (['ev', 'fu', 'li', 'all'].includes(qType) && qType !== u.ins_type) db.prepare('UPDATE users SET ins_type = ? WHERE id = ?').run(qType, u.id);
+    const typeCounts = {};
+    sc0.liveAccts.forEach((a) => { typeCounts[types[a.account_number]] = (typeCounts[types[a.account_number]] || 0) + 1; });
+    let type = ['ev', 'fu', 'li', 'all'].includes(qType) ? qType : ['ev', 'fu', 'li', 'all'].includes(u.ins_type) ? u.ins_type : 'all';
+    if (type !== 'all' && !typeCounts[type]) type = 'all';
+    const lensOn = !sc0.sel && sc0.liveAccts.length > 1;
+    const sc = { ...sc0 };
+    if (lensOn && type !== 'all') {
+      const nums = sc0.liveAccts.filter((a) => types[a.account_number] === type).map((a) => a.account_number);
+      sc.where = `user_id = ? AND account_number IN (${nums.map(() => '?').join(', ')})`;
+      sc.args = [u.id, ...nums];
+      sc.liveAccts = sc0.liveAccts.filter((a) => types[a.account_number] === type);
+      sc.activeAccts = sc0.activeAccts.filter((a) => types[a.account_number] === type);
+    }
+    const { liveAccts, sel, where, args } = sc;
     const cur = (sel ? sel.cur : liveAccts[0]?.cur) || '';
     const m = (v) => money(v, cur);
     const period = Object.keys(PERIODS).includes(String(req.query.days)) ? String(req.query.days) : '90';
+    const TABS = { dna: 'Trader DNA', overview: 'Overview', time: 'Time', habits: 'Habits', prop: 'Prop firm' };
+    const tab = Object.keys(TABS).includes(String(req.query.tab)) ? String(req.query.tab) : 'dna';
+    const usesPeriod = PERIOD_TABS.includes(tab);
     const latest = db.prepare(`SELECT MAX(close_time) AS t FROM journal_trades WHERE ${where}`).get(...args).t;
-    const since = latest && period !== 'all'
+    const since = usesPeriod && latest && period !== 'all'
       ? new Date(Date.parse(latest.slice(0, 10) + 'T00:00:00Z') - (Number(period) - 1) * 864e5).toISOString().slice(0, 10) : '';
-    const rows = latest ? db.prepare(`SELECT ${INS_COLS} FROM journal_trades WHERE ${where}${since ? ' AND close_time >= ?' : ''} ORDER BY close_time`)
-      .all(...args, ...(since ? [since] : [])) : [];
-    const TABS = { overview: 'Overview', dna: 'Trader DNA', time: 'Time', habits: 'Habits', prop: 'Prop firm' };
-    const tab = Object.keys(TABS).includes(String(req.query.tab)) ? String(req.query.tab) : 'overview';
     const tz = req.query.tz === 'mt5' ? 'mt5' : 'ny';
-    const qs = (o) => '?' + new URLSearchParams(Object.entries({ account: sel ? sel.account_number : '', days: period, tab: tab === 'overview' ? '' : tab, tz: tz === 'mt5' ? 'mt5' : '', ...o }).filter(([, v]) => v)).toString();
+    const qs = (o) => '?' + new URLSearchParams(Object.entries({ account: sel ? sel.account_number : '', days: period === '90' ? '' : period, tab: tab === 'dna' ? '' : tab, tz: tz === 'mt5' ? 'mt5' : '', ...o }).filter(([, v]) => v)).toString();
     const insHref = (a2) => `/journal/insights${qs({ tab: 'prop', account: a2.account_number })}`;
+    const nTrades = latest ? db.prepare(`SELECT COUNT(*) AS n FROM journal_trades WHERE ${where}${since ? ' AND close_time >= ?' : ''}`).get(...args, ...(since ? [since] : [])).n : 0;
 
     let body = '';
-    if (tab === 'dna' && dna) body = dna.tabHtml(req, { sel, where, args, since, money: m, back: `/journal/insights${qs({})}` });
+    if (tab === 'dna' && dna) body = dna.tabHtml(req, { sel, where, args, since: '', money: m, back: `/journal/insights${qs({})}` });
     else if (!latest) body = `<section class="card"><p class="muted">No trades yet. Connect the Trade Journal EA on the <a href="/journal">Journal</a> page; insights start after ${MIN_TRADES} closed trades.</p></section>`;
     else if (tab === 'overview') {
+      const rows = db.prepare(`SELECT ${INS_COLS} FROM journal_trades WHERE ${where}${since ? ' AND close_time >= ?' : ''} ORDER BY close_time`).all(...args, ...(since ? [since] : []));
       const pr = desk.prepRows(rows);
-      const wiData = JSON.stringify({ cur, ...desk.tagTrades(pr, u.ny_offset ?? desk.NY_DEFAULT) }).replace(/</g, '\\u003c');
+      const off = u.ny_offset ?? desk.NY_DEFAULT;
+      const wiData = JSON.stringify({ cur, ...desk.tagTrades(pr, off) }).replace(/</g, '\\u003c');
       const whatif = `<section class="card wi" id="whatif"><div class="row between"><h2>What if…</h2><button type="button" class="small secondary" data-wi-reset hidden>Reset</button></div>
         <p class="muted small">Switch off a session, a day, a symbol or a side, or cap your trades a day, and see what this period would have looked like. Your journal does not change.</p>
         <div class="wi-body"><div class="wi-ctl"></div><div class="wi-res"></div></div></section>
         <script id="wi-data" type="application/json">${wiData}</script><script src="/whatif.js"></script>`;
-      body = (onboard ? onboard.goalHtml(u) : '') + insightsView.fullHtml(analyze(rows, { money: m, esc }), { money: m, cur, prop: '', whatif });
-      body = insightsView.fullHtml(analyze(rows, { money: m, esc }), { money: m, cur, prop: '', whatif }) + LT.insightsHtml(rows, m);
+      const A = analyze(rows, { money: m, esc });
+      // what the money means: challenge fees, payouts, or the live start balance of the accounts in view
+      let stake = null;
+      const inView = sel ? [sel] : liveAccts;
+      const kinds = new Set(inView.map((a) => types[a.account_number]));
+      const kind = kinds.size === 1 ? [...kinds][0] : null;
+      if (kind) {
+        const nums = inView.map((a) => a.account_number);
+        let pm = [];
+        try { pm = db.prepare(`SELECT kind, amount FROM prop_money WHERE user_id = ? AND account_number IN (${nums.map(() => '?').join(', ')})`).all(u.id, ...nums); } catch (e) { /* no prop money yet */ }
+        const avg = (l) => (l.length ? l.reduce((s, x) => s + x.amount, 0) / l.length : 0);
+        let unit = 0;
+        if (kind === 'ev') unit = avg(pm.filter((x) => x.kind === 'fee' || x.kind === 'reset'));
+        else if (kind === 'fu') unit = avg(pm.filter((x) => x.kind === 'payout'));
+        else {
+          const first = {};
+          pr.forEach((t) => { if (!(t.account_number in first) && Number(t.balance_after) > 0) first[t.account_number] = t.balance_after - t.net; });
+          unit = Object.values(first).reduce((s, v) => s + v, 0);
+        }
+        stake = { kind, unit: Math.round(unit * 100) / 100 };
+      }
+      // same trader, different pressure: every type in "All accounts", over the same period
+      let press = null;
+      if (!sel && Object.keys(typeCounts).length > 1) {
+        const allRows = desk.prepRows(db.prepare(`SELECT ${INS_COLS} FROM journal_trades WHERE ${sc0.where}${since ? ' AND close_time >= ?' : ''} ORDER BY close_time`).all(...sc0.args, ...(since ? [since] : [])));
+        const byType = {};
+        allRows.forEach((t) => (byType[types[t.account_number]] ||= []).push(t));
+        press = guide.pressure(byType);
+      }
+      const hours = guide.hoursOf(desk.timeStats(desk.prepRows(rows), off).rows);
+      body = guide.guideHtml(A, {
+        money: m, cur, trades: pr, periodLabel: PERIODS[period], stake, pressure: press, hours, tzName: 'New York time',
+        goal: onboard ? onboard.goalHtml(u) : '', itemCard: insightsView.itemCard,
+        numsRow: A.locked ? '' : insightsView.numsRow(A.numbers, m, cur), whatif, charts: A.locked ? '' : insightsView.chartsHtml(A, m), extra: LT.insightsHtml(rows, m),
+      });
     }
     else if (tab === 'time' || tab === 'habits') {
       const dr = desk.prepRows(db.prepare(`SELECT ${DESK_COLS} FROM journal_trades WHERE ${where}${since ? ' AND close_time >= ?' : ''} ORDER BY close_time`).all(...args, ...(since ? [since] : [])));
@@ -720,15 +783,19 @@ module.exports = function registerJournal(app, { db, page, flash, requireUser, i
         body = `<p class="muted small">Pick an account above to type or change its rules.</p><div class="dk-grid">${dk.map((x) => x.html).join('')}</div>`;
       } else body = '<section class="card"><p class="muted">No live accounts. Add one on My Tools.</p></section>';
     }
-    const tabsNav = `<nav class="ins-tabs" aria-label="Insights">${Object.entries(TABS).map(([k, l]) => `<a href="/journal/insights${qs({ tab: k === 'overview' ? '' : k })}"${k === tab ? ' class="on" aria-current="page"' : ''}>${l}</a>`).join('')}</nav>`;
+    const tabsNav = `<nav class="ins-tabs" aria-label="Insights">${Object.entries(TABS).map(([k, l]) => `<a href="/journal/insights${qs({ tab: k === 'dna' ? '' : k })}"${k === tab ? ' class="on" aria-current="page"' : ''}>${l}</a>`).join('')}</nav>`;
+    const what = sel ? '' : lensOn && type !== 'all' ? `${guide.TYPES[type]} accounts` : liveAccts.length > 1 ? 'All accounts' : '';
+    const periodBar = `<link rel="stylesheet" href="/insights-guide.css"><div class="ig-bar"><span class="muted small">${[what, usesPeriod ? `${nTrades} trades` : ''].filter(Boolean).join(' · ')}</span>
+      ${usesPeriod ? `<label class="ig-period"><select aria-label="Period" onchange="location.href=this.value">${Object.entries(PERIODS).map(([k, l]) => `<option value="/journal/insights${esc(qs({ days: k === '90' ? '' : k }))}"${k === period ? ' selected' : ''}>${l}</option>`).join('')}</select></label>` : ''}</div>`;
+    const lens = lensOn ? guide.lensHtml({ accts: sc0.liveAccts, types, type, href: (k) => `/journal/insights${qs({ type: k })}`, back: `/journal/insights${qs({})}`, label: (a) => platTag(a) + acctLabel(a) }) : '';
     page(req, res, 'Insights', `
     <div class="row between page-head"><h1>Insights</h1>
       <span class="head-btns">${latest ? `<a class="btn small" href="/journal/report?${new URLSearchParams(Object.entries({ account: sel ? sel.account_number : '', period: period === '365' ? 'all' : period }).filter(([, v]) => v)).toString()}">Share report</a>` : ''}
       <button type="button" class="small secondary priv-toggle" aria-pressed="false" title="Hides account numbers, broker servers and your name, so you can screenshot this page">Hide private info</button></span></div>
-    ${acctBar(req, '/journal/insights', qs, sc, cur)}
+    ${acctBar(req, '/journal/insights', qs, sc0, cur)}
+    ${lens}
     ${tabsNav}
-    <div class="periods" role="navigation" aria-label="Period">${Object.entries(PERIODS).map(([k, l]) => `<a href="/journal/insights${qs({ days: k })}"${k === period ? ' class="on" aria-current="true"' : ''}>${l}</a>`).join('')}
-      <span class="muted small">${rows.length} trades${sel ? '' : liveAccts.length > 1 ? ' · all accounts' : ''}</span></div>
+    ${periodBar}
     ${body}`);
   });
 

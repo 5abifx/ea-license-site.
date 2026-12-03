@@ -193,6 +193,7 @@ const visCols = db.prepare('PRAGMA table_info(visits)').all().map((c) => c.name)
 for (const c of ['dev', 'ctry', 'cmp']) if (!visCols.includes(c)) db.exec(`ALTER TABLE visits ADD COLUMN ${c} TEXT NOT NULL DEFAULT ''`);
 if (!db.prepare('PRAGMA table_info(users)').all().some((c) => c.name === 'campaign')) db.exec("ALTER TABLE users ADD COLUMN campaign TEXT NOT NULL DEFAULT ''");
 if (!db.prepare('PRAGMA table_info(users)').all().some((c) => c.name === 'source')) db.exec("ALTER TABLE users ADD COLUMN source TEXT NOT NULL DEFAULT ''");   // where the sign-up came from (instagram, discord, referral...)
+if (!db.prepare('PRAGMA table_info(users)').all().some((c) => c.name === 'ins_type')) db.exec("ALTER TABLE users ADD COLUMN ins_type TEXT NOT NULL DEFAULT ''");   // Insights account type: ev / fu / li / all ('' = not picked yet)
 
 // Economic calendar, sent by the Trade Journal EA from MT5's own calendar (shared by everyone; times in UTC ms)
 db.exec(`CREATE TABLE IF NOT EXISTS news_events (
