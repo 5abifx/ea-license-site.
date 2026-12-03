@@ -199,6 +199,7 @@ const server = app.listen(0, async () => {
       const ctx = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 1, isMobile: phone, hasTouch: phone });
       await ctx.addInitScript(() => { try { sessionStorage.setItem('plx', '1'); } catch (e) {} });   // skip the journal's profit loading screen
       const p = await ctx.newPage();
+      p.on('pageerror', (e) => console.log(`JS ERROR ${name}: ${e.message}`));
       if (!pub) {
         await p.goto(base + '/login');
         await p.fill('input[name=email]', 'admin@test.com'); await p.fill('input[name=password]', 'adminpass123');

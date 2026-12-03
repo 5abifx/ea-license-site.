@@ -20,6 +20,29 @@ module.exports = function copierDemo(db, uid) {
       if (d % 7 !== 3) ins.run(uid, F2, `${800000 + d * 10 + k}`, 'XAUUSD', buy ? 'BUY' : 'SELL', 0.25, entry + slip(), exit, 0, 0, 2, t, c, mv * 25, mv * 25, win ? 1.5 : -1, 'USD', 'FTMO', `5C|${mt}|0.03|0.25`, 55102026);
     }
   }
+
+  // Futures: 8 NinjaTrader accounts (Topstep / Apex, evaluation + funded) copying one lead account on MNQ
+  const fut = [['TS-50K-01', 'Topstep 50K', 50000, 2, 3, 6], ['TS-50K-02', 'Topstep 50K', 50000, 2, 3, 6], ['TS-150K-01', 'Topstep 150K', 150000, 2, 3, 0],
+    ['APEX-50K-11', 'Apex 50K', 50000, 0, 5, 6], ['APEX-50K-12', 'Apex 50K', 50000, 0, 5, 6], ['APEX-100K-07', 'Apex 100K', 100000, 0, 6, 0],
+    ['APEX-100K-08', 'Apex 100K', 100000, 0, 6, 0], ['TS-100K-03', 'Topstep 100K', 100000, 2, 4, 6]];
+  for (const [a, l, st, dl, mx, tg] of fut) {
+    db.prepare('INSERT OR IGNORE INTO accounts (user_id, account_number, label, prop_daily, prop_max, prop_target, prop_start) VALUES (?, ?, ?, ?, ?, ?, ?)').run(uid, a, l, dl || null, mx, tg || null, st);
+  }
+  const fi = db.prepare(`INSERT INTO journal_trades (user_id, account_number, position_id, symbol, side, lots, entry, exit, sl, tp, digits,
+    open_time, close_time, profit, net, r, currency, broker, comment, magic, platform) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`);
+  for (let d = 24; d >= 0; d--) {
+    const day = new Date(Date.now() - d * 864e5); if ([0, 6].includes(day.getDay())) continue;
+    for (let k = 0; k < 2; k++) {
+      const t = `${day.toISOString().slice(0, 10)}T1${k + 4}:3${k}:0${k}`, c = t.replace(/:0\d$/, ':40').replace(/T1(\d):3/, 'T1$1:5');
+      const buy = rnd() < 0.55, entry = 21000 + rnd() * 300, win = rnd() < 0.6, pts = win ? 18 + rnd() * 20 : -(10 + rnd() * 8);
+      fut.forEach(([a, l], i) => {
+        if (d === 2 && k === 1 && i === 5) return;   // one copy that did not land
+        const q = l.includes('150K') ? 3 : l.includes('100K') ? 2 : 1, net = Math.round(pts * 2 * q * 100) / 100;
+        fi.run(uid, a, `F${d}${k}${i}`, 'MNQZ6', buy ? 'BUY' : 'SELL', q, entry + i * 0.25, buy ? entry + pts : entry - pts, 0, 0, 2,
+          t.slice(0, 17) + String(i).padStart(2, '0'), c, net, net, win ? 1.4 : -1, 'USD', l.split(' ')[0], '', 0, 'NinjaTrader');
+      });
+    }
+  }
   // the live state, refreshed every 2 s so the board shows "Live" while shots are taken
   const live = () => {
   const now = Math.floor(Date.now() / 1000);
