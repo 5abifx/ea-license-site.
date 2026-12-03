@@ -6,16 +6,22 @@
   let S = LK.state;
 
   /* save: debounced POST, the page never reloads */
-  let tSave;
-  function save() {
-    clearTimeout(tSave); $('#apSaved').textContent = 'Saving…';
-    tSave = setTimeout(() => {
-      const body = new URLSearchParams({ look: JSON.stringify(S) });
-      fetch('/appearance', { method: 'POST', body, credentials: 'same-origin', headers: { 'content-type': 'application/x-www-form-urlencoded' } })
-        .then((r) => { if (!r.ok) throw 0; $('#apSaved').textContent = 'Saved to your account.'; })
-        .catch(() => { $('#apSaved').textContent = 'Could not save. Check your connection and try again.'; });
-    }, 400);
+  let tSave = 0;
+  const say = (t) => { const el = $('#apSaved'); if (el) el.textContent = t; };
+  function send() {
+    tSave = 0;
+    const body = new URLSearchParams({ look: JSON.stringify(S) });
+    // keepalive: a save started just as the member opens another page still reaches the server
+    return fetch('/appearance', { method: 'POST', body, credentials: 'same-origin', keepalive: true, headers: { 'content-type': 'application/x-www-form-urlencoded' } })
+      .then((r) => { if (!r.ok) throw 0; return r.json(); })
+      .then((j) => { document.dispatchEvent(new CustomEvent('look:saved', { detail: j && j.look })); say('Saved to your account.'); })
+      .catch(() => { say('Could not save. Check your connection and try again.'); });
   }
+  function save() { clearTimeout(tSave); say('Saving…'); tSave = setTimeout(send, 400); }
+  // leaving within the 400 ms wait (another page, closing the tab): save now instead of dropping the change
+  const flush = () => { if (tSave) { clearTimeout(tSave); send(); } };
+  addEventListener('swap:leave', flush); addEventListener('pagehide', flush);
+  // the change shows at once everywhere on the page (background, side cards, 3D car): public/look.js sends 'look:change'
   function set(patch, noSave) { Object.assign(S, patch); LK.apply(S); sync(); if (!noSave) save(); }
 
   /* tiles */
@@ -97,9 +103,20 @@
   const supMark = () => $$('#apSup button').forEach((b) => b.setAttribute('aria-pressed', String((b.dataset.v === '1') === supOn())));
   $$('#apSup button').forEach((b) => { b.onclick = () => { const on = b.dataset.v === '1'; try { localStorage.setItem('supHide', on ? '0' : '1'); } catch (e) {} window.dispatchEvent(new CustomEvent('sup:show', { detail: { show: on } })); supMark(); }; });
   supMark();
-  $$('#apSide button').forEach((b) => { b.onclick = () => { set({ side: b.dataset.v }); window.dispatchEvent(new CustomEvent('look:side', { detail: b.dataset.v })); }; });
+  $$('#apSide button').forEach((b) => { b.onclick = () => set({ side: b.dataset.v }); });
   [['apDepth', 'depth'], ['apDim', 'dim'], ['apBlur', 'blur']].forEach(([id, k]) => { const el = $('#' + id); el.value = S[k]; el.oninput = () => set({ [k]: +el.value }); });
 
+  // Side cards are saved on the account, but each screen can only show them when it has room (public/side.css):
+  // say so here, so a laptop that shows "Cards on sides" picked but no cards explains itself
+  const SIDE_FIT = matchMedia('(min-width: 1280px) and (pointer: fine)'), SIDE_ANY = matchMedia('(min-width: 1200px) and (pointer: fine)');
+  function sideNote() {
+    const el = $('#apSideNote'); if (!el) return;
+    const want = S.side || (screen.width >= 1920 ? 'pin' : 'slide'), w = innerWidth;
+    const t = !SIDE_ANY.matches ? (matchMedia('(pointer: fine)').matches ? `This window is ${w}px wide. Side cards show from 1200px: make the window wider or zoom out (Ctrl or ⌘ and minus).` : 'Side cards are for computers. Phones and tablets keep the full page.')
+      : want === 'pin' && !SIDE_FIT.matches ? `This window is ${w}px wide, too narrow to keep cards on both sides (needs 1280px), so here they slide in from the edge. Zoom out (Ctrl or ⌘ and minus) to pin them.` : '';
+    el.textContent = t; el.hidden = !t;
+  }
+  [SIDE_FIT, SIDE_ANY].forEach((m) => m.addEventListener && m.addEventListener('change', sideNote));
   function sync() {
     syncPL();
     $$('.ap-tile[data-bg]').forEach((b) => b.classList.toggle('on', b.dataset.bg === S.bg));
@@ -109,6 +126,7 @@
     $$('#apPaint button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.v === (S.paint || 'original')));
     $$('#apCar button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.v === (S.car || 'hyper')));
     $$('#apSide button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.v === (S.side || (screen.width >= 1920 ? 'pin' : 'slide'))));
+    sideNote();
     $$('#apCalm button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === (S.calm ? '1' : '0'))));
     [['apDepth', 'depth'], ['apDim', 'dim'], ['apBlur', 'blur']].forEach(([id, k]) => { const el = $('#' + id); $('#' + id + 'O').textContent = S[k]; el.style.setProperty('--v', (S[k] - el.min) / (el.max - el.min) * 100 + '%'); });
     if (S.bg === 'colour') $('#apColourTh').style.background = S.colour;

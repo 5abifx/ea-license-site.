@@ -151,6 +151,7 @@ function appShell(req, u, flashHtml, body, title) {
   const adminPage = req.path.startsWith('/admin');
   const wnNew = require('./whatsnew').count(u);   // What's new lines this member has not seen (orange dot)
   const wnDot = wnNew ? '<em class="wn-dot" aria-label="new"></em>' : '';
+  const nt = require('./inbox').shell(req, u);   // notifications bell + panel (recap, tags, draft, replays)
   const jOn = { desk: on('/journal/desk'), plan: on('/journal/plan'), day: on('/journal/day'), ins: on('/journal/insights'), studio: on('/journal/studio'), mentor: on('/journal/mentor'), study: on('/journal/study'), live: on('/journal/live'), pb: on('/journal/accounts'), recap: on('/journal/recap') };
   const journalOn = on('/journal') && !jOn.desk && !jOn.plan && !jOn.day && !jOn.ins && !jOn.studio && !jOn.mentor && !jOn.study && !jOn.live && !jOn.pb && !jOn.recap;
   const mentor = req.mentorEligible && (req.hasJournal || u.mentor_share);
@@ -212,12 +213,14 @@ function appShell(req, u, flashHtml, body, title) {
   <div class="tb-side tb-glass">
     ${planPill(u)}
     <a class="tb-round wn-top${wnNew ? ' on' : ''}" href="/whats-new" data-wn-open aria-label="What's new" title="What's new">${icon('news')}${wnDot}</a>
+    ${nt.bell}
     <button type="button" class="tb-av" data-letter="${esc(((u.name || u.email || 'M').trim()[0] || 'M').toUpperCase())}" data-av-open aria-label="Change your profile picture" title="Profile picture">${require('./avatar').inner(u)}</button>
   </div>
   <div class="tb-m tb-glass">
     <a class="tb-orb" href="/" aria-label="5ABI.FX home"><img src="/logo.png" alt="" width="30" height="18"></a>
     <b class="tb-title">${esc(title)}</b>
     <a class="tb-round wn-top${wnNew ? ' on' : ''}" href="/whats-new" data-wn-open aria-label="What's new">${icon('news')}${wnDot}</a>
+    ${nt.bell}
     <button type="button" class="tb-av tb-avb" data-letter="${esc(((u.name || u.email || 'M').trim()[0] || 'M').toUpperCase())}" data-tbp="m" aria-expanded="false" aria-controls="tbp-m" aria-label="Menu">${require('./avatar').inner(u)}</button>
   </div>
   ${req.hasJournal ? `<div class="tb-panel tb-glass tb-p-j" id="tbp-j"><div class="tb-grid">${journalTiles}</div></div>` : ''}
@@ -234,6 +237,7 @@ function appShell(req, u, flashHtml, body, title) {
     ${dock('/journal/desk', 'desk', 'Desk', jOn.desk)}` : `${dock('/dashboard', 'eas', 'My Tools', on('/dashboard'))}${dock('/appearance', 'paint', 'Customize', on('/appearance'))}`}
     <button type="button" class="tb-dk" data-tbp="m" aria-expanded="false" aria-controls="tbp-m"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="19" cy="12" r="1.7"/></svg><span>More</span></button>
   </nav>
+  ${nt.panel}
   <div class="tb-scrim" data-tb-close></div>
   ${req.hasJournal && !req.noSide ? '<div class="sc" data-sc hidden></div>' : ''}
 </header>
@@ -247,7 +251,8 @@ function appShell(req, u, flashHtml, body, title) {
 ${require('./features').clientTag()}
 ${require('./tour').script(req, u)}
 ${require('./whatsnew').script(req, u)}
-<link rel="stylesheet" href="/avatar.css"><script src="/avatar.js" defer></script>`;
+<link rel="stylesheet" href="/avatar.css"><script src="/avatar.js" defer></script>
+${nt.css}`;
 }
 
 // split sign-in / sign-up screen: brand pitch on the left, the form on the right

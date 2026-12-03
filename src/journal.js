@@ -412,12 +412,6 @@ module.exports = function registerJournal(app, { db, page, flash, requireUser, i
       <span class="head-btns"><button type="button" class="small secondary replay-btn" data-replay title="Play the opening animation again">↻ Replay</button><a class="btn small secondary" href="/journal/plan">Plan a trade</a><a class="btn small lt-logbtn" href="/journal/log">+ Log trade</a>${accts.length ? `<a class="btn small" href="/journal/report${qs({})}" title="A picture of this month's results to share, like the trade cards">Share report</a>` : ''}
       <button type="button" class="small secondary priv-toggle" aria-pressed="false" title="Hides account numbers, broker servers, your name and the journal key, so you can screenshot this page">Hide private info</button></span></div>
     ${acctBar(req, '/journal', qs, sc, cur)}
-    <div class="lt-strip" id="lt-draft" data-draft="lt-draft-${u.id}" hidden><span class="ic" aria-hidden="true">✎</span>
-      <span class="tx"><b>Untitled trade</b><span class="muted small">Draft saved on this device</span></span>
-      <a class="btn small secondary" href="/journal/log">Continue</a><button type="button" class="small secondary" data-lt-del aria-label="Delete draft">✕</button></div>
-    ${(() => { const n = LTR.untagged(u); return n ? `<div class="lt-strip"><span class="ic" aria-hidden="true">◎</span>
-      <span class="tx"><b>${n} trade${n > 1 ? 's' : ''} from today ${n > 1 ? 'are' : 'is'} waiting for a tag</b><span class="muted small">How you felt and a grade take 10 seconds each</span></span>
-      <a class="btn small lt-tagbtn" href="/journal/tag">Tag now</a></div>` : ''; })()}
     <script src="/logtrade.js" defer></script>
 
     ${sel && sel.ended ? `<section class="card notice acct-ended">
@@ -427,7 +421,6 @@ module.exports = function registerJournal(app, { db, page, flash, requireUser, i
         <button class="small danger">Delete these trades</button></form>` : ''}
     </section>` : ''}
 
-    ${recap.banner(u, where, args)}
     ${heroHtml}
     <div class="cal-split" id="cal">
       <section class="card">
@@ -802,7 +795,7 @@ module.exports = function registerJournal(app, { db, page, flash, requireUser, i
   // the Desk: mistake forecast, today's rules, day map, next trade check, you vs your rules
   // second-screen live view (src/live.js); before /journal/:id
   require('./propbook')(app, { db, page, flash, requireUser, requireJournal, cleanAccount, scope, money, statusTag, acctLabel, platTag, LT });   // Prop accounts: costs, payouts, blown vs paid out
-  const recap = require('./recap')(app, { db, page, requireUser, requireJournal, scope, money, priv });   // Monthly recap (Wrapped style)
+  require('./recap')(app, { db, page, requireUser, requireJournal, scope, money, priv });   // Monthly recap (Wrapped style); its "ready" notice lives in the bell inbox (src/inbox.js)
   require('./live')(app, { db, page, requireUser, requireJournal, scope, acctBar, desk, prep, DESK_COLS, PROP_COLS, limitsOf, hasJournal: syncOk });
 
   app.get('/journal/desk', requireUser, requireJournal, (req, res) => {
@@ -868,7 +861,6 @@ module.exports = function registerJournal(app, { db, page, flash, requireUser, i
     <div class="row between page-head"><h1>Desk</h1>
       <span class="head-btns"><button type="button" class="small secondary replay-btn" data-replay title="Play the opening animation again">↻ Replay</button><button type="button" class="small secondary priv-toggle" aria-pressed="false" title="Hides account numbers, broker servers and your name, so you can screenshot this page">Hide private info</button></span></div>
     ${acctBar(req, '/journal/desk', qs, sc, cur)}
-    ${recap.banner(u, where, args)}
     ${pcHtml}
     ${ovHtml}
     <h2 class="ov-sec" data-live-end>Today's desk</h2>

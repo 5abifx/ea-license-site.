@@ -1,0 +1,62 @@
+/* Notifications inbox (src/inbox.js, public/inbox.js): bell beside What's new + its panel.
+   PC: a 400px glass card under the bell. Phones: a bottom sheet over the dock. */
+.tb .nt-top { padding: 0; }
+.tb-round.nt-top.on { color: #ff8a52; box-shadow: inset 0 0 0 1px rgba(255,90,31,.45), 0 0 14px rgba(255,90,31,.22); }
+.nt-top .nt-n { position: absolute; top: -4px; right: -4px; min-width: 17px; height: 17px; padding: 0 4px; box-sizing: border-box; border-radius: 9px;
+  background: #ff5a1f; color: #fff; font: 800 10px/17px var(--body, inherit); font-style: normal; text-align: center; box-shadow: 0 0 0 2px #0c0c0f; }
+.nt-top .nt-n[hidden] { display: none; }
+
+.tb-panel.tb-p-n { left: auto; right: 20px; top: 74px; width: min(400px, calc(100vw - 32px)); padding: 14px; border-radius: 22px;
+  transform: translateY(-8px) scale(.98); transform-origin: top right; z-index: 45; }   /* above the wide-PC side columns (public/side.css, z 40-41) */
+.tb-panel.tb-p-n.open { transform: none; }
+.tb-p-n { display: flex; flex-direction: column; gap: 10px; }
+.nt-grab { display: none; }
+
+.nt-tabs { display: flex; gap: 4px; padding: 3px; border-radius: 999px; background: rgba(0,0,0,.35); box-shadow: inset 0 0 0 1px rgba(255,255,255,.07); align-self: flex-start; }
+.tb .nt-tabs button { padding: 6px 12px; border-radius: 999px; background: none; color: #a8a8b2; font-size: 12px; font-weight: 600; cursor: pointer; }
+.tb .nt-tabs button[aria-selected="true"] { background: rgba(255,255,255,.1); color: #f4f4f5; }
+.nt-tn { color: #ff8a52; font-weight: 800; } .nt-tn[hidden] { display: none; }
+.nt-pane { display: flex; flex-direction: column; gap: 8px; } .nt-pane[hidden] { display: none; }
+
+.nt-recap { position: relative; }
+.nt-rc { display: flex; gap: 12px; align-items: center; padding: 10px 40px 10px 10px; border-radius: 16px; color: #f4f4f5; text-decoration: none;
+  background: linear-gradient(110deg, rgba(255,90,31,.2), rgba(18,18,22,.85) 65%); box-shadow: inset 0 0 0 1px rgba(255,90,31,.38); }
+.nt-rc:hover { filter: none; background: linear-gradient(110deg, rgba(255,90,31,.28), rgba(18,18,22,.85) 65%); }
+.nt-thumb { flex: none; width: 58px; height: 76px; border-radius: 12px; display: flex; flex-direction: column; justify-content: flex-end; padding: 6px; box-sizing: border-box;
+  background: linear-gradient(160deg, #2b1308, #0b0b0e); box-shadow: inset 0 0 0 1px rgba(255,255,255,.08); color: #26c6a0; }
+.nt-thumb i { font-style: normal; font-size: 9px; font-weight: 800; color: #ffb07a; margin-top: 3px; }
+.nt-play { flex: none; width: 34px; height: 34px; border-radius: 50%; background: #ff5a1f; display: grid; place-items: center; }
+.nt-play svg { margin-left: 2px; }
+.nt-k { color: #ffb07a !important; font-weight: 600; }
+.tb .nt-x { position: absolute; top: 6px; right: 6px; width: 26px; height: 26px; padding: 0; border-radius: 50%; display: grid; place-items: center;
+  background: rgba(0,0,0,.35); color: #a8a8b2; cursor: pointer; }
+.tb .nt-x:hover { color: #fff; }
+
+.nt-tx { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.nt-tx b { font-size: 13.5px; font-weight: 700; }
+.nt-tx small { font-size: 12px; color: #a8a8b2; line-height: 1.35; }
+.nt-row { display: flex; gap: 12px; align-items: center; padding: 10px 12px; border-radius: 14px; background: rgba(255,255,255,.045); color: #f4f4f5; text-decoration: none; }
+.nt-row[hidden] { display: none; }
+a.nt-row:hover { background: rgba(255,255,255,.08); filter: none; }
+.nt-row em { flex: none; font-style: normal; font-size: 12px; font-weight: 700; color: #ff8a52; white-space: nowrap; }
+.nt-ic { flex: none; width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; background: rgba(255,255,255,.07); color: #e4e4e7; }
+.nt-new { font-style: normal; font-size: 10px; font-weight: 800; color: #fff; background: #ff5a1f; border-radius: 6px; padding: 1px 5px; margin-left: 4px; vertical-align: 1px; }
+.nt-all { font-size: 12px; font-weight: 600; color: #ff8a52; text-decoration: none; align-self: flex-end; padding: 2px 4px; }
+.nt-empty { margin: 6px 2px; font-size: 13px; color: #a8a8b2; } .nt-empty[hidden] { display: none; }
+
+.nt-sub { display: flex; justify-content: space-between; align-items: center; margin-top: 4px; padding-top: 10px; border-top: 1px solid rgba(255,255,255,.07); font-size: 12px; color: #a8a8b2; }
+.tb .nt-link { padding: 0; background: none; color: #ff8a52; font-size: 12px; font-weight: 600; cursor: pointer; }
+.nt-rps { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.nt-rp { display: flex; flex-direction: column; gap: 2px; padding: 10px; border-radius: 12px; background: rgba(255,255,255,.045); color: #f4f4f5; text-decoration: none; font-size: 12px; min-width: 0; }
+.nt-rp:hover { background: rgba(255,255,255,.08); filter: none; }
+.nt-rp b { font-size: 13px; } .nt-rp span { color: #c9c9d0; } .nt-rp small { color: #8a8a94; font-size: 11.5px; }
+.nt-rp i { font-style: normal; font-weight: 700; } .nt-rp i.up { color: #26c6a0; } .nt-rp i.dn { color: #f0464b; }
+
+@media (max-width: 900px) {
+  .tb-panel.tb-p-n { position: fixed; top: auto; left: 0; right: 0; bottom: 0; width: auto; max-height: 82vh; max-height: 82dvh; z-index: 5;
+    border-radius: 24px 24px 0 0; padding: 8px 14px calc(18px + env(safe-area-inset-bottom, 0px)); transform: translateY(24px); transform-origin: bottom center; }
+  .tb-panel.tb-p-n.open { transform: none; }
+  .nt-grab { display: block; width: 40px; height: 4px; border-radius: 4px; background: rgba(255,255,255,.2); margin: 0 auto 2px; }
+}
+/* wide PC: the side columns (public/side.css) sit above the whole members app, so they step back while the inbox is open */
+body:has(#tbp-n.open) .sc-col, body:has(#tbp-n.open) .sc-car3d, body:has(#tbp-n.open) .sc-tab { z-index: 0; }
