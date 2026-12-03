@@ -409,7 +409,7 @@ module.exports = function registerJournal(app, { db, page, flash, requireUser, i
     page(req, res, 'Trade Journal', `
     ${free ? free.strip(u) : ''}
     <div class="row between page-head"><h1>Trade Journal</h1>
-      <span class="head-btns"><button type="button" class="small secondary replay-btn" data-replay title="Play the opening animation again">↻ Replay</button><a class="btn small secondary" href="/journal/plan">Plan a trade</a><a class="btn small lt-logbtn" href="/journal/log">+ Log trade</a>${accts.length ? `<a class="btn small" href="/journal/report${qs({})}" title="A picture of this month's results to share, like the trade cards">Share report</a>` : ''}
+      <span class="head-btns"><button type="button" class="small secondary replay-btn" data-replay title="Play the opening animation again">↻ Replay</button><a class="btn small secondary" href="/journal/day">Planner</a><a class="btn small lt-logbtn" href="/journal/log">+ Log trade</a>${accts.length ? `<a class="btn small" href="/journal/report${qs({})}" title="A picture of this month's results to share, like the trade cards">Share report</a>` : ''}
       <button type="button" class="small secondary priv-toggle" aria-pressed="false" title="Hides account numbers, broker servers, your name and the journal key, so you can screenshot this page">Hide private info</button></span></div>
     ${acctBar(req, '/journal', qs, sc, cur)}
     <script src="/logtrade.js" defer></script>
@@ -891,87 +891,7 @@ module.exports = function registerJournal(app, { db, page, flash, requireUser, i
 
   // ---------- trade plans: written before the trade, matched to it when it opens on MT5 ----------
   const num = (v) => { const n = Number(String(v ?? '').replace(',', '.').trim()); return Number.isFinite(n) ? n : NaN; };
-  app.get('/journal/plan', requireUser, requireJournal, (req, res) => {
-    const u = req.user;
-    TP.match(db, u);
-    const accts = db.prepare('SELECT account_number FROM accounts WHERE user_id = ? ORDER BY id').all(u.id).map((a) => a.account_number);
-    const last = {};
-    db.prepare(`SELECT account_number, balance_after, broker, currency FROM journal_trades WHERE user_id = ? AND balance_after IS NOT NULL ORDER BY close_time`).all(u.id)
-      .forEach((t) => { last[t.account_number] = t; });
-    // money per 1.0 price move per lot, per symbol, from the trader's own trades (for the lot size)
-    const vpl = {}, symCount = {};
-    db.prepare("SELECT symbol, entry, exit, lots, profit FROM journal_trades WHERE user_id = ? AND lots > 0 AND exit IS NOT NULL AND entry IS NOT NULL AND exit != entry AND partials = '[]' ORDER BY close_time DESC LIMIT 3000").all(u.id)
-      .forEach((t) => { if (!t.profit) return; (vpl[t.symbol] ||= []).push(Math.abs(t.profit / ((t.exit - t.entry) * t.lots))); symCount[t.symbol] = (symCount[t.symbol] || 0) + 1; });
-    Object.keys(vpl).forEach((k) => { const l = vpl[k].sort((a, b) => a - b); vpl[k] = l[l.length >> 1]; });
-    const syms = Object.keys(symCount).sort((a, b) => symCount[b] - symCount[a]);
-    const quick = (syms.length ? syms : ['XAUUSD', 'NAS100', 'EURUSD', 'GBPUSD']).slice(0, 4);
-    const lastPlan = db.prepare('SELECT risk_pct FROM trade_plans WHERE user_id = ? ORDER BY id DESC LIMIT 1').get(u.id);
-    const medRisk = (() => { const l = db.prepare('SELECT risk_pct FROM journal_trades WHERE user_id = ? AND risk_pct > 0 ORDER BY close_time DESC LIMIT 40').all(u.id).map((r) => r.risk_pct).sort((a, b) => a - b); return l.length ? l[l.length >> 1] : null; })();
-    const risk = lastPlan?.risk_pct || (medRisk ? Math.round(medRisk * 10) / 10 : 1);
-    const data = JSON.stringify({ vpl, bal: Object.fromEntries(Object.entries(last).map(([k, t]) => [k, { b: t.balance_after, c: t.currency }])) }).replace(/</g, '\\u003c');
-
-    const plans = db.prepare('SELECT p.*, t.net, t.entry AS t_entry, t.exit AS t_exit, t.sl AS t_sl, t.tp AS t_tp, t.risk_pct AS t_risk, t.risk_money AS t_riskm, t.profit AS t_profit, t.currency FROM trade_plans p LEFT JOIN journal_trades t ON t.id = p.trade_id WHERE p.user_id = ? ORDER BY p.status = \'open\' DESC, p.plan_time DESC, p.id DESC LIMIT 60').all(u.id);
-    const nowMs = Date.parse(TP.brokerNow(u.ny_offset ?? desk.NY_DEFAULT).replace(' ', 'T') + 'Z');
-    const counts = { wait: plans.filter((p) => p.status === 'open').length, done: plans.filter((p) => p.status === 'matched').length };
-    const rr = (p) => (Math.abs(p.tp - p.entry) / Math.abs(p.entry - p.sl)).toFixed(1);
-    const list = plans.map((p) => {
-      let st;
-      if (p.status === 'matched') {
-        const c = TP.compare(p, { entry: p.t_entry, exit: p.t_exit, sl: p.t_sl, tp: p.t_tp, risk_pct: p.t_risk, risk_money: p.t_riskm, profit: p.t_profit, net: p.net });
-        st = `<a class="tp-st done" href="/journal/${p.trade_id}" title="Kept ${c.followed} of ${c.total} parts of the plan"><span class="pips">${c.rows.map((r) => `<i class="${r.ok ? 'ok' : ''}"></i>`).join('')}</span> <span class="${cls(p.net)}">${money(p.net, p.currency)}</span> ›</a>`;
-      } else if (p.status === 'missed') st = '<span class="tp-st">No trade taken</span>';
-      else {
-        const age = (nowMs - Date.parse(p.plan_time.replace(' ', 'T') + 'Z')) / 60e3;
-        st = age <= TP.MATCH_AFTER ? `<span class="tp-st live"><i></i>Waiting · ${Math.max(0, Math.round(TP.MATCH_AFTER - age))} min left</span>`
-          : '<span class="tp-st">No trade yet</span>';
-      }
-      const kind = p.status === 'matched' ? 'done' : p.status === 'open' ? 'wait' : 'miss';
-      return `<li class="tp-row" data-k="${kind}">
-        <div class="tp-main"><b>${esc(p.symbol)}</b><span class="tp-side ${p.side === 'BUY' ? 'b' : 's'}">${p.side === 'BUY' ? 'Buy' : 'Sell'}</span>
-          <small>${esc(p.plan_time.slice(5, 16).replace('-', '/'))}${p.source === 'katana' ? ' · KATANA' : ''}${p.setup ? ' · ' + esc(p.setup) : ''}</small></div>
-        <div class="tp-nums" title="Entry ${p.entry} · Stop ${p.sl} · Target ${p.tp}"><b>${p.entry}</b><i>›</i>${p.tp}<span>${rr(p)}R${p.risk_pct ? ` · ${(+p.risk_pct).toFixed(1)}%` : ''}</span></div>
-        <div class="tp-foot">${st}${p.status === 'open' ? `<a class="small tp-edit" href="/journal/plan/${p.id}/tags" title="Setup tags">${p.setup ? 'Tags' : '+ Tags'}</a>` : ''}${p.status === 'open' ? `<form method="post" action="/journal/plan/${p.id}/delete" onsubmit="return confirm('Delete this plan?')"><button class="link small" aria-label="Delete plan" title="Delete plan">✕</button></form>` : ''}</div></li>`;
-    }).join('');
-
-    const seg = (name, opts, val) => `<div class="tp-seg" role="radiogroup">${opts.map(([v, l]) => `<label><input type="radio" name="${name}" value="${esc(v)}"${v === val ? ' checked' : ''}><span>${l}</span></label>`).join('')}</div>`;
-    page(req, res, 'Plan a trade', `
-    <div class="row between page-head"><h1>Plan a trade</h1><a class="small" href="/journal">← Journal</a></div>
-    <ol class="plan-steps"><li><b>1</b>Plan it here</li><li><b>2</b>Open it on MT5 within 4 h</li><li><b>3</b>See plan vs result</li></ol>
-    <div class="plan-split">
-      <form method="post" action="/journal/plan" class="card plan-form" id="plan-form" autocomplete="off">
-        ${accts.length > 1 ? `<label>Account<select name="account">${accts.map((a) => `<option value="${esc(a)}">${esc((last[a]?.broker ? last[a].broker + ' · ' : '') + a)}</option>`).join('')}</select></label>` : `<input type="hidden" name="account" value="${esc(accts[0] || '')}">`}
-        <label>Pair<input name="symbol" list="plan-syms" required maxlength="20" value="${esc(quick[0])}" class="up"></label>
-        <datalist id="plan-syms">${syms.map((x) => `<option value="${esc(x)}">`).join('')}</datalist>
-        <div class="tp-chips" data-for="symbol">${quick.map((x) => `<button type="button" class="tp-chip" data-v="${esc(x)}">${esc(x)}</button>`).join('')}</div>
-        <div class="lbl">Direction</div>${seg('side', [['BUY', 'Buy'], ['SELL', 'Sell']], 'BUY')}
-        <div class="plan-prices">
-          <label>Entry<input name="entry" inputmode="decimal" required></label>
-          <label>Stop-loss<input name="sl" inputmode="decimal" required></label>
-          <label>Target<input name="tp" inputmode="decimal" required></label>
-          <label>Risk %<input name="risk_pct" inputmode="decimal" value="${risk}" required></label>
-        </div>
-        <div class="plan-viz">
-          <svg id="pc-lad" viewBox="0 0 150 168" aria-label="Target, entry and stop drawn to scale"></svg>
-          <div class="plan-calc" id="plan-calc" aria-live="polite">
-            <div><span>Reward : risk</span><b id="pc-rr">-</b><span class="pc-blocks" id="pc-blocks"></span></div>
-            <div><span>Risk</span><b id="pc-risk">-</b></div>
-            <div><span>Lot</span><b id="pc-lot">-</b></div>
-          </div>
-        </div>
-        <p class="small muted plan-warn" id="pc-warn" hidden></p>
-        <div class="lbl">Setup <span class="muted small">(optional, tap again to clear)</span></div>${tagForm('')}
-        <div class="lbl">Before I enter</div>
-        <div class="tp-checks">${TP.CHECKS.map(([k, l]) => `<label class="check"><input type="checkbox" name="checks" value="${k}"> ${l}</label>`).join('')}</div>
-        <label>Why this trade?<textarea name="reason" rows="3" maxlength="600" placeholder="e.g. London high taken, price back inside value. Long back to the high."></textarea></label>
-        <button>Save plan</button>
-      </form>
-      <section class="card plan-list"><div class="row between"><h2>Your plans</h2>${list ? `<div class="tp-filter" role="tablist">${[['all', 'All', plans.length], ['wait', 'Waiting', counts.wait], ['done', 'Done', counts.done]].map(([k, l, n], i) => `<button type="button" data-f="${k}" aria-pressed="${i === 0}">${l} <span>${n}</span></button>`).join('')}</div>` : ''}</div>
-        ${list ? `<ul class="tp-scroll">${list}</ul>` : '<p class="muted">No plans yet. Your first one shows here, then links to its trade when it closes.</p>'}</section>
-    </div>
-    <script id="plan-data" type="application/json">${data}</script>
-    <script src="/plan.js"></script>`);
-  });
-
+  // GET /journal/plan (the trade plan form) lives in src/planner.js
   app.post('/journal/plan', requireUser, requireJournal, (req, res) => {
     const u = req.user, b = req.body || {};
     const side = b.side === 'SELL' ? 'SELL' : 'BUY', dir = side === 'SELL' ? -1 : 1;
@@ -990,15 +910,15 @@ module.exports = function registerJournal(app, { db, page, flash, requireUser, i
       bal ? Math.round(bal * risk) / 100 : null, bal, TP.setupText(b), JSON.stringify(checks),
       String(b.reason || '').trim().slice(0, 600), TP.brokerNow(u.ny_offset ?? desk.NY_DEFAULT));
     flash(req, 'ok', `Plan saved. Open the ${symbol} ${side === 'BUY' ? 'buy' : 'sell'} on MT5 within 4 hours and the journal links it to this plan.`);
-    res.redirect('/journal/plan');
+    res.redirect('/journal/day');
   });
 
   // setup tags on a saved plan (KATANA plans arrive with the shape and level Compass saw; add the rest here)
   app.get('/journal/plan/:id/tags', requireUser, requireJournal, (req, res) => {
     const p = db.prepare('SELECT * FROM trade_plans WHERE id = ? AND user_id = ?').get(req.params.id, req.user.id);
-    if (!p) return res.redirect('/journal/plan');
+    if (!p) return res.redirect('/journal/day');
     page(req, res, 'Setup tags', `
-    <div class="row between page-head"><h1>Setup tags</h1><a class="small" href="/journal/plan">← Plans</a></div>
+    <div class="row between page-head"><h1>Setup tags</h1><a class="small" href="/journal/day">← Planner</a></div>
     <form method="post" action="/journal/plan/${p.id}/tags" class="card plan-form tp-tagcard">
       <p class="muted small">${esc(p.symbol)} ${p.side === 'BUY' ? 'buy' : 'sell'} · entry ${p.entry} · stop ${p.sl} · target ${p.tp}${p.source === 'katana' ? ' · from KATANA' : ''}</p>
       ${tagForm(p.setup)}
@@ -1013,12 +933,12 @@ module.exports = function registerJournal(app, { db, page, flash, requireUser, i
       db.prepare('UPDATE trade_plans SET setup = ? WHERE id = ?').run(st, p.id);
       flash(req, 'ok', 'Tags saved.');
     }
-    res.redirect('/journal/plan');
+    res.redirect('/journal/day');
   });
 
   app.post('/journal/plan/:id/delete', requireUser, requireJournal, (req, res) => {
     db.prepare("DELETE FROM trade_plans WHERE id = ? AND user_id = ? AND status = 'open'").run(req.params.id, req.user.id);
-    res.redirect('/journal/plan');
+    res.redirect('/journal/day');
   });
 
   const getTrade = (req) => db.prepare('SELECT * FROM journal_trades WHERE id = ? AND user_id = ?').get(req.params.id, req.user.id);

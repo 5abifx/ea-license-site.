@@ -162,8 +162,7 @@ function appShell(req, u, flashHtml, body, title) {
   const journalTiles = req.hasJournal ? `${tile('/journal/desk', 'desk', 'Desk', 'Today: plan, live trades, clock', jOn.desk)}
       ${tile('/journal/live', 'pulse', 'Live', 'Second screen while you trade', jOn.live)}
       ${tile('/journal', 'journal', 'Journal', 'Calendar and every trade', journalOn)}
-      ${tile('/journal/day', 'day', 'Day plan', 'Pre-market plan, post-market review', jOn.day)}
-      ${tile('/journal/plan', 'plan', 'Plan a trade', 'Entry, stop and size before you click', jOn.plan)}
+      ${tile('/journal/day', 'day', 'Planner', 'Week, session, day and trade plans', jOn.day || jOn.plan)}
       ${tile('/journal/insights', 'insights', 'Insights', 'Edge score, leaks, what works', jOn.ins)}
       ${tile('/journal/recap', 'star', 'Monthly recap', 'Your month: best trades, wins, fixes', jOn.recap)}
       ${tile('/journal/accounts', 'shield', 'Prop accounts', 'Spent vs payouts, why accounts blew', jOn.pb)}

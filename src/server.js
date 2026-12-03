@@ -298,6 +298,7 @@ require('./features').setup(app, { db, express, requireAdmin, page });
 require('./bugs')(app, { db, express, page, requireUser, requireAdmin });   // Report a bug: note + screenshot -> Admin > Bug reports (public/bug.js)
 const storage = require('./storage').setup(app, { db, requireAdmin, page, DATA_DIR });   // Admin > Storage: disk used per member
 const invites = require('./invites')(app, { db, page, flash, requireAdmin, startTrial: (...a) => startTrial(...a), googleOn: () => googleOn(), googleButton: (l) => googleButton(l) });   // Admin > Invites: influencer links that start a Pro trial with no card
+require('./planner')(app, { db, page, flash, requireUser });   // Planner: calendar of week / session / day / trade plans, session pages, look back (before the Day plan pages)
 require('./dayplan')(app, { db, page, flash, requireUser, requireAdmin });   // Day plan: pre-market plan + post-market review, Mentor > Day plans (before /mentor/:uid and /journal/:id)
 const dna = require('./dna-routes')(app, { db, page, flash, requireUser, requireAdmin });   // before /mentor/:uid and /journal/:id
 const { studentBox: mentorBox } = require('./mentor')(app, { db, page, flash, requireUser, requireAdmin });
