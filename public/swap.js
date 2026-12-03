@@ -185,7 +185,9 @@
         var h = l.getAttribute('href'), p = path(h);
         keepCss[p] = 1;
         if (l.closest('.app-main')) l.remove();
-        if (!have[p]) need.push(loadCss(h));
+        // a style the current page linked inside its middle goes away with that middle, so load it into <head> too
+        // (same page again after a Save or a filter): otherwise the page shows unstyled until a refresh
+        if (!have[p] || have[p].closest('.app-main')) need.push(loadCss(h));
       });
       return Promise.all(need).then(function () {
         if (me.abort) return;

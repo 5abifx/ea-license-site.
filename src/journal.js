@@ -6,6 +6,7 @@ const desk = require('./desk');
 const deskView = require('./desk-view');
 const terminal = require('./terminal');
 const news = require('./news');
+const cot = require('./cot');
 const terminalView = require('./terminal-view');
 const overview = require('./overview');
 const TP = require('./tradeplans');
@@ -40,6 +41,7 @@ module.exports = function registerJournal(app, { db, page, flash, requireUser, i
   };
 
   // tell the layout whether to show the Journal link
+  cot.init(db); cot.schedule(db);   // CFTC COT report for the Desk, refreshed every 6 hours
   if (setJournalAccess) setJournalAccess(hasJournal);
   app.use((req, res, next) => { req.hasJournal = hasJournal(req.user); next(); });
   const requireJournal = (req, res, next) => {
@@ -768,6 +770,9 @@ module.exports = function registerJournal(app, { db, page, flash, requireUser, i
     const cut = since90 ? new Date(Date.parse(since90 + 'T00:00:00Z') - 89 * 864e5).toISOString().slice(0, 10) : '';
     rows.forEach((t) => { if (t.close_time >= cut) cnt[t.symbol] = (cnt[t.symbol] || 0) + 1; });
     const topSyms = Object.entries(cnt).sort((a, b) => b[1] - a[1]).map(([sym, n]) => ({ sym, n }));
+    // COT report for the markets this trader uses (all their trades, most traded first)
+    const allCnt = {}; rows.forEach((t) => { allCnt[t.symbol] = (allCnt[t.symbol] || 0) + 1; });
+    const cotHtml = cot.html(cot.forTrader(db, [...topSyms.map((x) => x.sym), ...Object.entries(allCnt).sort((a, b) => b[1] - a[1]).map(([k]) => k)]));
     // graphite overview on top: balance, account cards, month chart, weekday, recent, sessions, days traded
     const ovAccts = (sel ? [sel] : liveAccts).map((a) => {
       const manual = a.account_number === LT.MANUAL;
@@ -800,7 +805,8 @@ module.exports = function registerJournal(app, { db, page, flash, requireUser, i
     ${pcHtml}
     ${ovHtml}
     <h2 class="ov-sec" data-live-end>Today's desk</h2>
-    ${terminalView.html(T, { news: N, money: m, cur, market: topSyms, acctNote: one ? (prop ? 'Prop firm rules included' : 'Add firm rules in Insights › Prop firm to include them') : 'All accounts' })}`);
+    ${terminalView.html(T, { news: N, money: m, cur, market: topSyms, acctNote: one ? (prop ? 'Prop firm rules included' : 'Add firm rules in Insights › Prop firm to include them') : 'All accounts' })}
+    ${cotHtml}`);
   });
 
   // prop firm rules of one account (percent of the start balance)
