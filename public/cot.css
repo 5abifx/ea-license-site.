@@ -50,6 +50,23 @@
 .cot-help summary { cursor: pointer; font-weight: 600; color: #ff8a5c; }
 .cot-help p, .cot-help ul { margin: 8px 0; line-height: 1.5; } .cot-help b { color: #fff; }
 .cot-wait { padding: 14px 18px; border-radius: 14px; background: rgba(15,15,16,.9); }
+/* What moves gold / Nasdaq */
+.cot-drvs { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; margin-bottom: 14px; }
+.cot-drvs.n2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.cot-drv { border-radius: 18px; padding: 16px 18px; background: linear-gradient(180deg, rgba(23,23,24,.94), rgba(13,13,14,.94)); border: 1px solid rgba(255,90,31,.22); color: #e9e9ec; }
+.cot-dh { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.cot-tug { display: flex; height: 8px; border-radius: 99px; overflow: hidden; margin: 14px 0 6px; background: #2a2a2f; }
+.cot-tug i { display: block; height: 100%; animation: cotGrow .9s cubic-bezier(.2,.8,.2,1) both; }
+.cot-tug .u { background: #26c6a0; } .cot-tug .f { background: #3a3a40; } .cot-tug .d { background: #f0464b; }
+@keyframes cotGrow { from { width: 0; } }
+.cot-tl { display: flex; justify-content: space-between; font-size: 11px; color: #8b8b8f; }
+.cot-dl { list-style: none; margin: 12px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); gap: 8px; }
+.cot-dl li { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border-radius: 12px; background: rgba(255,255,255,.035); border: 1px solid rgba(255,255,255,.05); }
+.cot-dl li b { display: block; font-size: 12.5px; color: #fff; }
+.cot-dl li span { display: block; font-size: 11.5px; line-height: 1.4; color: #a8a8ad; }
+.cot .ar { flex: none; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font: 700 10px/1 Manrope, sans-serif; font-style: normal; background: rgba(255,255,255,.07); color: #9a9aa0; }
+.cot .ar.up { background: rgba(38,198,160,.16); color: #3fe0b8; } .cot .ar.dn { background: rgba(240,70,75,.16); color: #ff7a7e; }
+@media (max-width: 1100px) { .cot-drvs.n2 { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 480px) {
   .cot-bar { grid-template-columns: 84px 1fr 70px; gap: 8px; }
   .cot-trend span { width: 84px; }

@@ -25,6 +25,7 @@ const MARKETS = {
   '124603': { name: 'Dow Jones (E-mini)', short: 'Dow' },
   '240741': { name: 'Nikkei 225', short: 'Nikkei' },
   '133741': { name: 'Bitcoin', short: 'Bitcoin' },
+  '043602': { name: 'US 10-year bonds', short: 'Bonds' },
 };
 const CUR = { EUR: '099741', GBP: '096742', JPY: '097741', CHF: '092741', CAD: '090741', AUD: '232741', NZD: '112741', MXN: '095741' };
 
@@ -164,8 +165,42 @@ function forTrader(db, symbols) {
   const seen = new Map();
   symbols.forEach((sym) => marketsOf(sym).forEach((x) => { if (!seen.has(x.code) && seen.size < 4) seen.set(x.code, { ...x, sym }); }));
   const fetched = db.prepare("SELECT v FROM cot_meta WHERE k = 'fetched'").get();
-  return { picks: [...seen.values()], cards: [...seen.values()].map((x) => { const M = market(db, x.code); return M ? { M, sym: x.sym, inv: x.inv, R: read(M, x.inv, x.sym) } : null; }).filter(Boolean),
+  return { drivers: [...seen.keys()].map((c) => drivers(db, c)).filter(Boolean), picks: [...seen.values()], cards: [...seen.values()].map((x) => { const M = market(db, x.code); return M ? { M, sym: x.sym, inv: x.inv, R: read(M, x.inv, x.sym) } : null; }).filter(Boolean),
     fetched: fetched ? fetched.v : null };
+}
+
+// ---------- drivers: gold and Nasdaq move with more than their own futures ----------
+// each driver: market, group (n big funds, c hedgers), how its change pushes the asset (+1 same way, -1 against), plain words
+const DRIVERS = {
+  '088691': { name: 'Gold', list: [
+    { code: '088691', g: 'n', dir: 1, label: 'Demand', who: 'Big funds on gold', up: 'bought', dn: 'sold' },
+    { code: '088691', g: 'c', dir: 1, label: 'Supply', who: 'Miners and banks', up: 'hedged less', dn: 'hedged more' },
+    { code: '098662', g: 'n', dir: -1, label: 'US dollar', who: 'Big funds on the dollar', up: 'bought', dn: 'sold', why: 'gold moves against the dollar' },
+    { code: '043602', g: 'n', dir: 1, label: 'Yields', who: 'Big funds on US bonds', up: 'bought', dn: 'sold', why: 'bonds bought = yields fall = gold likes it' },
+    { code: '084691', g: 'n', dir: 1, label: 'Silver', who: 'Big funds on silver', up: 'bought', dn: 'sold', why: 'sister metal' },
+  ] },
+  '209742': { name: 'Nasdaq', list: [
+    { code: '209742', g: 'n', dir: 1, label: 'Demand', who: 'Big funds on Nasdaq', up: 'bought', dn: 'sold' },
+    { code: '13874A', g: 'n', dir: 1, label: 'S&P 500', who: 'Big funds on the S&P', up: 'bought', dn: 'sold', why: 'the whole market' },
+    { code: '124603', g: 'n', dir: 1, label: 'Dow', who: 'Big funds on the Dow', up: 'bought', dn: 'sold', why: 'the whole market' },
+    { code: '043602', g: 'n', dir: 1, label: 'Yields', who: 'Big funds on US bonds', up: 'bought', dn: 'sold', why: 'bonds bought = yields fall = tech likes it' },
+    { code: '098662', g: 'n', dir: -1, label: 'US dollar', who: 'Big funds on the dollar', up: 'bought', dn: 'sold', why: 'a strong dollar weighs on stocks' },
+  ] },
+};
+function drivers(db, code) {
+  const D = DRIVERS[code]; if (!D) return null;
+  const memo = {};
+  const rows = D.list.map((x) => {
+    const M = memo[x.code] || (memo[x.code] = market(db, x.code)); if (!M) return null;
+    const G = x.g === 'c' ? M.comm : M.funds;
+    const quiet = Math.abs(G.dnet) < Math.max(1, (M.oi || 0) * 0.004);
+    const push = quiet ? 0 : Math.sign(G.dnet) * x.dir;
+    return { ...x, dnet: G.dnet, push, did: quiet ? 'barely moved' : G.dnet > 0 ? x.up : x.dn };
+  }).filter(Boolean);
+  if (rows.length < 2) return null;
+  const up = rows.filter((r) => r.push > 0).length, dn = rows.filter((r) => r.push < 0).length;
+  const verdict = up >= dn + 2 ? `Mostly pushing ${D.name} up` : dn >= up + 2 ? `Mostly pushing ${D.name} down` : 'Mixed: no clear push';
+  return { name: D.name, rows, up, dn, flat: rows.length - up - dn, verdict, tone: up >= dn + 2 ? 'pos' : dn >= up + 2 ? 'neg' : '' };
 }
 
 // ---------- HTML ----------
@@ -197,20 +232,32 @@ function card({ M, sym, R }) {
     <div class="cot-f">Report of ${day(M.date)} vs ${day(M.prevDate)} · the line under each bar marks last week</div>
   </article>`;
 }
+const arrow = (p) => (p > 0 ? '<i class="ar up">▲</i>' : p < 0 ? '<i class="ar dn">▼</i>' : '<i class="ar">–</i>');
+function driversHtml(D) {
+  const n = D.rows.length;
+  return `<article class="cot-drv">
+    <div class="cot-dh"><div><span class="cot-sym">What moves ${esc(D.name)}</span><span class="cot-mk">${n} drivers from this week's report</span></div><span class="cot-lean ${D.tone}">${esc(D.verdict)}</span></div>
+    <div class="cot-tug" aria-label="${D.up} up, ${D.dn} down, ${D.flat} flat"><i class="u" style="width:${(D.up / n) * 100}%"></i><i class="f" style="width:${(D.flat / n) * 100}%"></i><i class="d" style="width:${(D.dn / n) * 100}%"></i></div>
+    <div class="cot-tl"><span class="pos">${D.up} up</span><span>${D.flat} flat</span><span class="neg">${D.dn} down</span></div>
+    <ul class="cot-dl">${D.rows.map((r) => `<li class="${r.push > 0 ? 'pos' : r.push < 0 ? 'neg' : ''}">${arrow(r.push)}<div><b>${esc(r.label)}</b><span>${esc(r.who)} ${esc(r.did)}${r.push ? ` (${sg(r.dnet)}${fmt(Math.abs(r.dnet))})` : ''}${r.why ? ` · ${esc(r.why)}` : ''}</span></div></li>`).join('')}</ul>
+  </article>`;
+}
 function html(T) {
   const help = `<details class="cot-help"><summary>How to read the COT report</summary>
     <p>Every Friday the US regulator (CFTC) shows who held futures on Tuesday, in three groups:</p>
     <ul><li><b>Big funds</b> (hedge funds, money managers) trade for profit and follow trends. Their change from last week is the main thing to watch.</li>
     <li><b>Hedgers</b> (miners, oil firms, banks) protect their business, so they usually sit against the trend. Nothing to copy.</li>
     <li><b>Small traders</b> are retail. When they crowd one side, that side is often late.</li></ul>
+    <p><b>What moves gold / Nasdaq</b> adds the other markets they follow: the US dollar, US bonds (yields), and for gold the miners' hedging (supply) and silver. Most drivers one way = a stronger backdrop.</p>
     <p><b>The meter</b> shows where big funds sit in their last year: near the ends, the trade is crowded and turns get more likely.</p>
     <p>It is a weekly backdrop for bias, not an entry signal. The data is 3 days old when it comes out.</p></details>`;
   if (!T.picks.length) return '';
-  const body = T.cards.length ? `<div class="cot-grid n${T.cards.length}">${T.cards.map(card).join('')}</div>`
+  const drv = (T.drivers || []).length ? `<div class="cot-drvs n${T.drivers.length}">${T.drivers.map(driversHtml).join('')}</div>` : '';
+  const body = T.cards.length ? `${drv}<div class="cot-grid n${T.cards.length}">${T.cards.map(card).join('')}</div>`
     : '<p class="muted small cot-wait">The COT report is loading. It shows here after the next update (every 6 hours).</p>';
   return `<link rel="stylesheet" href="/cot.css"><section class="cot" id="cot"><div class="cot-top"><div><h2 class="ov-sec">COT report</h2>
     <p class="cot-sub">What the big money did this week in the markets you trade, in plain words.</p></div></div>
     ${body}${help}</section>`;
 }
 
-module.exports = { MARKETS, marketsOf, init, refresh, schedule, store, market, read, forTrader, html };
+module.exports = { DRIVERS, drivers, MARKETS, marketsOf, init, refresh, schedule, store, market, read, forTrader, html };

@@ -9,7 +9,7 @@
 //   node scripts/shots.js --copier /copier                     + 5ABI Copier demo (Master, 2 Followers, copies)
 //   node scripts/shots.js --dayplan /journal/day /mentor/plans   + Day plan demo (plan, review, students)
 //   node scripts/shots.js --invite --public /i/DEMO2345     + invite demo (link DEMO2345 for "John", used and waiting invites)
-//   node scripts/shots.js --cot /journal/desk          + COT report demo (made-up weekly reports for gold, euro, yen, Nasdaq; EURUSD/USDJPY/NAS100 trades)
+//   node scripts/shots.js --cot /journal/desk          + COT report demo (made-up weekly reports for gold, euro, yen, Nasdaq + drivers; EURUSD/USDJPY/NAS100 trades)
 //   node scripts/shots.js --dna /journal/insights?tab=dna /mentor/journey   + Trader DNA demo (test, behaviour, students)
 // Starts its own server on a throwaway database (never touches real data). Needs Playwright (preinstalled in cloud sessions).
 // Prints FAIL lines when content is not centred on wide screens, a round icon is off-centre, or a phone page scrolls sideways.
@@ -61,7 +61,7 @@ for (let d = 40; d >= 0; d--) {
 if (args.includes('--cot')) {
   require('../src/cot').init(db);
   const rows = []; let sd = 3; const rn = () => (sd = (sd * 16807) % 2147483647) / 2147483647;
-  const base = { '088691': [210000, 60000, 520000], '099741': [120000, 150000, 700000], '097741': [60000, 130000, 260000], '209742': [40000, 30000, 270000] };
+  const base = { '088691': [210000, 60000, 520000], '099741': [120000, 150000, 700000], '097741': [60000, 130000, 260000], '209742': [40000, 30000, 270000], '098662': [30000, 12000, 40000], '043602': [700000, 1200000, 4500000], '084691': [60000, 20000, 150000], '13874A': [300000, 350000, 2100000], '124603': [20000, 15000, 90000] };
   for (const [code, [L0, S0, OI]] of Object.entries(base)) {
     let L = L0, S = S0;
     for (let w = 55; w >= 0; w--) {
