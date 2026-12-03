@@ -214,3 +214,10 @@ module.exports.script = (req, u) => {
   return `<link rel="stylesheet" href="/whatsnew.css"><script type="application/json" id="wn-data">${JSON.stringify(data).replace(/</g, '\\u003c')}</script><script src="/whatsnew.js" defer></script>`;
 };
 module.exports.ICONS = ICONS;
+// the notifications inbox (src/inbox.js) lists the latest lines; fresh = not seen yet
+module.exports.latest = (u, n = 6) => {
+  if (!db || !u) return [];
+  const since = u.whatsnew_seen || u.created_at || '1970-01-01';
+  return db.prepare(`SELECT name, line, link, icon, published_at FROM whatsnew WHERE published_at IS NOT NULL AND audience IN ${audienceSql(u)}
+    ORDER BY published_at DESC, pos, id LIMIT ?`).all(n).map((r) => ({ ...r, icon: ICONS[r.icon] || ICONS.spark, fresh: r.published_at > since }));
+};
