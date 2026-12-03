@@ -231,7 +231,7 @@ CREATE INDEX IF NOT EXISTS idx_copier_cmds ON copier_cmds(user_id, channel, id);
   <span class="head-btns"><button type="button" class="small secondary priv-toggle" aria-pressed="false" title="Hides account numbers, so you can screenshot this page">Hide private info</button></span></div>
 <div class="cf-bar">
   <nav class="cf-tabs" role="tablist" id="cfTabs">${tab('control', 'Control')}${tab('desk', 'Desk')}${tab('live', 'Live', '<span class="n" id="cfLiveN" hidden></span>')}${tab('accounts', 'Accounts')}${tab('rules', 'Rules')}${tab('studio', '<span><span class="tl-x">Share </span>Studio</span>')}</nav>
-  <div class="cf-seg" id="cfPhase" role="group" aria-label="Phase"><button type="button" aria-pressed="true" data-p="all">All</button><button type="button" aria-pressed="false" data-p="ev">Evaluation</button><button type="button" aria-pressed="false" data-p="fu">Funded</button><button type="button" aria-pressed="false" data-p="li">Live money</button></div>
+  <div class="cf-seg" id="cfPhase" role="group" aria-label="Phase"><button type="button" aria-pressed="true" data-p="all">All</button><button type="button" aria-pressed="false" data-p="ev">Evaluation</button><button type="button" aria-pressed="false" data-p="fu">Funded</button><button type="button" aria-pressed="false" data-p="li">Live</button></div>
 </div>
 <div class="accts" role="navigation" aria-label="Firms" id="cfFirms"></div>
 

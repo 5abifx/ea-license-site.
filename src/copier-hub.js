@@ -91,7 +91,7 @@ function accountsOf(db, userId) {
     try { locks = c.locks ? JSON.parse(c.locks) : null; } catch (e) { locks = null; }
     return {
       num: a.account_number, label: a.label || '', broker: s.broker || '', platform: s.platform || 'MT5', ccy: s.cur || 'USD',
-      firm: firm || (s.platform === 'NinjaTrader' || s.platform === 'Quantower' ? 'Futures' : 'Own money'), firmSet: !!c.firm,
+      firm: firm || (s.platform === 'NinjaTrader' || s.platform === 'Quantower' ? 'Futures' : 'Live'), firmSet: !!c.firm,
       phase: PHASES.includes(c.phase) ? c.phase : guessPhase(base, firm),
       copy: c.copy_on === undefined ? 1 : c.copy_on ? 1 : 0, loss: c.loss_limit ?? null, size: c.max_size ?? null, locks,
       prop: { daily: a.prop_daily, max: a.prop_max, target: a.prop_target, start: a.prop_start, consistency: a.prop_consistency },

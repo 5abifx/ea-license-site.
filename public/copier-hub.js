@@ -14,13 +14,13 @@ const cls = (v) => (v > 0 ? 'pos' : v < 0 ? 'neg' : '');
 const toast = (t) => { const e = document.createElement('div'); e.className = 'cf-toast'; e.textContent = t; document.body.appendChild(e); setTimeout(() => e.remove(), 2200); };
 const post = (url, body) => fetch(url, { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
   .then((r) => r.json()).then((j) => { if (j.error) toast(j.error); return j; }).catch(() => toast('Could not save. Check your connection.'));
-const PH = { ev: ['ev', 'Evaluation'], fu: ['fu', 'Funded'], li: ['li', 'Live money'] };
+const PH = { ev: ['ev', 'Evaluation'], fu: ['fu', 'Funded'], li: ['li', 'Live'] };
 const MON = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const DOW = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-const FCOL = { Apex: '#ffb07a', Topstep: '#f2f2f4', MyFundedFutures: '#26c6a0', 'Take Profit Trader': '#8fa8ff', FTMO: '#c9b6ff', 'Own money': '#ff7a3d', FundedNext: '#7dd3fc', Tradeify: '#fde68a', 'Alpha Futures': '#f9a8d4', Bulenox: '#a7f3d0' };
+const FCOL = { Apex: '#ffb07a', Topstep: '#f2f2f4', MyFundedFutures: '#26c6a0', 'Take Profit Trader': '#8fa8ff', FTMO: '#c9b6ff', FundedNext: '#7dd3fc', Tradeify: '#fde68a', 'Alpha Futures': '#f9a8d4', Bulenox: '#a7f3d0' };
 const PAL = ['#7dd3fc', '#fde68a', '#f9a8d4', '#a7f3d0', '#fca5a5', '#c4b5fd', '#fdba74'];
 const fcol = (f) => FCOL[f] || PAL[[...f].reduce((s, ch) => s + ch.charCodeAt(0), 0) % PAL.length];
-const fshort = (f) => (f === 'Own money' ? '$' : f === 'MyFundedFutures' ? 'MF' : f === 'Take Profit Trader' ? 'TP' : f.replace(/[^A-Za-z0-9 ]/g, '').split(' ').filter(Boolean).map((w) => w[0]).join('').slice(0, 2).toUpperCase() || f.slice(0, 2).toUpperCase());
+const fshort = (f) => (f === 'Live' ? 'L' : f === 'MyFundedFutures' ? 'MF' : f === 'Take Profit Trader' ? 'TP' : f.replace(/[^A-Za-z0-9 ]/g, '').split(' ').filter(Boolean).map((w) => w[0]).join('').slice(0, 2).toUpperCase() || f.slice(0, 2).toUpperCase());
 const fname = (f) => (f === 'MyFundedFutures' ? 'MFFU' : f === 'Take Profit Trader' ? 'TPT' : f);
 const last2 = (n) => String(n).slice(-2);
 const ACC = D.accounts;
@@ -138,17 +138,17 @@ function phaseRow(V) {
   if (ev.length) {
     const tg = ev.filter((a) => a.target != null), best = tg.slice().sort((x, y) => y.target - x.target)[0];
     const avg = tg.length ? Math.round(sum(tg, (a) => Math.min(1, a.target)) / tg.length * 100) : 0;
-    P.push(['ev', '#8fa8ff', ev, tg.length ? `${tg.filter((a) => a.target >= 1).length} of ${ev.length} passed` : `${ev.length} in evaluation`, avg, tg.length ? avg + '%' : '—',
+    P.push(['ev', '#d9d9de', ev, tg.length ? `${tg.filter((a) => a.target >= 1).length} of ${ev.length} passed` : `${ev.length} in evaluation`, avg, tg.length ? avg + '%' : '—',
       [['Closest', best ? `${esc(best.mask)} · ${Math.round(best.target * 100)}%` : 'Set targets in Insights'], ['Month', money(sum(ev, (a) => a.month))], ['Today', money(sum(ev, (a) => a.today))]]]);
   }
   if (fu.length) {
     const dd = fu.filter((a) => a.ddAllow), room = dd.length ? Math.round(sum(dd, (a) => Math.max(0, a.ddLeft) / a.ddAllow) / dd.length * 100) : 0;
-    P.push(['fu', '#26c6a0', fu, D.payouts.month ? `${plain(D.payouts.month)} paid out` : `${fu.length} funded`, room, dd.length ? room + '%' : '—',
+    P.push(['fu', '#d9d9de', fu, D.payouts.month ? `${plain(D.payouts.month)} paid out` : `${fu.length} funded`, room, dd.length ? room + '%' : '—',
       [['Drawdown room', dd.length ? room + '% avg' : 'Set max loss'], ['Month', money(sum(fu, (a) => a.month))], ['Today', money(sum(fu, (a) => a.today))]]]);
   }
   if (li.length) {
     const lm = li.filter((a) => a.limit), used = lm.length ? Math.round(sum(lm, (a) => Math.min(a.used, a.limit)) / sum(lm, (a) => a.limit) * 100) : 0;
-    P.push(['li', '#ff7a3d', li, `${money(sum(li, (a) => a.month))} this month`, used, lm.length ? used + '%' : '—',
+    P.push(['li', '#d9d9de', li, `${money(sum(li, (a) => a.month))} this month`, used, lm.length ? used + '%' : '—',
       [['Loss used today', lm.length ? used + '%' : 'No limit set'], ['Accounts', String(li.length)], ['Today', money(sum(li, (a) => a.today))]]]);
   }
   if (!P.length) return '';
@@ -237,7 +237,7 @@ function live() {
   <section><div class="cf-sess">${SESS.map(([k, a, b, n]) => `<div class="blk ${S[k] ? 'ok' : 'no'}" style="left:${a / 23 * 100}%;width:${(b - a) / 23 * 100}%">${b - a < 2 ? '' : n + (S[k] ? '' : ' · blocked')}</div>`).join('')}<div class="now" style="left:${Math.min(23, ny.f) / 23 * 100}%"></div></div>
     <div class="cf-sl"><span>18:00</span><span>00:00</span><span>06:00</span><span>12:00</span><span>17:00</span></div></section>
   <div class="cf-grid">${V.map((a, i) => {
-    const st = !a.copy ? ['off', 'Paused'] : a.limit && a.used >= a.limit ? ['lk', 'Limit hit'] : a.phase === 'ev' && a.target >= 1 ? ['pay', 'Target hit'] : ['fu', 'Copying'];
+    const st = !a.copy ? ['off', 'Paused'] : a.limit && a.used >= a.limit ? ['lk', 'Limit hit'] : a.phase === 'ev' && a.target >= 1 ? ['pay', 'Target hit'] : ['ok', 'Copying'];
     const lp = a.limit ? Math.max(0, 1 - a.used / a.limit) : null, dp = a.ddAllow ? Math.max(0, a.ddLeft / a.ddAllow) : null;
     const col = (p) => (p < 0.3 ? '#f0464b' : p < 0.6 ? '#f5a524' : '#26c6a0');
     return `<div class="cf-ac ${st[0] === 'off' || st[0] === 'lk' ? 'dim' : ''}" style="animation:cfIn .5s ${Math.min(i, 12) * 0.04}s both"><div class="top"><span class="cf-badge" style="background:${fcol(a.firm)}">${esc(fshort(a.firm))}</span><div class="nm"><b>${nameHtml(a)}</b><small>${fam(a)} · ${a.lotsToday ? `${a.lotsToday} ${unitOf(a)} today` : 'no trade today'}</small></div><span class="cf-tag ${st[0]}">${st[1]}</span></div>
@@ -334,7 +334,7 @@ function rails(V) {
   const bar = (n, p, c, s) => `<div class="ck-rail"><b>${n}</b><span>${Math.round(p * 100)}%</span><div class="ck-gb"><i style="width:${Math.min(100, p * 100)}%;background:${c}"></i></div><small>${s}</small></div>`;
   if (lim.length) { const u = sum(lim, (a) => Math.min(a.used, a.limit)), t = sum(lim, (a) => a.limit), h = lim.filter((a) => a.used >= a.limit).length; R.push(bar('Daily loss used', u / t, u / t > 0.7 ? '#f5a524' : '#26c6a0', `${plain(u)} of ${plain(t)}${h ? ` · ${h} locked` : ''}`)); }
   if (dd.length) { const w = dd.slice().sort((x, y) => x.ddLeft / x.ddAllow - y.ddLeft / y.ddAllow)[0], p = Math.max(0, 1 - w.ddLeft / w.ddAllow); R.push(bar('Drawdown used (worst)', p, p > 0.7 ? '#f0464b' : p > 0.4 ? '#f5a524' : '#26c6a0', `${w.mask} · ${plain(Math.max(0, w.ddLeft))} left`)); }
-  if (ev.length) { const p = sum(ev, (a) => Math.min(1, a.target)) / ev.length; R.push(bar('Evaluations to target', p, '#8fa8ff', `${ev.filter((a) => a.target >= 1).length} of ${ev.length} passed`)); }
+  if (ev.length) { const p = sum(ev, (a) => Math.min(1, a.target)) / ev.length; R.push(bar('Evaluations to target', p, '#d9d9de', `${ev.filter((a) => a.target >= 1).length} of ${ev.length} passed`)); }
   const S = D.rules.sessions, blk = SESS.filter(([k]) => !S[k]).map((s) => s[3]);
   R.push(`<div class="ck-rail"><b>Sessions blocked</b><span>${blk.length}</span><small>${blk.length ? blk.join(', ') : 'None. Copies run in every session.'}</small></div>`);
   return R.join('');
@@ -372,7 +372,7 @@ function accounts() {
   let open = {}; try { open = JSON.parse(localStorage.getItem('cfOpen') || '{}'); } catch (e) { open = {}; }
   $('#cfAcc').innerHTML = [...G.entries()].map(([k, as], gi) => {
     const on = as.filter((a) => a.copy).length, bal = as.filter((a) => a.balance != null);
-    const badgeBg = groupBy === 'firm' ? fcol(k) : groupBy === 'phase' ? ({ Evaluation: '#8fa8ff', Funded: '#26c6a0', 'Live money': '#ff7a3d' })[k] : '#d9d9de';
+    const badgeBg = groupBy === 'firm' ? fcol(k) : groupBy === 'phase' ? '#d9d9de' : '#d9d9de';
     const isOpen = open[groupBy + k] != null ? open[groupBy + k] : gi < 3;
     return `<details class="cf-firm" data-k="${esc(groupBy + k)}" ${isOpen ? 'open' : ''}><summary><span class="cf-badge" style="background:${badgeBg}">${esc(groupBy === 'firm' ? fshort(k) : k.slice(0, 2).toUpperCase())}</span>
       <div>${groupBy === 'firm' ? `<button type="button" class="cf-firmname" data-firmname="${esc(k)}" title="Rename this firm">${esc(k)}</button>` : `<b>${esc(k)}</b>`}<small>${as.length} account${as.length > 1 ? 's' : ''}</small></div>
