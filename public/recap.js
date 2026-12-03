@@ -8,7 +8,6 @@
   const cur = root.dataset.cur || 'USD';
   const DUR = 6500;
   let at = -1, t0 = 0, paused = false, pausedAt = 0, raf = 0;
-  try { localStorage.setItem('rcSeen', new URLSearchParams(location.search).get('month') || ''); } catch (e) { /* private window */ }
 
   const money = (v) => `${v < 0 ? '−' : '+'}${cur === 'USD' ? '$' : ''}${Math.abs(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}${cur !== 'USD' ? ' ' + cur : ''}`;
   const fmt = { money, pct: (v) => `${Math.round(v)}%`, int: (v) => String(Math.round(v)), r: (v) => `${v < 0 ? '−' : '+'}${Math.abs(v).toFixed(1)}R` };

@@ -225,6 +225,7 @@ module.exports = function registerRecap(app, { db, page, requireUser, requireJou
     const before = months.filter((x) => x.ym < ym);
     const bestBefore = before.length ? Math.max(...before.map((x) => x.net || 0)) : null;
     const R = build(rows, prevRows, { money: m, offset: u.ny_offset ?? desk.NY_DEFAULT, bestBefore });
+    if (ym < thisMonth()) require('./inbox').seen(u.id, 'recap:' + ym);   // watched on this account, every device (bell inbox)
 
     const first = String(u.name || '').trim().split(/\s+/)[0];
     const who = first ? priv(esc(first), 'Trader') : 'Trader';
@@ -254,18 +255,5 @@ module.exports = function registerRecap(app, { db, page, requireUser, requireJou
     <script src="/recap.js"></script>`);
   });
 
-  // small banner for the Journal and Desk pages in the first days of a month: "Your November recap is ready"
-  return {
-    banner(u, where, args) {
-      const now = new Date();
-      if (now.getUTCDate() > 10) return '';
-      const last = shiftMonth(thisMonth(), -1);
-      const r = db.prepare(`SELECT COUNT(*) AS n, SUM(net) AS net FROM journal_trades WHERE ${where} AND close_time >= ? AND close_time < ?`).get(...args, last + '-01', thisMonth() + '-01');
-      if (!r || !r.n) return '';
-      return `<link rel="stylesheet" href="/recap.css"><a class="mr-ready" href="/journal/recap?month=${last}" data-mr-ready="${last}" hidden>
-        <span class="mr-ready-ic" aria-hidden="true">✦</span><span><b>Your ${esc(monthName(last, { month: 'long' }))} recap is ready</b><small>${r.n} trades, best moments and what to fix. 1 minute.</small></span><em>Watch ›</em></a>
-        <script>(function(){var a=document.querySelector('[data-mr-ready]');try{if(localStorage.getItem('rcSeen')===a.dataset.rcReady)return;}catch(e){}a.hidden=false;})();</script>`;
-    },
-  };
 };
 module.exports.build = build;
