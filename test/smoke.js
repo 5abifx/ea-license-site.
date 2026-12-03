@@ -441,7 +441,7 @@ function client(base, ip) {
     assert.match(r.text, /Manual trades/);
     r = await bob.get('/journal/tag');
     assert.strictEqual(r.status, 200);
-    assert.match((await bob.get('/journal/insights')).text, /Feelings and grades/);
+    assert.match((await bob.get('/journal/insights?tab=overview')).text, /Feelings and grades/);
     db.prepare("DELETE FROM journal_trades WHERE manual = 1").run();             // later checks count the EA trade only
     assert.strictEqual((await eve.get(`/journal/${tid}`)).status !== 200 || !(await eve.get(`/journal/${tid}`)).text.includes('XAUUSD'), true);
 
@@ -490,11 +490,12 @@ function client(base, ip) {
     assert.match(r.text, /Edge score/);
     assert.match(r.text, /href="\/journal\/insights"/);
     // full Insights page: score, focus, leaks with a Fix line, charts, prop firm guard per account
-    r = await bob.get('/journal/insights');
-    assert.match(r.text, /<b>6 revenge trades<\/b>/);
-    assert.match(r.text, /This week's focus/);
-    assert.match(r.text, /class="fix"/);
-    assert.match(r.text, /Equity and drawdown/);
+    r = await bob.get('/journal/insights?tab=overview');
+    assert.match(r.text, /What your habits cost you/);
+    assert.match(r.text, /Fix one\. Watch what changes\./);
+    assert.match(r.text, /data-ig-fix=/);
+    assert.match(r.text, /Equity and drawdown/);                                   // charts kept in the Deep dive
+    assert.match((await bob.get('/journal/insights')).text, /Trader Awareness Test|Trader DNA/);   // DNA opens first
     assert.match((await bob.get('/journal/insights?tab=prop')).text, /Pick an account above/);
     // monthly recap: a story with the month's result, win rate and focus
     r = await bob.get('/journal/recap');
@@ -504,8 +505,9 @@ function client(base, ip) {
     assert.match((await bob.get('/journal/insights?tab=time&tz=mt5')).text, /MT5 server time/);
     assert.match((await bob.get('/journal/insights?tab=habits')).text, /Trade number of the day[\s\S]*After a win, after a loss/);
     assert.match((await bob.get('/journal')).text, /class="ov-hero jv-hero"[\s\S]*id="cal"[\s\S]*This week[\s\S]*Last session[\s\S]*Recent trades/);
+    assert.match((await bob.get('/journal/insights?days=all&tab=overview')).text, /selected>All time/);   // period chip only on time tabs
+    assert.doesNotMatch((await bob.get('/journal/insights?tab=dna')).text, /Last 90 days/);
     r = await bob.get('/journal/insights?account=1001&days=all&tab=prop');
-    assert.match(r.text, /All time/);
     assert.match(r.text, /Your firm's rules/);
     r = await bob.post('/journal/insights/limits', { account: '1001', daily: '5', max: '10', target: '8', start: '10000', consistency: '40', firm: 'ftmo' });
     assert.match(r.text, /Prop firm rules saved/);

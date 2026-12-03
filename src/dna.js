@@ -269,7 +269,9 @@ function mirror(P, target) {
   human.forEach((t) => { (days[day(t)] = days[day(t)] || []).push(t); });
   const strip = Object.keys(days).sort().slice(-22).map((d) => {
     const c = {}; days[d].forEach((t) => { c[t.style] = (c[t.style] || 0) + 1; });
-    return { d, style: Object.entries(c).sort((a, b) => b[1] - a[1])[0][0], net: sum(days[d], (t) => t.net) };
+    const other = Object.entries(c).filter(([k]) => k !== target).sort((a, b) => b[1] - a[1])[0];
+    return { d, style: Object.entries(c).sort((a, b) => b[1] - a[1])[0][0], net: sum(days[d], (t) => t.net), R: Math.round(sum(days[d], (t) => t.R) * 10) / 10, n: days[d].length,
+      you: target ? (c[target] || 0) / days[d].length >= 0.6 : null, other: other ? other[0] : null };   // a day is "you" when 60%+ of its trades are your style
   });
   const switches = strip.filter((x, i) => i && x.style !== strip[i - 1].style).length;
   return {

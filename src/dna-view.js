@@ -9,11 +9,44 @@ const cls = (v) => (v > 0 ? 'pos' : v < 0 ? 'neg' : '');
 const pill = (k, text) => `<span class="dn-pill" style="--c:${C[k] || 'var(--dn-none)'}">${esc(text || sName(k))}</span>`;
 const when = (s) => { const d = new Date(String(s).replace(' ', 'T') + 'Z'); return isNaN(d) ? '' : d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' }); };
 
+// small line icons (stroke = currentColor)
+const P = 'fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"';
+const ICO = {
+  trend: `<svg viewBox="0 0 24 24" ${P}><path d="M2 17l6-7 4 4 9-9M15 5h6v6"/></svg>`,
+  scalp: `<svg viewBox="0 0 24 24" ${P}><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg>`,
+  counter: `<svg viewBox="0 0 24 24" ${P}><path d="M3 7h12a5 5 0 0 1 0 10H6M9 13l-4 4 4 4"/></svg>`,
+  swing: `<svg viewBox="0 0 24 24" ${P}><path d="M2 18 8 9l4 5 3-4 7 8z"/><circle cx="17" cy="5" r="2"/></svg>`,
+  star: `<svg viewBox="0 0 24 24" ${P}><path d="M12 3l2.6 5.6 6.1.7-4.5 4.2 1.2 6L12 16.6 6.6 19.5l1.2-6-4.5-4.2 6.1-.7z"/></svg>`,
+  blind: `<svg viewBox="0 0 24 24" ${P}><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><path d="M3 3l18 18"/></svg>`,
+  target: `<svg viewBox="0 0 24 24" ${P}><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/></svg>`,
+  warn: `<svg viewBox="0 0 24 24" ${P}><path d="M12 3 2 20h20z"/><path d="M12 10v4M12 17.5v.5"/></svg>`,
+  sun: `<svg viewBox="0 0 24 24" ${P}><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>`,
+  drop: `<svg viewBox="0 0 24 24" ${P}><path d="M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11z"/></svg>`,
+  flame: `<svg viewBox="0 0 24 24" ${P}><path d="M12 2c1 4 6 6 6 12a6 6 0 0 1-12 0c0-3 2-4 2-6 1 1 2 2 3 2 0-3-1-5 1-8z"/></svg>`,
+  wave: `<svg viewBox="0 0 24 24" ${P}><path d="M2 12c2.5-3 5-3 7.5 0s5 3 7.5 0 3.5-2 5-1M2 17c2.5-3 5-3 7.5 0s5 3 7.5 0 3.5-2 5-1"/></svg>`,
+  leaf: `<svg viewBox="0 0 24 24" ${P}><path d="M5 19C5 9 11 4 20 4c0 9-5 15-15 15z"/><path d="M5 19 13 11"/></svg>`,
+  shield: `<svg viewBox="0 0 24 24" ${P}><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg>`,
+  eye: `<svg viewBox="0 0 24 24" ${P}><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>`,
+  bolt: `<svg viewBox="0 0 24 24" ${P}><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg>`,
+};
+// what each colour stands for (same order as D.COLOURS)
+const MEAN = [
+  ['sun', 'Optimism', 'You expect things to work out and stay upbeat after a loss.'],
+  ['drop', 'Calm', 'You stay steady and think before you click.'],
+  ['flame', 'Drive', 'You push for results and like to be in the action.'],
+  ['wave', 'Flow', 'You adapt when the market changes its mind.'],
+  ['leaf', 'Patience', 'You can wait for your setup to grow.'],
+  ['shield', 'Safety', 'You protect what you have before chasing more.'],
+  ['eye', 'Instinct', 'You trust your gut read of the chart.'],
+  ['bolt', 'Impulse', 'You act fast. It pushes you into trades and can rush you.'],
+];
+
 function colourBars(colours) {
-  return `<div class="dn-colours">${colours.map((c, k) => `<div class="dn-cb"><span>${esc(c.name)}</span>
-    <div class="n"><i style="--w:${c.neg}%;--c:${D.COLOURS[k][1]}"></i></div><div class="p"><i style="--w:${c.pos}%;--c:${D.COLOURS[k][1]}"></i></div>
-    <b>+${c.pos} / −${c.neg}</b></div>`).join('')}
-    <div class="dn-cb-legend"><span>← Holds back</span><span>Pushes forward →</span></div></div>`;
+  const list = colours.map((c, k) => ({ ...c, hex: D.COLOURS[k][1], ic: MEAN[k][0], word: MEAN[k][1], mean: MEAN[k][2] }));
+  const top = [...list].sort((x, y) => (y.pos - y.neg) - (x.pos - x.neg)).slice(0, 2);
+  return `<div class="dn-ctop">Strongest: ${top.map((c) => `<span class="dn-ctag" style="--c:${c.hex}">${ICO[c.ic]}${esc(c.word)}</span>`).join('')}</div>
+    <div class="dn-cbars">${list.map((c) => `<div class="dn-cb" tabindex="0"><span class="dn-cn"><span class="dn-cico" style="--c:${c.hex}">${ICO[c.ic]}</span>${esc(c.name)}<span class="dn-ctip" role="tooltip"><b style="color:${c.hex}">${esc(c.name)} · ${esc(c.word)}</b>${esc(c.mean)}</span></span>
+      <span class="l"><i style="--w:${c.neg}%;background:${c.hex}"></i></span><span class="r"><i style="--w:${c.pos}%;--c:${c.hex}"></i></span><em>+${c.pos}/−${c.neg}</em></div>`).join('')}</div>`;
 }
 
 // ---------- locked (free trial / not opened yet) ----------
@@ -27,7 +60,7 @@ function lockedHtml(reason) {
 }
 
 // ---------- the identity card ----------
-function identityHtml(last, due, setCode) {
+function identityHtml(last, due, setCode, tests) {
   if (!last) {
     return `<section class="card dn-start" id="identity">
       <div><span class="dn-eyebrow">Trader Awareness Test</span><h2 class="dn-h">Find out what kind of trader you really are</h2>
@@ -35,34 +68,44 @@ function identityHtml(last, due, setCode) {
       <a class="btn" href="/journal/dna/test">Start the test</a></section>`;
   }
   const S = D.STYLES[last.style];
-  const conf = { high: ['High', 'pos', 'Your answers agree with each other.'], medium: ['Medium', '', 'One idea got two different answers. Your trades will settle it.'], low: ['Low', 'neg', 'Several answers clash. Retake the test when you have a calm moment.'] }[last.confidence] || ['-', '', ''];
-  return `<section class="dn-id" id="identity">
-    <div class="dn-id-main">
-      <span class="dn-eyebrow">Your trader identity · ${esc(when(last.created_at))}</span>
-      <h2 class="dn-name" data-dn-type>${esc(S.id)}</h2>
-      <div class="dn-row">${pill(last.style)}<span class="muted small">${last.share}% of your answers</span></div>
-      <p class="dn-line">${esc(S.line)}</p>
-      <div class="dn-quad">
-        <div><span>Your strength</span><p>${esc(S.strength)}</p></div>
-        <div><span>Your blind spot</span><p>${esc(S.blind)}</p></div>
-        <div><span>Trades that fit you</span><p>${esc(S.fit)}</p></div>
-        <div><span>Watch out for</span><p>${esc(S.watch)}</p></div>
+  const conf = { high: ['High', 'pos', 'Your answers agree'], medium: ['Medium', '', 'One idea got two answers'], low: ['Low', 'neg', 'Retake when calm'] }[last.confidence] || ['-', '', ''];
+  const L = 2 * Math.PI * 18, done = due.due ? 1 : (D.RETEST_DAYS - due.days) / D.RETEST_DAYS;
+  const orb = '<svg class="dn-orb" viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="54" fill="none" stroke="rgba(255,122,61,.55)" stroke-width="1.5" stroke-dasharray="3 7"/></svg>';
+  const past = (tests || []).slice(-3);
+  const nextAt = Date.parse(String(last.created_at).replace(' ', 'T') + 'Z') + D.RETEST_DAYS * 864e5;
+  const nextDay = Number.isFinite(nextAt) ? new Date(nextAt).toISOString().slice(0, 19).replace('T', ' ') : '';
+  const journey = `<div class="dn-journey"><span class="dn-k">Your journey</span><div class="dn-jl">${past.map((t, i) => `${i ? '<i class="dn-jline"></i>' : ''}<div class="dn-jn${i === past.length - 1 ? ' now' : ''}"><small>${esc(when(t.created_at))}</small><b>${esc(D.STYLES[t.style].id)}</b><span>${esc(D.STYLES[t.style].name)}</span></div>`).join('')}<i class="dn-jline dash"></i>
+    ${due.due ? '<a class="dn-jn next on" href="/journal/dna/test"><small>Now</small><b>Take it</b><span>Next test</span></a>' : `<div class="dn-jn next"><small>${esc(when(nextDay))}</small><b>?</b><span>Next test</span></div>`}</div></div>`;
+  return `<section class="card dn-glow dn-idc" id="identity">
+    <div class="dn-idgrid">
+      <div class="dn-idmain">
+        <div class="dn-idhead">
+          <div class="dn-emb">${orb}<span>${ICO[last.style] || ICO.trend}</span></div>
+          <div><span class="dn-k">Your trader identity · ${esc(when(last.created_at))}</span><h2 class="dn-idname" data-dn-type>${esc(S.id)}</h2>
+            <div class="dn-idpills"><span class="dn-opill">${esc(S.name)}</span><span class="muted small">${last.share}% of your answers</span></div></div>
+        </div>
+        <p class="dn-line">${esc(S.line)}</p>
+        <div class="dn-quad">
+          <div><span class="dn-qi">${ICO.star}</span><span class="dn-k">Your strength</span><p>${esc(S.strength)}</p></div>
+          <div><span class="dn-qi">${ICO.blind}</span><span class="dn-k">Your blind spot</span><p>${esc(S.blind)}</p></div>
+          <div><span class="dn-qi">${ICO.target}</span><span class="dn-k">Trades that fit you</span><p>${esc(S.fit)}</p></div>
+          <div><span class="dn-qi">${ICO.warn}</span><span class="dn-k">Watch out for</span><p>${esc(S.watch)}</p></div>
+        </div>
+      </div>
+      <div class="dn-idside">
+        <div class="dn-cpanel"><div class="row between"><span class="dn-k">Your colour report</span><span class="muted small">holds back ← → pushes</span></div>${colourBars(last.colours)}</div>
+        <div class="dn-trio">
+          <div><span class="dn-k">Answer confidence</span><b class="${conf[1]}">${conf[0]}</b><small class="muted">${conf[2]}</small></div>
+          <div class="dn-nc"><svg viewBox="0 0 44 44" aria-hidden="true"><circle cx="22" cy="22" r="18" fill="none" stroke="rgba(255,255,255,.08)" stroke-width="4"/><circle class="dn-ncr" cx="22" cy="22" r="18" fill="none" stroke="#ff7a3d" stroke-width="4" stroke-linecap="round" stroke-dasharray="${(L * done).toFixed(1)} 200" transform="rotate(-90 22 22)"/></svg>
+            <div><span class="dn-k">Next check-in</span>${due.due ? `<b><a href="/journal/dna/test">Due now</a></b><small class="muted">New questions (set ${esc(setCode)})</small>` : `<b>${due.days} days</b><small class="muted">Every 3 months</small>`}</div></div>
+        </div>
       </div>
     </div>
-    <div class="dn-id-side">
-      <div class="dn-sub"><span class="dn-k">Colour report</span>${colourBars(last.colours)}</div>
-      <div class="dn-sub dn-conf"><span class="dn-k">Answer confidence</span><b class="${conf[1]}">${conf[0]}</b><p class="muted small">${conf[2]}</p></div>
-      <div class="dn-sub dn-conf"><span class="dn-k">Next check-in</span>${due.due
-        ? `<b>Due now</b><p class="muted small">New questions (set ${esc(setCode)}). See if you changed.</p><a class="btn small" href="/journal/dna/test">Take it</a>`
-        : `<b>In ${due.days} days</b><p class="muted small">Every 3 months, with different questions.</p>`}</div>
-    </div>
+    ${journey}
   </section>`;
 }
 
-function historyHtml(tests) {
-  if (tests.length < 2) return '';
-  return `<div class="dn-hist">${tests.slice(-4).map((t, i, a) => `<div${i === a.length - 1 ? ' class="on"' : ''}><span class="dn-k">${esc(when(t.created_at))} · set ${esc(t.set_code)}</span><b>${esc(D.STYLES[t.style].id)}</b><span class="muted small">${esc(D.STYLES[t.style].name)}</span></div>`).join('<i aria-hidden="true">→</i>')}</div>`;
-}
+function historyHtml() { return ''; } // folded into the identity card's "Your journey" row
 
 // ---------- account style form ----------
 function accountForm(sel, acc, back) {
@@ -84,39 +127,38 @@ function accountForm(sel, acc, back) {
 }
 
 // ---------- the mirror ----------
-function ring(pct) {
-  const L = 2 * Math.PI * 50, v = Math.max(0, Math.min(100, pct || 0));
-  return `<svg class="dn-ring" viewBox="0 0 120 120" role="img" aria-label="${v}% of trades match">
-    <circle cx="60" cy="60" r="50" fill="none" stroke="rgba(255,255,255,.07)" stroke-width="9"/>
-    <circle class="dn-ring-v" cx="60" cy="60" r="50" fill="none" stroke="var(--accent)" stroke-width="9" stroke-linecap="round" stroke-dasharray="${(L * v / 100).toFixed(1)} ${L.toFixed(1)}" style="--len:${L.toFixed(1)}" transform="rotate(-90 60 60)"/>
-    <text x="60" y="62" text-anchor="middle" class="dn-ring-n" data-dn-count="${v}">${v}%</text><text x="60" y="80" text-anchor="middle" class="dn-ring-l">match</text></svg>`;
-}
 
 function mirrorHtml(M, { test, acc, money }) {
-  if (!M || M.n < D.MIN) return `<section class="card"><h2>Your trades say</h2><p class="muted">Keep trading. We read your style after ${D.MIN} trades${M ? ` (you have ${M.n})` : ''}.</p></section>`;
+  if (!M || M.n < D.MIN) return `<section class="card"><h2>The mirror</h2><p class="muted">Keep trading. We read your style after ${D.MIN} trades${M ? ` (you have ${M.n})` : ''}.</p></section>`;
   const declared = acc && acc.style && D.STYLES[acc.style] ? acc.style : null;
   const target = declared || (test ? test.style : null);
-  const order = Object.entries(M.styles).sort((a, b) => b[1].n - a[1].n);
   const mine = target && M.styles[target];
-  const other = order.find(([k]) => k !== target);
-  const tiles = target ? `<div class="dn-tiles">
-      <div class="dn-tile"><span class="dn-k">${esc(sName(target))} trades (your style)</span><b class="${cls(mine ? mine.R : 0)}">${mine ? rx(mine.R) : '0R'}</b><small>${mine ? `${mine.n} trades · ${mine.win}% win` : 'none in this period'}</small></div>
-      ${other ? `<div class="dn-tile"><span class="dn-k">${esc(sName(other[0]))} trades${D.STYLES[other[0]] ? ' (not your style)' : ''}</span><b class="${cls(other[1].R)}">${rx(other[1].R)}</b><small>${other[1].n} trades · ${other[1].win}% win</small></div>` : ''}
-      <div class="dn-tile"><span class="dn-k">If you only took your style</span><b class="${cls(mine ? mine.net : 0)}">${money(mine ? mine.net : 0)}</b><small>instead of ${money(Object.values(M.styles).reduce((s, x) => s + x.net, 0))}</small></div>
+  const total = Object.values(M.styles).reduce((s, x) => s + x.net, 0);
+  const T = target ? D.STYLES[target] : null;
+  const top = D.STYLES[M.top] ? M.top : null;
+  const side = (k, label, sub, cls2) => `<div class="dn-rside${cls2 || ''}"><span class="dn-k">${label}</span><div class="dn-rid"><span class="dn-rico">${ICO[k] || ICO.target}</span><b>${esc(k && D.STYLES[k] ? D.STYLES[k].id : 'Not set')}</b></div><small class="muted">${sub}</small></div>`;
+  const refl = `<div class="dn-refl">
+    ${target ? side(target, 'Who you are', esc(T.name) + (declared ? ' · you set this account' : ' · from your test')) : `<div class="dn-rside"><span class="dn-k">Who you are</span><a class="btn small" href="/journal/dna/test">Take the test</a><small class="muted">or set this account's style below</small></div>`}
+    <div class="dn-seam">${target ? `<span data-dn-count="${M.match || 0}">${M.match || 0}%</span><small class="muted">match</small>` : '<span>?</span>'}</div>
+    ${side(top, 'Who your trades are', `${top && M.styles[top] ? M.styles[top].n : 0} of ${M.n} trades${M.bots ? ` · ${M.bots} bot trades left out` : ''}`, ' dn-mirr')}
+  </div>`;
+  let streak = 0;
+  if (target) for (let i = M.strip.length - 1; i >= 0 && M.strip[i].you; i--) streak++;
+  const data = { target, name: T ? T.id : '', days: M.strip.map((x) => [x.d, x.you ? x.style : x.other || x.style, x.R, x.n, x.you ? 1 : 0]), names: Object.fromEntries(Object.entries(D.STYLES).map(([k, v]) => [k, v.name])) };
+  const ride = target && M.strip.length >= 5 ? `<div class="dn-ride">
+      <div class="dn-rhead"><div><span class="dn-k">The ride · last ${M.strip.length} trading days</span><h3>Red marks a day you weren't yourself</h3></div>
+        ${streak ? `<div class="dn-streak"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 2c1 4 5 6 5 11a5 5 0 0 1-10 0c0-2 1-3 2-4 0 2 1 3 2 3 0-4-1-6 1-10z" fill="#ff5a1f"/></svg><span><b>${streak}-day streak</b><small>as ${esc(T.id)}</small></span></div>` : ''}</div>
+      <svg class="dn-ridesvg" data-dn-ride role="img" aria-label="Total R day by day"></svg>
+      <script type="application/json" data-dn-ride-data>${JSON.stringify(data).replace(/</g, '\\u003c')}</script>
+      <div class="dn-dinfo" data-dn-info>Tap a dot to see that day.</div>
     </div>` : '';
-  return `<section class="card dn-mirror">
-    <div class="row between"><h2>The mirror</h2><span class="muted small">${M.n} trades${M.bots ? ` · ${M.bots} bot trades left out` : ''}</span></div>
-    <div class="dn-m3">
-      <div class="dn-sub"><span class="dn-k">Your test says</span>${test ? pill(test.style) : '<a class="small" href="/journal/dna/test">Take the test</a>'}
-        <span class="dn-k" style="margin-top:10px">You said for this account</span>${acc && acc.style ? pill(acc.style, D.ACCOUNT_STYLES[acc.style]) : '<span class="muted small">Not set yet</span>'}</div>
-      <div class="dn-ringwrap">${target ? ring(M.match) : '<span class="muted small">Take the test or set the account style to see the match</span>'}</div>
-      <div class="dn-sub"><span class="dn-k">Your trades say</span>${pill(M.top, M.label)}
-        <div class="dn-mix" aria-label="Style mix">${order.map(([k, v]) => `<i style="--w:${v.share}%;background:${C[k]}"></i>`).join('')}</div>
-        <div class="dn-legend">${order.map(([k, v]) => `<span style="--c:${C[k]}">${esc(sName(k))} ${v.share}%</span>`).join('')}</div></div>
-    </div>
-    ${M.strip.length >= 5 ? `<div class="dn-sub"><div class="row between"><span class="dn-k">Style of each trading day · red edge = losing day</span><span class="muted small">${M.switches} style switches</span></div>
-      <div class="dn-days" style="--n:${M.strip.length}">${M.strip.map((x, i) => `<i class="${x.net < 0 ? 'l' : ''}" style="--c:${C[x.style]};--i:${i}" title="${esc(x.d)} · ${esc(sName(x.style))}"></i>`).join('')}</div></div>` : ''}
-    ${tiles}
+  const keep = mine ? mine.net - total : 0;
+  const out = !target ? '' : keep > 0
+    ? `<div class="dn-aout"><span>Be ${esc(T.id)} every day and you keep</span><b class="pos">${money(keep)}</b><span>more.</span></div>`
+    : `<div class="dn-aout"><span>Your ${esc(T.name.toLowerCase())} trades made</span><b class="${cls(mine ? mine.net : 0)}">${money(mine ? mine.net : 0)}</b><span>of your ${money(total)}.</span></div>`;
+  return `<section class="card dn-glow dn-mirror">
+    <div class="row between"><h2>The mirror</h2><span class="muted small">${target ? `${M.strip.filter((x) => x.you).length} of ${M.strip.length} days as you` : `${M.n} trades`}</span></div>
+    ${refl}${ride}${out}
   </section>`;
 }
 
