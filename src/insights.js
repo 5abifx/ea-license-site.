@@ -110,6 +110,8 @@ function leaks(trades, { money, esc }) {
   const winPct = (l) => pct(l.filter((t) => t.net > 0).length, l.length);
   const items = [];
   const add = (it) => items.push({ saved: 0, ...it });
+  // what-if for the Insights "Fix this" switch: [trade id, net without the leak] (0 = trade not taken)
+  const skip = (l) => l.filter((t) => t.id).map((t) => [t.id, 0]);
   const overallWin = winPct(trades);
   const amt = (v) => String(money(Math.abs(v))).replace(/^[+−-]/, '');   // a size without + / −: "lost 3,885.43 USD"
   const avgLoss = (() => { const l = trades.filter((t) => t.net < 0); return l.length ? -sum(l) / l.length : 0; })();
@@ -129,7 +131,7 @@ function leaks(trades, { money, esc }) {
   for (const cap of [1, 2, 3]) {
     const later = trades.filter((t) => t.nth > cap);
     if (later.length >= 4 && sum(later) < 0 && sum(trades.filter((t) => t.nth === cap)) > sum(later)) {
-      add({ code: 'L1', kind: 'overtrade', tag: 'Overtrading', tone: 'bad', saved: -sum(later), chart: 'byNum',
+      add({ code: 'L1', kind: 'overtrade', tag: 'Overtrading', tone: 'bad', saved: -sum(later), chart: 'byNum', adj: skip(later), cap,
         title: `Trades after your ${ORD[cap - 1]} of the day lose money.`,
         html: `Trades after your ${ORD[cap - 1]} of the day: <b>${money(sum(later))}</b> over ${later.length} trades, win rate <b>${winPct(later)}%</b>.`,
         fix: `Max ${cap} trade${cap > 1 ? 's' : ''} a day for the next 2 weeks. After a green first trade, close the platform.`,
@@ -154,7 +156,7 @@ function leaks(trades, { money, esc }) {
   const revWin = winPct(rev);
   if (rev.length >= 2 && (sum(rev) < 0 || revWin < overallWin)) {
     const rn = sum(rev);
-    add({ code: 'L2', kind: 'revenge', tag: 'Revenge trades', tone: rn < 0 ? 'bad' : 'info', saved: Math.max(0, -rn),
+    add({ code: 'L2', kind: 'revenge', tag: 'Revenge trades', tone: rn < 0 ? 'bad' : 'info', saved: Math.max(0, -rn), adj: skip(rev), n: rev.length,
       title: rn < 0 ? `Revenge trades cost you ${amt(rn)}.` : 'Trades right after a loss win less often.',
       html: `<b>${rev.length} revenge trades</b>, opened within ${REVENGE_MIN} min of a loss. ${rn < 0
         ? `Together they lost <b>${amt(rn)}</b>.`
@@ -177,7 +179,7 @@ function leaks(trades, { money, esc }) {
     });
   });
   if (tilt.length >= 3 && (sum(tilt) < 0 || winPct(tilt) < overallWin - 10)) {
-    add({ code: 'L3', kind: 'tilt', tag: 'Tilt', tone: 'bad', saved: Math.max(0, -sum(tilt)),
+    add({ code: 'L3', kind: 'tilt', tag: 'Tilt', tone: 'bad', saved: Math.max(0, -sum(tilt)), adj: skip(tilt),
       title: 'After two losses in a row, you keep losing.',
       html: `After <b>2 losses in a row</b> your next trades win only <b>${winPct(tilt)}%</b> (${tilt.length} trades, <b>${money(sum(tilt))}</b>). Normally you win ${overallWin}%.`,
       fix: 'Two red trades in a row ends the day. No exceptions.', rule: 'Two losses in a row ends the day.' });
@@ -200,7 +202,7 @@ function leaks(trades, { money, esc }) {
   if (big.length >= 3 && sum(big) < 0) {
     const afterLoss = big.filter((t) => { const l = byAcct[t.account_number]; const i = l.indexOf(t); return i > 0 && l[i - 1].net < 0; }).length;
     const whatIf = big.reduce((s, t) => s + t.net * scale(t), 0);
-    add({ code: 'L4', kind: 'risk', tag: 'Risk creep', tone: 'bad', saved: Math.max(0, whatIf - sum(big)),
+    add({ code: 'L4', kind: 'risk', tag: 'Risk creep', tone: 'bad', saved: Math.max(0, whatIf - sum(big)), adj: big.filter((t) => t.id).map((t) => [t.id, Math.round(t.net * scale(t) * 100) / 100]),
       title: 'Your bigger positions are your losing ones.',
       html: `Trades sized above your usual ${usual !== null ? `<b>${usual.toFixed(2)}%</b> risk` : 'lot size'} lost <b>${amt(sum(big))}</b> over ${big.length} trades.${afterLoss ? ` ${afterLoss} of them came right after a loss.` : ''}`,
       fix: `Same risk on every trade${usual !== null ? ` (${usual.toFixed(2)}%)` : ''}. Never size up to win a loss back. KATANA can cap the lot size for you.`,
@@ -273,7 +275,7 @@ function leaks(trades, { money, esc }) {
   const bySes = SESSIONS.map((s) => { const l = trades.filter((t) => sessionOf(t) === s); return { ...s, l, net: sum(l) }; }).filter((s) => s.l.length >= 5);
   const worstS = [...bySes].sort((a, b) => a.net - b.net)[0];
   const bestS = [...bySes].sort((a, b) => b.net - a.net)[0];
-  if (worstS && worstS.net < 0) add({ code: 'L10', kind: 'time', tag: 'Time of day', tone: 'bad', saved: -worstS.net,
+  if (worstS && worstS.net < 0) add({ code: 'L10', kind: 'time', tag: 'Time of day', tone: 'bad', saved: -worstS.net, adj: skip(worstS.l), session: worstS.short,
     title: `The ${worstS.name} is costing you money.`,
     html: `You lose <b>${100 - winPct(worstS.l)}%</b> of trades opened in the ${worstS.name} (${pad(worstS.from)}–${pad(worstS.to).replace(':00', ':59')}). Net <b>${money(worstS.net)}</b>.`,
     fix: `Skip the ${worstS.name} for 2 weeks, or trade it at half size until it turns green.`, rule: `No trades in the ${worstS.name} for 2 weeks.` });
@@ -284,8 +286,8 @@ function leaks(trades, { money, esc }) {
   // L11 weekday
   const byDay = {};
   trades.forEach((t) => { const d = new Date(t.c).getUTCDay(); (byDay[d] ||= []).push(t); });
-  const wd = Object.entries(byDay).filter(([, l]) => l.length >= 3).map(([d, l]) => ({ d: Number(d), net: sum(l), n: l.length })).sort((a, b) => a.net - b.net);
-  if (wd[0] && wd[0].net < 0 && wd.length > 1) add({ code: 'L11', kind: 'weekday', tag: 'Day of week', tone: 'bad', saved: -wd[0].net,
+  const wd = Object.entries(byDay).filter(([, l]) => l.length >= 3).map(([d, l]) => ({ d: Number(d), net: sum(l), n: l.length, l })).sort((a, b) => a.net - b.net);
+  if (wd[0] && wd[0].net < 0 && wd.length > 1) add({ code: 'L11', kind: 'weekday', tag: 'Day of week', tone: 'bad', saved: -wd[0].net, adj: skip(wd[0].l),
     title: `${DOW[wd[0].d]}s are your worst day.`,
     html: `<b>${DOW[wd[0].d]}s</b> are your worst day: <b>${money(wd[0].net)}</b> over ${wd[0].n} trades.`,
     fix: `Take ${DOW[wd[0].d]}s off for 2 weeks, or trade them at half size.`, rule: `No trading on ${DOW[wd[0].d]}s for 2 weeks.` });
@@ -303,7 +305,7 @@ function leaks(trades, { money, esc }) {
     html: `Strongest ${useSetup ? 'setup' : 'market'}: <b>${esc(g[0].k)}</b>, <b>${fmtV(g[0].v)}</b> over ${g[0].l.length} trades, ${winPct(g[0].l)}% wins.`,
     fix: 'Size this one normally, and trade less of everything else.' });
   const worstG = g[g.length - 1];
-  if (worstG && worstG.v < 0 && worstG !== g[0]) add({ code: 'L12', kind: 'leak', tag: 'Leak', tone: 'bad', saved: Math.max(0, -sum(worstG.l)),
+  if (worstG && worstG.v < 0 && worstG !== g[0]) add({ code: 'L12', kind: 'leak', tag: 'Leak', tone: 'bad', saved: Math.max(0, -sum(worstG.l)), adj: skip(worstG.l),
     title: `${worstG.k} keeps losing.`,
     html: `<b>${esc(worstG.k)}</b> keeps losing: <b>${fmtV(worstG.v)}</b> over ${worstG.l.length} trades.`,
     fix: `Stop trading ${esc(worstG.k)} until you can write down why it fails.`, rule: `No ${worstG.k} for 2 weeks.` });
@@ -322,7 +324,7 @@ function leaks(trades, { money, esc }) {
     if (mw.length) p.push(`Trades tagged <b>“${esc(mw[0][0])}”</b> lost <b>${amt(sum(mw[0][1]))}</b> over ${mw[0][1].length} trades.`);
     if (mw[1]) p.push(`Next: <b>“${esc(mw[1][0])}”</b> ${money(sum(mw[1][1]))}.`);
     if (badEmo) p.push(`Trades marked <b>${esc(badEmo.k)}</b> win only <b>${badEmo.w}%</b>.`);
-    add({ code: 'L13', kind: 'mistakes', tag: 'Mistake cost', tone: 'bad', saved: mw.length ? -sum(mw[0][1]) : 0,
+    add({ code: 'L13', kind: 'mistakes', tag: 'Mistake cost', tone: 'bad', saved: mw.length ? -sum(mw[0][1]) : 0, adj: mw.length ? skip(mw[0][1]) : null,
       title: mw.length ? `“${mw[0][0]}” is your most expensive habit.` : `${badEmo.k} trades are losing trades.`,
       html: p.join(' '),
       fix: mw.length ? `Your most expensive habit is “${esc(mw[0][0])}”. Write it on a sticky note on your screen.` : `When you feel ${esc(badEmo.k.toLowerCase())}, don't trade.`,

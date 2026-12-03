@@ -53,8 +53,7 @@ module.exports = function registerDna(app, { db, page, flash, requireUser, requi
     const canAsk = isStudent(u) && !u.is_admin;
     const opts = { money, canAsk, shareOff: !u.mentor_share, back };
     return `<link rel="stylesheet" href="/dna.css"><div class="dn">
-      ${V.identityHtml(last, D.retestDue(last), D.nextSet(last))}
-      ${V.historyHtml(T)}
+      ${V.identityHtml(last, D.retestDue(last), D.nextSet(last), T)}
       ${acc && acc.style === 'bot' ? '<section class="card"><h2>Bot account</h2><p class="muted">You said a robot trades this account, so it gets rule checks only and stays out of your personal trader identity.</p></section>' : ''}
       ${V.mirrorHtml(M, { test: last, acc, money })}
       ${V.accountForm(sel, acc || {}, back)}
