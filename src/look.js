@@ -33,6 +33,7 @@ function clean(raw) {
     side: SIDE.has(o.side) ? o.side : '',                 // PC side cards: 'pin' on screen, 'slide' hidden at the edges; '' = by screen size (public/side.js)
     calm: o.calm === true,
     pos: HEX.test(o.pos) ? o.pos : '',                   // own profit colour (Appearance > Colours), '' = site default / accessibility choice
+    at: Number.isFinite(Number(o.at)) && Number(o.at) > 0 ? Math.round(Number(o.at)) : 0,   // when it was saved (server clock): a page switch applies a newer copy saved on another device
     neg: HEX.test(o.neg) ? o.neg : '',                   // own loss colour                                // Reduce motion: no number sweeps or slide-ins (intro + garage stay)
   };
 }
@@ -167,6 +168,7 @@ module.exports = function setup(app, { db, page, requireUser }) {
         <button type="button" class="ap-opt" data-v="pin"><b>Cards on sides</b><small>Focus, gallery, quote and garage stay beside the page</small></button>
         <button type="button" class="ap-opt" data-v="slide"><b>Full width</b><small>Cards hide and slide in when the mouse touches the edge</small></button>
       </div>
+      <p class="ap-hint" id="apSideNote" hidden></p>
       <div class="ap-sub">Help button <small>The orange chat button in the corner, on this device</small></div>
       <div class="ap-opts" id="apSup">
         <button type="button" class="ap-opt" data-v="1"><b>Show</b><small>Help, contact and Request a feature</small></button>
@@ -191,7 +193,7 @@ module.exports = function setup(app, { db, page, requireUser }) {
   });
 
   app.post('/appearance', requireUser, (req, res) => {
-    const look = clean(req.body.look);
+    const look = clean(req.body.look); look.at = Date.now();
     db.prepare('UPDATE users SET look = ? WHERE id = ?').run(JSON.stringify(look), req.user.id);
     res.json({ ok: true, look });
   });

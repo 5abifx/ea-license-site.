@@ -114,7 +114,9 @@ export default function garage(card) {
     });
   }
   const holder = new THREE.Group(); sc.add(holder);
+  let dead = false;   // set by dispose() when another car is picked in Customize
   new GLTFLoader().load(CAR.glb, (g) => {
+    if (dead) return;
     car = g.scene;
     const b = new THREE.Box3().setFromObject(car), s = new THREE.Vector3(); b.getSize(s);
     car.scale.setScalar(CAR.len / Math.max(s.x, s.z));
@@ -371,6 +373,7 @@ export default function garage(card) {
   let last = performance.now(), lastR = 0, ready = false, busyCtl = false;
   ctl.addEventListener('start', () => (busyCtl = true)); ctl.addEventListener('end', () => (busyCtl = false));
   (function loop(t) {
+    if (dead) return;
     requestAnimationFrame(loop);
     if (document.hidden || !place()) return;
     // just turning slowly on its own: 30 frames a second is enough and halves the work; full rate while you drag,
@@ -416,7 +419,19 @@ export default function garage(card) {
     ctl.update(dt); r.render(sc, cam);
   })(performance.now());
   // the car-theme intro (public/hero.js) parks the car here: give it a rev on arrival
-  addEventListener('garage:arrive', () => { rev = 1; revT = performance.now(); });
-  addEventListener('garage:burnout', () => { if (car) doBurn(); });
-  return { holder, cam };
+  const onArrive = () => { rev = 1; revT = performance.now(); }, onBurn = () => { if (car) doBurn(); };
+  addEventListener('garage:arrive', onArrive);
+  addEventListener('garage:burnout', onBurn);
+  // Customize changes paint or car live (public/side.js): paint is swapped on the running car, a new car needs a new garage
+  const dispose = () => {
+    if (dead) return; dead = true;
+    removeEventListener('garage:arrive', onArrive); removeEventListener('garage:burnout', onBurn);
+    clearTimeout(tapTimer);
+    try { ctl.dispose(); } catch (e) { /* ignore */ }
+    try { sc.traverse((o) => { if (o.geometry) o.geometry.dispose(); const m = o.material; (Array.isArray(m) ? m : m ? [m] : []).forEach((x) => { Object.values(x).forEach((v) => { if (v && v.isTexture) v.dispose(); }); x.dispose(); }); }); } catch (e) { /* ignore */ }
+    try { r.dispose(); r.forceContextLoss(); } catch (e) { /* ignore */ }
+    if (ac) ac.close().catch(() => {});
+    cv.remove(); mute.remove();
+  };
+  return { holder, cam, setPaint: (n) => { if (!dead) setPaint(n || 'original'); }, dispose };
 }
