@@ -9,6 +9,7 @@
 //   node scripts/shots.js --copier /copier                     + 5ABI Copier demo (Master, 2 Followers, copies)
 //   node scripts/shots.js --dayplan /journal/day /mentor/plans   + Day plan demo (plan, review, students)
 //   node scripts/shots.js --invite --public /i/DEMO2345     + invite demo (link DEMO2345 for "John", used and waiting invites)
+//   node scripts/shots.js --cot /journal/desk          + COT report demo (made-up weekly reports for gold, euro, yen, Nasdaq; EURUSD/USDJPY/NAS100 trades)
 //   node scripts/shots.js --dna /journal/insights?tab=dna /mentor/journey   + Trader DNA demo (test, behaviour, students)
 // Starts its own server on a throwaway database (never touches real data). Needs Playwright (preinstalled in cloud sessions).
 // Prints FAIL lines when content is not centred on wide screens, a round icon is off-centre, or a phone page scrolls sideways.
@@ -32,6 +33,7 @@ process.env.SESSION_SECRET = 'shots-secret-1234567890';
 process.env.ADMIN_EMAIL = 'admin@test.com';
 process.env.ADMIN_PASSWORD = 'adminpass123';
 process.env.RATE_LIMIT_PER_MIN = '100000';
+process.env.COT_OFF = '1';   // no CFTC download from screenshot runs
 const app = require('../src/server');
 const { db } = require('../src/db');
 
@@ -56,6 +58,24 @@ for (let d = 40; d >= 0; d--) {
 }
 
 // --ended: prop accounts that ended (2 blown, 1 passed, 1 paid out, one blown removed from My Tools) with trades, fees and payouts
+if (args.includes('--cot')) {
+  require('../src/cot').init(db);
+  const rows = []; let sd = 3; const rn = () => (sd = (sd * 16807) % 2147483647) / 2147483647;
+  const base = { '088691': [210000, 60000, 520000], '099741': [120000, 150000, 700000], '097741': [60000, 130000, 260000], '209742': [40000, 30000, 270000] };
+  for (const [code, [L0, S0, OI]] of Object.entries(base)) {
+    let L = L0, S = S0;
+    for (let w = 55; w >= 0; w--) {
+      const d = new Date(Date.now() - ((new Date().getUTCDay() + 5) % 7) * 864e5 - w * 7 * 864e5).toISOString().slice(0, 10);
+      L = Math.max(5000, Math.round(L * (0.97 + rn() * 0.07))); S = Math.max(5000, Math.round(S * (0.96 + rn() * 0.07)));
+      rows.push({ code, d, oi: Math.round(OI * (0.95 + rn() * 0.1)), nl: L, ns: S, cl: Math.round(S * 1.6), cs: Math.round(L * 1.5), sl: Math.round(OI * 0.08), ss: Math.round(OI * 0.06) });
+    }
+  }
+  require('../src/cot').store(db, rows);
+  db.prepare("INSERT INTO cot_meta (k, v) VALUES ('fetched', ?)").run(new Date().toISOString());
+  ['EURUSD', 'USDJPY', 'NAS100'].forEach((sym, j) => { for (let k = 0; k < 6 - j; k++) { const t = new Date(Date.now() - (k + 1) * 864e5).toISOString().slice(0, 10) + 'T14:00:00';
+    ins.run(uid, '1234567', 'c' + n++, sym, 'BUY', 0.5, 1.1, 1.101, 1.099, 1.103, 5, t, t.replace(':00:00', ':20:00'), 50, 50, 0.5, 'USD', 'Demo'); } });
+}
+
 if (args.includes('--ended')) {
   const insE = db.prepare(`INSERT INTO journal_trades (user_id, account_number, position_id, symbol, side, lots, entry, exit, sl, tp, digits,
     open_time, close_time, profit, net, r, risk_pct, balance_after, currency, broker) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`);
