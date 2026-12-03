@@ -103,6 +103,31 @@ const { parseBody } = require('../src/copier');
     await go('POST', `/admin/eas/${eid}/remove-all`, {});
     assert.ok(!has(pro) && !has(cop) && has(uid), 'Remove from all keeps admins only');
 
+
+    // Copier hub: account settings, rules and the feed the copier reads
+    r = await go('POST', '/copier/acct', { account: '9999', field: 'copy', value: false }, true);
+    assert.equal(r.status, 400, 'unknown account refused');
+    r = await go('POST', '/copier/acct', { account: '5001', field: 'evil', value: 1 }, true);
+    assert.equal(r.status, 400, 'unknown field refused');
+    r = await go('POST', '/copier/acct', { account: '5001', field: 'phase', value: 'xx' }, true);
+    assert.equal(r.status, 400, 'bad phase refused');
+    for (const [field, value] of [['loss', 800], ['size', 3], ['phase', 'ev'], ['firm', 'Topstep<b>'], ['locks', ['as', 'zz']], ['copy', false]]) {
+      r = await go('POST', '/copier/acct', { account: '5001', field, value }, true);
+      assert.equal(r.status, 200, field);
+    }
+    r = await go('POST', '/copier/rules', { phase: 'ev', key: 'nope', value: 1 }, true);
+    assert.equal(r.status, 400, 'unknown rule refused');
+    r = await go('POST', '/copier/rules', { phase: 'sessions', key: 'as', value: 1 }, true);
+    assert.equal(r.status, 200);
+    let fr = await fetch(`${base}/api/copier/rules`, { headers: { 'X-Link-Key': 'nope' } });
+    assert.equal(fr.status, 401);
+    fr = await (await fetch(`${base}/api/copier/rules`, { headers: { 'X-Link-Key': key } })).json();
+    const a5 = fr.accounts.find((a) => a.account === '5001');
+    assert.equal(a5.copy, false); assert.equal(a5.lossLimit, 800); assert.equal(a5.maxSize, 3); assert.equal(a5.phase, 'ev');
+    assert.equal(a5.firm, 'Topstepb'); assert.deepEqual(a5.blocked, ['as']);
+    assert.equal(fr.rules.sessions.as, 1);
+    r = await go('GET', '/copier');
+    assert.ok(r.text.includes('id="cfData"') && !/<\/script><script/.test(r.text.split('id="cfData"')[1].split('</script>')[0]), 'page data embedded safely');
     console.log('Copier checks passed');
   } finally {
     srv.close();
