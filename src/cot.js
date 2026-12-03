@@ -186,7 +186,7 @@ function bar(label, who, G) {
 function card({ M, sym, R }) {
   const leanCls = R.lean > 0 ? 'pos' : R.lean < 0 ? 'neg' : '';
   return `<article class="cot-card">
-    <header class="cot-h"><div><span class="cot-sym">${esc(sym)}</span><span class="cot-mk">${esc(M.name)} futures</span></div><span class="cot-lean ${leanCls}">${R.leanTxt}</span></header>
+    <div class="cot-h"><div><span class="cot-sym">${esc(sym)}</span><span class="cot-mk">${esc(M.name)} futures</span></div><span class="cot-lean ${leanCls}">${R.leanTxt}</span></div>
     <h3 class="cot-head">${esc(R.head)}</h3>
     ${R.forSym ? `<p class="cot-for">${R.forSym}</p>` : ''}
     <div class="cot-meter" aria-label="Big funds position in its 1-year range: ${M.idx}%"><div class="cot-mt"><i style="left:${M.idx}%"></i></div>
@@ -194,7 +194,7 @@ function card({ M, sym, R }) {
     <div class="cot-bars">${bar('Big funds', 'trend followers', M.funds)}${bar('Hedgers', 'producers, banks', M.comm)}${bar('Small traders', 'retail', M.small)}</div>
     <div class="cot-trend"><span>Big funds' net, 1 year</span>${spark(M.hist)}</div>
     <ul class="cot-read">${R.lines.map((l) => `<li>${l}</li>`).join('')}</ul>
-    <footer class="cot-f">Report of ${day(M.date)} vs ${day(M.prevDate)} · the line under each bar marks last week</footer>
+    <div class="cot-f">Report of ${day(M.date)} vs ${day(M.prevDate)} · the line under each bar marks last week</div>
   </article>`;
 }
 function html(T) {

@@ -6,10 +6,10 @@
 .cot-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); gap: 14px; }
 .cot-card { min-width: 0; border-radius: 18px; padding: 16px 18px; background: linear-gradient(180deg, rgba(23,23,24,.94), rgba(13,13,14,.94));
   border: 1px solid rgba(255,255,255,.07); color: #e9e9ec; backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
-.cot-h { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
+.cot-h { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin: 0; padding: 0; border: 0; background: none; }
 .cot-sym { display: block; font: 700 16px Sora, Manrope, sans-serif; letter-spacing: -.01em; color: #fff; }
 .cot-mk { display: block; font-size: 12px; color: #8b8b8f; margin-top: 1px; }
-.cot-lean { flex: none; font: 600 11.5px Manrope, sans-serif; padding: 4px 9px; border-radius: 99px; background: rgba(255,255,255,.07); color: #c9c9cd; white-space: nowrap; }
+.cot-lean { flex: none; line-height: 1.2; letter-spacing: 0; text-transform: none; font: 600 11.5px Manrope, sans-serif; padding: 4px 9px; border-radius: 99px; background: rgba(255,255,255,.07); color: #c9c9cd; white-space: nowrap; }
 .cot-lean.pos { background: rgba(38,198,160,.14); color: #3fe0b8; }
 .cot-lean.neg { background: rgba(240,70,75,.14); color: #ff7a7e; }
 .cot-head { font: 600 15px/1.35 Manrope, sans-serif; margin: 12px 0 4px; color: #fff; }
