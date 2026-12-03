@@ -14,13 +14,13 @@ const cls = (v) => (v > 0 ? 'pos' : v < 0 ? 'neg' : '');
 const toast = (t) => { const e = document.createElement('div'); e.className = 'cf-toast'; e.textContent = t; document.body.appendChild(e); setTimeout(() => e.remove(), 2200); };
 const post = (url, body) => fetch(url, { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
   .then((r) => r.json()).then((j) => { if (j.error) toast(j.error); return j; }).catch(() => toast('Could not save. Check your connection.'));
-const PH = { ev: ['ev', 'Evaluation'], fu: ['fu', 'Funded'], li: ['li', 'Live money'] };
+const PH = { ev: ['ev', 'Evaluation'], fu: ['fu', 'Funded'], li: ['li', 'Live'] };
 const MON = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const DOW = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-const FCOL = { Apex: '#ffb07a', Topstep: '#f2f2f4', MyFundedFutures: '#26c6a0', 'Take Profit Trader': '#8fa8ff', FTMO: '#c9b6ff', 'Own money': '#ff7a3d', FundedNext: '#7dd3fc', Tradeify: '#fde68a', 'Alpha Futures': '#f9a8d4', Bulenox: '#a7f3d0' };
+const FCOL = { Apex: '#ffb07a', Topstep: '#f2f2f4', MyFundedFutures: '#26c6a0', 'Take Profit Trader': '#8fa8ff', FTMO: '#c9b6ff', FundedNext: '#7dd3fc', Tradeify: '#fde68a', 'Alpha Futures': '#f9a8d4', Bulenox: '#a7f3d0' };
 const PAL = ['#7dd3fc', '#fde68a', '#f9a8d4', '#a7f3d0', '#fca5a5', '#c4b5fd', '#fdba74'];
 const fcol = (f) => FCOL[f] || PAL[[...f].reduce((s, ch) => s + ch.charCodeAt(0), 0) % PAL.length];
-const fshort = (f) => (f === 'Own money' ? '$' : f === 'MyFundedFutures' ? 'MF' : f === 'Take Profit Trader' ? 'TP' : f.replace(/[^A-Za-z0-9 ]/g, '').split(' ').filter(Boolean).map((w) => w[0]).join('').slice(0, 2).toUpperCase() || f.slice(0, 2).toUpperCase());
+const fshort = (f) => (f === 'Live' ? 'L' : f === 'MyFundedFutures' ? 'MF' : f === 'Take Profit Trader' ? 'TP' : f.replace(/[^A-Za-z0-9 ]/g, '').split(' ').filter(Boolean).map((w) => w[0]).join('').slice(0, 2).toUpperCase() || f.slice(0, 2).toUpperCase());
 const fname = (f) => (f === 'MyFundedFutures' ? 'MFFU' : f === 'Take Profit Trader' ? 'TPT' : f);
 const last2 = (n) => String(n).slice(-2);
 const ACC = D.accounts;
@@ -64,9 +64,9 @@ document.addEventListener('click', (e) => {
 $('#cfPhase').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; phase = b.dataset.p; $$('#cfPhase button').forEach((x) => x.setAttribute('aria-pressed', x === b)); renderAll(); });
 
 /* ---------- tabs ---------- */
-const TABS = ['desk', 'live', 'accounts', 'rules', 'studio'];
+const TABS = ['control', 'desk', 'live', 'accounts', 'rules', 'studio'];
 function show(t) {
-  if (!TABS.includes(t)) t = 'desk';
+  if (!TABS.includes(t)) t = 'control';
   $$('#cfTabs button').forEach((b) => b.setAttribute('aria-selected', b.dataset.t === t));
   $$('.cf-panel').forEach((p) => { const on = p.dataset.p === t; p.hidden = !on; if (on) $$(':scope>*', p).forEach((c) => { c.style.animation = 'none'; void c.offsetHeight; c.style.animation = ''; }); });
   if (t === 'desk') rings();
@@ -138,17 +138,17 @@ function phaseRow(V) {
   if (ev.length) {
     const tg = ev.filter((a) => a.target != null), best = tg.slice().sort((x, y) => y.target - x.target)[0];
     const avg = tg.length ? Math.round(sum(tg, (a) => Math.min(1, a.target)) / tg.length * 100) : 0;
-    P.push(['ev', '#8fa8ff', ev, tg.length ? `${tg.filter((a) => a.target >= 1).length} of ${ev.length} passed` : `${ev.length} in evaluation`, avg, tg.length ? avg + '%' : '—',
+    P.push(['ev', '#d9d9de', ev, tg.length ? `${tg.filter((a) => a.target >= 1).length} of ${ev.length} passed` : `${ev.length} in evaluation`, avg, tg.length ? avg + '%' : '—',
       [['Closest', best ? `${esc(best.mask)} · ${Math.round(best.target * 100)}%` : 'Set targets in Insights'], ['Month', money(sum(ev, (a) => a.month))], ['Today', money(sum(ev, (a) => a.today))]]]);
   }
   if (fu.length) {
     const dd = fu.filter((a) => a.ddAllow), room = dd.length ? Math.round(sum(dd, (a) => Math.max(0, a.ddLeft) / a.ddAllow) / dd.length * 100) : 0;
-    P.push(['fu', '#26c6a0', fu, D.payouts.month ? `${plain(D.payouts.month)} paid out` : `${fu.length} funded`, room, dd.length ? room + '%' : '—',
+    P.push(['fu', '#d9d9de', fu, D.payouts.month ? `${plain(D.payouts.month)} paid out` : `${fu.length} funded`, room, dd.length ? room + '%' : '—',
       [['Drawdown room', dd.length ? room + '% avg' : 'Set max loss'], ['Month', money(sum(fu, (a) => a.month))], ['Today', money(sum(fu, (a) => a.today))]]]);
   }
   if (li.length) {
     const lm = li.filter((a) => a.limit), used = lm.length ? Math.round(sum(lm, (a) => Math.min(a.used, a.limit)) / sum(lm, (a) => a.limit) * 100) : 0;
-    P.push(['li', '#ff7a3d', li, `${money(sum(li, (a) => a.month))} this month`, used, lm.length ? used + '%' : '—',
+    P.push(['li', '#d9d9de', li, `${money(sum(li, (a) => a.month))} this month`, used, lm.length ? used + '%' : '—',
       [['Loss used today', lm.length ? used + '%' : 'No limit set'], ['Accounts', String(li.length)], ['Today', money(sum(li, (a) => a.today))]]]);
   }
   if (!P.length) return '';
@@ -237,7 +237,7 @@ function live() {
   <section><div class="cf-sess">${SESS.map(([k, a, b, n]) => `<div class="blk ${S[k] ? 'ok' : 'no'}" style="left:${a / 23 * 100}%;width:${(b - a) / 23 * 100}%">${b - a < 2 ? '' : n + (S[k] ? '' : ' · blocked')}</div>`).join('')}<div class="now" style="left:${Math.min(23, ny.f) / 23 * 100}%"></div></div>
     <div class="cf-sl"><span>18:00</span><span>00:00</span><span>06:00</span><span>12:00</span><span>17:00</span></div></section>
   <div class="cf-grid">${V.map((a, i) => {
-    const st = !a.copy ? ['off', 'Paused'] : a.limit && a.used >= a.limit ? ['lk', 'Limit hit'] : a.phase === 'ev' && a.target >= 1 ? ['pay', 'Target hit'] : ['fu', 'Copying'];
+    const st = !a.copy ? ['off', 'Paused'] : a.limit && a.used >= a.limit ? ['lk', 'Limit hit'] : a.phase === 'ev' && a.target >= 1 ? ['pay', 'Target hit'] : ['ok', 'Copying'];
     const lp = a.limit ? Math.max(0, 1 - a.used / a.limit) : null, dp = a.ddAllow ? Math.max(0, a.ddLeft / a.ddAllow) : null;
     const col = (p) => (p < 0.3 ? '#f0464b' : p < 0.6 ? '#f5a524' : '#26c6a0');
     return `<div class="cf-ac ${st[0] === 'off' || st[0] === 'lk' ? 'dim' : ''}" style="animation:cfIn .5s ${Math.min(i, 12) * 0.04}s both"><div class="top"><span class="cf-badge" style="background:${fcol(a.firm)}">${esc(fshort(a.firm))}</span><div class="nm"><b>${nameHtml(a)}</b><small>${fam(a)} · ${a.lotsToday ? `${a.lotsToday} ${unitOf(a)} today` : 'no trade today'}</small></div><span class="cf-tag ${st[0]}">${st[1]}</span></div>
@@ -250,7 +250,116 @@ function live() {
 }
 setInterval(() => { const c = $('#cfClock'); if (c) { const ny = nyHours(); c.textContent = `${String(ny.h).padStart(2, '0')}:${String(ny.m).padStart(2, '0')}`; const nw = $('.cf-sess .now'); if (nw) nw.style.left = Math.min(23, ny.f) / 23 * 100 + '%'; } }, 20000);
 // MT5 Copier live board (public/copier.js) only shows once the Phone link has reported
-fetch('/copier/state', { credentials: 'same-origin' }).then((r) => r.json()).then((j) => { if (j.channels && j.channels.length) { $('#cfMt5').hidden = false; $('#cfLiveTag').innerHTML = '<i></i>Live · MT5 link'; } }).catch(() => {});
+fetch('/copier/state', { credentials: 'same-origin' }).then((r) => r.json()).then((j) => { if (j.channels && j.channels.length) { mt5Live = j; control(); $('#cfMt5').hidden = false; $('#cfLiveTag').innerHTML = '<i></i>Live · MT5 link'; } }).catch(() => {});
+
+/* ---------- CONTROL (opens first: leader + followers, guardrails, every copy) ---------- */
+let mt5Live = null, ctlLeads = {};   // MT5 Phone link state, when it has reported (positions + commands)
+const hm = (t) => String(t || '').slice(11, 16);
+const resetLeft = () => { const ny = nyHours(); let m = 18 * 60 - (ny.h * 60 + ny.m); if (m <= 0) m += 24 * 60; return `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, '0')}m`; };
+const sessNow = () => { const f = nyHours().f; const s = SESS.find(([, a, b]) => f >= a && f < b); return s || ['cl', 22, 23, 'Close']; };
+function leaderOf(list) {
+  const famK = list[0] && list[0].platform === 'MT5' ? 'mt5' : 'fut';
+  const n = {}; D.groups.filter((g) => g.fam === famK && g.copies.length >= 2).slice(-60).forEach((g) => { n[g.lead] = (n[g.lead] || 0) + 1; });
+  const best = Object.entries(n).filter(([a]) => list.some((x) => x.num === a)).sort((x, y) => y[1] - x[1])[0];
+  return best ? best[0] : null;
+}
+function stOf(a, lead, miss) {
+  if (a.num === lead) return ['ok', 'Leading', ''];
+  if (!a.copy) return ['p', 'Paused', 'by you'];
+  if (a.limit && a.used >= a.limit) return ['l', 'Locked', 'daily loss hit'];
+  if (a.phase === 'ev' && a.target >= 1) return ['p', 'Target hit', 'copies stop'];
+  const S = D.rules.sessions, [k] = sessNow(); if (!S[k] || (a.locks || []).includes(k)) return ['p', 'Blocked', 'this session'];
+  if (miss[a.num]) return ['m', `${miss[a.num].n} missed`, 'check margin'];
+  return ['ok', 'Copying', ''];
+}
+function control() {
+  const box = $('#cfControl'); if (!box) return;
+  if (!ACC.length) { box.innerHTML = '<section class="cf-glass cf-empty"><b>Add your accounts first</b>Connect MT5, NinjaTrader 8 or Quantower on <a href="/dashboard#platforms">My Tools</a>. Each account shows here, with its leader on top.</section>'; return; }
+  const V = VA(), miss = Object.fromEntries(((D.health && D.health.issues) || []).map((m) => [m.a, m]));
+  const tg = groupsFor((g) => g.d === D.today && g.copies.length >= 2);
+  const fams = [['fut', V.filter((a) => a.platform !== 'MT5'), 'Futures', 'NinjaTrader / Quantower'], ['mt5', V.filter((a) => a.platform === 'MT5'), 'MT5', 'MetaTrader 5']].filter((f) => f[1].length);
+  const leads = Object.fromEntries(fams.map(([k, l]) => [k, leaderOf(l)])); ctlLeads = leads;
+  const fol = V.filter((a) => a.num !== leads.fut && a.num !== leads.mt5), on = fol.filter((a) => stOf(a, null, miss)[0] === 'ok').length;
+  const lastG = tg[tg.length - 1] || D.groups[D.groups.length - 1];
+  const delays = tg.flatMap((g) => g.copies.slice(1).map((c) => c.delay)).filter((x) => x != null);
+  const avgD = delays.length ? sum(delays, (x) => x) / delays.length : null;
+  const tot = sum(V, (a) => a.today), lim = V.filter((a) => a.limit), hit = lim.filter((a) => a.used >= a.limit), near = lim.filter((a) => a.used < a.limit && a.used >= a.limit * 0.7);
+  const fut = V.filter((a) => a.platform !== 'MT5'), mt = V.filter((a) => a.platform === 'MT5');
+  const [sk, , , sn] = sessNow(), sBlocked = !D.rules.sessions[sk];
+  const leadA = byNum[leads.fut] || byNum[leads.mt5];
+  const openPl = mt5Live ? sum(mt5Live.channels, (c) => (c.master ? (c.master.equity || 0) - (c.master.balance || 0) : 0) + sum(c.followers || [], (f) => f.pl || 0)) : null;
+  const H = D.health, recentG = groupsFor((g) => g.copies.length >= 2).slice(-7).reverse();
+  const kpi = (k, v, s, c = '') => `<div class="ck-k"><small>${k}</small><b class="${c}">${v}</b><span>${s}</span></div>`;
+  box.innerHTML = `
+  <div class="ck-bar">
+    <div class="ck-eng ${on ? '' : 'idle'}"><span class="ck-pulse"></span><div><b>${on ? `Copying · ${on} of ${fol.length} follower${fol.length === 1 ? '' : 's'}` : fol.length ? 'Not copying right now' : 'No followers yet'}</b>
+      <span>${leadA ? `Leader <span class="priv"><span class="priv-real">${esc(leadA.real)}</span><span class="priv-mask">${esc(leadA.mask)}</span></span>` : 'Leader: the account you trade first'}${lastG ? ` · last copy ${lastG.d === D.today ? hm(lastG.t) : lastG.d.slice(5).replace('-', '/')}` : ''}${avgD != null ? ` · ${avgD < 1 ? 'under 1 s' : avgD.toFixed(1) + ' s'} behind` : ''}</span></div></div>
+    <div class="ck-chips"><span class="ck-chip">${esc(sn)} <i class="${sBlocked ? 'no' : ''}">${sBlocked ? 'blocked' : 'open'}</i></span><span class="ck-chip">Reset 17:00 CT · <span id="ckReset">${resetLeft()}</span></span></div>
+    <button type="button" class="ck-btn" id="ckPause">${fol.some((a) => a.copy) ? 'Pause all' : 'Resume all'}</button>
+    ${mt5Live ? '<button type="button" class="ck-btn red" id="ckFlat">Close all MT5</button>' : ''}
+  </div>
+  <div class="ck-kpis">
+    ${kpi('Today', money(tot), `${V.length} account${V.length === 1 ? '' : 's'} · New York day`, tot > 0 ? 'up' : tot < 0 ? 'dn' : '')}
+    ${openPl != null ? kpi('Open P&amp;L · MT5', money(openPl), 'live from the Phone link', openPl > 0 ? 'up' : openPl < 0 ? 'dn' : '') : kpi('Size today', [fut.length ? `${NF.format(sum(fut, (a) => a.lotsToday))} ct` : '', mt.length ? `${sum(mt, (a) => a.lotsToday).toFixed(2)} lot` : ''].filter(Boolean).join(' · ') || '0', 'contracts and lots copied')}
+    ${kpi('Copies today', `${sum(tg, (g) => g.copies.length - 1)}`, H ? `${H.pct}% landed this week` : `${tg.length} trade${tg.length === 1 ? '' : 's'} by the leader`)}
+    ${kpi('Guardrails', hit.length ? `${hit.length} locked` : lim.length ? 'All clear' : 'Not set', near.length ? `${near.length} near daily loss` : lim.length ? `${lim.length} account${lim.length === 1 ? '' : 's'} protected` : 'Set limits on Accounts', hit.length ? 'dn' : '')}
+  </div>
+  ${fams.map(([k, list, name, plat]) => { const ld = leads[k]; const rows = list.slice().sort((x, y) => (x.num === ld ? -1 : y.num === ld ? 1 : 0));
+    const fl = new Set(list.map((a) => a.firm));
+    return `<div class="ck-grp"><div class="ck-gh"><h3>${name}</h3><span class="muted">${ld ? '1 leader · ' : ''}${list.length - (ld ? 1 : 0)} follower${list.length - (ld ? 1 : 0) === 1 ? '' : 's'} · ${fl.size} firm${fl.size === 1 ? '' : 's'} · ${plat}</span></div>
+    <div class="ck-scroll"><table class="ck-t"><thead><tr><th></th><th>Account</th><th>Phase</th><th class="r">Balance</th><th>Last copy</th><th class="r">Today</th><th>Max size</th><th>Daily loss room</th><th>Status</th></tr></thead><tbody>
+    ${rows.map((a) => { const s = stOf(a, ld, miss), lg = D.groups.filter((g) => g.copies.some((c) => c.a === a.num)).pop(), lc = lg && lg.copies.find((c) => c.a === a.num);
+      const used = a.limit ? Math.min(1, a.used / a.limit) : 0, bc = used >= 1 ? 'x' : used >= 0.7 ? 'w' : '';
+      return `<tr class="${a.num === ld ? 'ck-lrow' : ''} ${s[0] === 'p' || s[0] === 'l' ? 'off' : ''}" data-a="${esc(a.num)}">
+        <td class="c-sw">${a.num === ld ? '<span class="ck-dot"></span>' : `<button type="button" class="cf-sw" role="switch" aria-checked="${!!a.copy}" aria-label="Copy to this account"></button>`}</td>
+        <td class="c-acc"><div class="ck-acc"><span class="cf-badge" style="background:${fcol(a.firm)}">${esc(fshort(a.firm))}</span><div><b>${nameHtml(a)}${a.num === ld ? '<span class="ck-lead">Leader</span>' : ''}</b><small>${esc(a.firm)} · ${fam(a)}</small></div></div></td>
+        <td class="c-ph"><span class="ck-ph ${a.phase}">${PH[a.phase][1]}</span></td>
+        <td class="r c-bal">${a.balance != null ? plain(a.balance) : '—'}</td>
+        <td class="c-pos">${lg ? `<span class="ck-pos ${lg.side === 'BUY' ? '' : 's'}">${esc(lg.sym)} ${lg.side === 'BUY' ? 'long' : 'short'} ${lc ? lc.lots : ''}</span><small class="ck-when">${lg.d === D.today ? hm(lg.t) : lg.d.slice(5).replace('-', '/')}${lc && a.num !== ld ? ` · ${lc.delay < 1 ? '<1' : lc.delay} s` : ''}</small>` : '<span class="ck-pos f">No copy yet</span>'}</td>
+        <td class="r c-pnl ${cls(a.today)}">${a.today ? money(a.today) : '$0'}</td>
+        <td class="c-x">${a.num === ld ? '<span class="muted small">Leader</span>' : `<span class="cf-step"><button type="button" data-st="-1" aria-label="Less">−</button><b>${a.size ?? '—'}</b><button type="button" data-st="1" aria-label="More">+</button></span>`}</td>
+        <td class="c-g"><div class="ck-g"><div class="ck-gb"><i class="${bc}" style="width:${a.limit ? Math.round(used * 100) : 0}%"></i></div><small>${a.limit ? (used >= 1 ? 'Limit hit' : `${plain(a.limit - a.used)} left of ${plain(a.limit)}`) : 'No limit set'}</small></div></td>
+        <td class="c-st"><span class="ck-st ${s[0]}"><i></i>${s[1]}${s[2] ? ` <em>· ${s[2]}</em>` : ''}</span></td></tr>`; }).join('')}
+    </tbody></table></div></div>`; }).join('')}
+  <div class="ck-low">
+    <div class="ck-card"><h3>Latest copies <small>Every trade, every account</small></h3>${recentG.length ? `<ul class="ck-feed">${recentG.map((g, i) => { const mx = Math.max(...g.copies.slice(1).map((c) => c.delay), 0);
+      return `<li style="animation-delay:${i * 0.06}s"><time>${g.d === D.today ? hm(g.t) : g.d.slice(5).replace('-', '/') + ' ' + hm(g.t)}</time><span>Leader <b>${g.side === 'BUY' ? 'buy' : 'sell'} ${esc(g.sym)}</b> · ${g.copies.length - 1} cop${g.copies.length === 2 ? 'y' : 'ies'}</span><span class="ms ${g.total < 0 ? 'dn' : ''}">${money(g.total)} · ${mx < 1 ? '<1' : mx} s</span></li>`; }).join('')}</ul>`
+      : '<p class="ck-none">No copied trades yet. When the leader trades, every copy lands here with how far behind it was.</p>'}</div>
+    <div class="ck-card"><h3>Guardrails <small>Today</small></h3><div class="ck-rails">${rails(V)}</div>
+      <div class="ck-reset"><span>Locked accounts open again at the reset</span><b id="ckReset2">${resetLeft()}</b></div></div>
+  </div>`;
+}
+function rails(V) {
+  const R = [], lim = V.filter((a) => a.limit), dd = V.filter((a) => a.ddAllow), ev = V.filter((a) => a.phase === 'ev' && a.target != null);
+  const bar = (n, p, c, s) => `<div class="ck-rail"><b>${n}</b><span>${Math.round(p * 100)}%</span><div class="ck-gb"><i style="width:${Math.min(100, p * 100)}%;background:${c}"></i></div><small>${s}</small></div>`;
+  if (lim.length) { const u = sum(lim, (a) => Math.min(a.used, a.limit)), t = sum(lim, (a) => a.limit), h = lim.filter((a) => a.used >= a.limit).length; R.push(bar('Daily loss used', u / t, u / t > 0.7 ? '#f5a524' : '#26c6a0', `${plain(u)} of ${plain(t)}${h ? ` · ${h} locked` : ''}`)); }
+  if (dd.length) { const w = dd.slice().sort((x, y) => x.ddLeft / x.ddAllow - y.ddLeft / y.ddAllow)[0], p = Math.max(0, 1 - w.ddLeft / w.ddAllow); R.push(bar('Drawdown used (worst)', p, p > 0.7 ? '#f0464b' : p > 0.4 ? '#f5a524' : '#26c6a0', `${w.mask} · ${plain(Math.max(0, w.ddLeft))} left`)); }
+  if (ev.length) { const p = sum(ev, (a) => Math.min(1, a.target)) / ev.length; R.push(bar('Evaluations to target', p, '#d9d9de', `${ev.filter((a) => a.target >= 1).length} of ${ev.length} passed`)); }
+  const S = D.rules.sessions, blk = SESS.filter(([k]) => !S[k]).map((s) => s[3]);
+  R.push(`<div class="ck-rail"><b>Sessions blocked</b><span>${blk.length}</span><small>${blk.length ? blk.join(', ') : 'None. Copies run in every session.'}</small></div>`);
+  return R.join('');
+}
+setInterval(() => { [$('#ckReset'), $('#ckReset2')].forEach((e) => { if (e) e.textContent = resetLeft(); }); }, 30000);
+document.addEventListener('click', (e) => {
+  if (!e.target.closest('#cfControl')) return;
+  if (e.target.closest('#ckPause')) {
+    const fol = VA().filter((a) => a.num !== ctlLeads.fut && a.num !== ctlLeads.mt5);
+    const v = fol.some((a) => a.copy) ? 0 : 1;
+    fol.forEach((a) => { a.copy = v; post('/copier/acct', { account: a.num, field: 'copy', value: !!v }); });
+    toast(v ? 'Copying to every follower again' : 'Paused every follower. Open trades stay.'); renderAll(); return;
+  }
+  const fb = e.target.closest('#ckFlat');
+  if (fb) {
+    if (!fb.classList.contains('arm')) { fb.classList.add('arm'); fb.textContent = 'Tap again to close all'; setTimeout(() => { fb.classList.remove('arm'); fb.textContent = 'Close all MT5'; }, 3000); return; }
+    fb.classList.remove('arm'); fb.textContent = 'Close all MT5';
+    (mt5Live ? mt5Live.channels : []).forEach((c) => post('/copier/cmd', { channel: c.channel, cmd: 'close_all' }));
+    toast('Close all sent. MT5 closes every copy in a few seconds.'); return;
+  }
+  const row = e.target.closest('tr[data-a]'); if (!row) return; const a = byNum[row.dataset.a];
+  if (e.target.closest('.cf-sw')) { setCopy(a, a.copy ? 0 : 1); return; }
+  const st = e.target.closest('[data-st]');
+  if (st) { const step = a.platform === 'MT5' ? 0.01 : 1; const cur = a.size ?? (a.platform === 'MT5' ? 0.1 : 1); const v = Math.max(step, +(cur + step * +st.dataset.st).toFixed(2)); setSize(a, a.size == null ? cur : v); row.querySelector('.cf-step b').textContent = a.size; }
+});
 
 /* ---------- ACCOUNTS ---------- */
 let groupBy = 'firm';
@@ -263,7 +372,7 @@ function accounts() {
   let open = {}; try { open = JSON.parse(localStorage.getItem('cfOpen') || '{}'); } catch (e) { open = {}; }
   $('#cfAcc').innerHTML = [...G.entries()].map(([k, as], gi) => {
     const on = as.filter((a) => a.copy).length, bal = as.filter((a) => a.balance != null);
-    const badgeBg = groupBy === 'firm' ? fcol(k) : groupBy === 'phase' ? ({ Evaluation: '#8fa8ff', Funded: '#26c6a0', 'Live money': '#ff7a3d' })[k] : '#d9d9de';
+    const badgeBg = groupBy === 'firm' ? fcol(k) : groupBy === 'phase' ? '#d9d9de' : '#d9d9de';
     const isOpen = open[groupBy + k] != null ? open[groupBy + k] : gi < 3;
     return `<details class="cf-firm" data-k="${esc(groupBy + k)}" ${isOpen ? 'open' : ''}><summary><span class="cf-badge" style="background:${badgeBg}">${esc(groupBy === 'firm' ? fshort(k) : k.slice(0, 2).toUpperCase())}</span>
       <div>${groupBy === 'firm' ? `<button type="button" class="cf-firmname" data-firmname="${esc(k)}" title="Rename this firm">${esc(k)}</button>` : `<b>${esc(k)}</b>`}<small>${as.length} account${as.length > 1 ? 's' : ''}</small></div>
@@ -355,31 +464,31 @@ const Studio = (function () {
     const g = GRPS[sel.group], dk = DAYS[sel.day];
     if (t === 'fleet' && g) {
       const d = new Date(g.t.slice(0, 10) + 'T12:00:00Z');
-      return { type: 'fleet', title: g.sym, sub: `${g.side === 'BUY' ? 'LONG' : 'SHORT'} · ${MON[d.getUTCMonth()].slice(0, 3).toUpperCase()} ${d.getUTCDate()}`, badge: sym(g.sym), big: g.total, label: `${g.copies.length} accounts · one click`, synced: true,
+      return { type: 'fleet', title: g.sym, sub: `${g.side === 'BUY' ? 'LONG' : 'SHORT'} · ${MON[d.getUTCMonth()].slice(0, 3).toUpperCase()} ${d.getUTCDate()}`, badge: sym(g.sym), big: g.total, label: `${g.copies.length} accounts · one click`, synced: !g.man,
         items: g.copies.map((c, i) => ({ tag: tagOf(byNum[c.a], i), v: c.net })) };
     }
     if (t === 'single' && g) {
       const c = g.copies[0], a = byNum[c.a];
-      return { type: 'single', title: a ? nm(a, hide).toUpperCase() : 'ACCOUNT', sub: `${g.sym} ${g.side === 'BUY' ? 'LONG' : 'SHORT'} · LEADER`, badge: sym(g.sym), big: c.net, label: `1 of ${g.copies.length} copies`, synced: true,
+      return { type: 'single', title: a ? nm(a, hide).toUpperCase() : 'ACCOUNT', sub: `${g.sym} ${g.side === 'BUY' ? 'LONG' : 'SHORT'} · LEADER`, badge: sym(g.sym), big: c.net, label: `1 of ${g.copies.length} copies`, synced: !g.man,
         rows: [['ENTRY', String(c.entry ?? '—')], ['SIZE', `${c.lots} ${a ? (a.platform === 'MT5' ? 'lot' : 'ct') : ''}`], ['COPIES', String(g.copies.length)], ['GROUP P&L', money(g.total)]] };
     }
     if (t === 'day' && dk) {
       const x = D.days[dk], d = new Date(dk + 'T12:00:00Z'), items = Object.entries(x.acc).filter(([n]) => byNum[n]).map(([n, v]) => ({ name: nm(byNum[n], hide), v })).sort((p, q) => q.v - p.v);
       const ng = D.groups.filter((z) => z.d === dk).length;
-      return { type: 'day', title: `${MON[d.getUTCMonth()].slice(0, 3).toUpperCase()} ${d.getUTCDate()}`, sub: `${DOW[d.getUTCDay()].toUpperCase()} · ${ng} TRADE${ng === 1 ? '' : 'S'}`, badge: 'D', big: x.v, label: `${items.length} accounts`, synced: true, items };
+      return { type: 'day', title: `${MON[d.getUTCMonth()].slice(0, 3).toUpperCase()} ${d.getUTCDate()}`, sub: `${DOW[d.getUTCDay()].toUpperCase()} · ${ng} TRADE${ng === 1 ? '' : 'S'}`, badge: 'D', big: x.v, label: `${items.length} accounts`, synced: !x.man, items };
     }
     if (t === 'risk') {
       const L = ACC.filter((a) => a.limit), h = L.filter((a) => a.used >= a.limit).length, fut = ACC.filter((a) => a.platform !== 'MT5');
       return { type: 'risk', title: 'RULES KEPT', sub: `TODAY · ${L.length} ACCOUNTS`, badge: '✓', big: 0, bigText: () => `${h} / ${L.length}`, label: 'daily loss limits hit',
-        items: L.map((a, i) => ({ tag: `${fshort(a.firm)} ${last2(a.num)}`, lp: a.used / a.limit })), foot: `${fut.length ? NF.format(sum(fut, (a) => a.lotsToday)) + ' CONTRACTS' : sum(ACC, (a) => a.lotsToday).toFixed(2) + ' LOTS'} · ${h ? h + ' PAUSED' : 'NONE PAUSED'}`, synced: true };
+        items: L.map((a, i) => ({ tag: `${fshort(a.firm)} ${last2(a.num)}`, lp: a.used / a.limit })), foot: `${fut.length ? NF.format(sum(fut, (a) => a.lotsToday)) + ' CONTRACTS' : sum(ACC, (a) => a.lotsToday).toFixed(2) + ' LOTS'} · ${h ? h + ' PAUSED' : 'NONE PAUSED'}`, synced: !D.manual };
     }
     if (t === 'firm') {
       const fs = firms().map((f) => ({ s: fshort(f.n), c: fcol(f.n), n: hide ? fname(f.n) : f.n, v: sum(f.a, (a) => a.month), k: f.a.length })).sort((p, q) => q.v - p.v);
-      return { type: 'rows', title: 'BY FIRM', sub: mname, badge: '$', big: sum(fs, (f) => f.v), label: `this month · ${fs.length} firms`, rows: fs, synced: true };
+      return { type: 'rows', title: 'BY FIRM', sub: mname, badge: '$', big: sum(fs, (f) => f.v), label: `this month · ${fs.length} firms`, rows: fs, synced: !D.manual };
     }
     if (t === 'pass') {
       const p = evs.filter((a) => a.target >= 1).length;
-      return { type: 'rows', title: 'EVALUATIONS', sub: mname, badge: '★', big: 0, bigText: (k) => `${Math.round(p * k)} / ${evs.length}`, label: 'passed', synced: true,
+      return { type: 'rows', title: 'EVALUATIONS', sub: mname, badge: '★', big: 0, bigText: (k) => `${Math.round(p * k)} / ${evs.length}`, label: 'passed', synced: !D.manual,
         rows: evs.map((a) => ({ s: fshort(a.firm), c: fcol(a.firm), n: nm(a, hide), pct: a.target, tag: a.target >= 1 ? 'PASSED' : Math.round(a.target * 100) + '%' })) };
     }
     if (t === 'payout') {
@@ -389,7 +498,7 @@ const Studio = (function () {
     if (t === 'equity') {
       const ds = DAYS.slice(0, 30).reverse(); let run = 0; const s = [0, ...ds.map((d) => (run += D.days[d].v))];
       let peak = s[0], dd = 0, a0 = 0, b0 = 0, pi = 0; s.forEach((v, i) => { if (v > peak) { peak = v; pi = i; } if (peak - v > dd) { dd = peak - v; a0 = pi; b0 = i; } });
-      return { type: 'equity', title: 'COMBINED', sub: `LAST ${ds.length} DAYS`, badge: '~', big: run, label: dd ? `max drawdown −$${NF.format(Math.round(dd))}` : 'no drawdown', series: s, dd: [a0, b0], synced: true };
+      return { type: 'equity', title: 'COMBINED', sub: `LAST ${ds.length} DAYS`, badge: '~', big: run, label: dd ? `max drawdown −$${NF.format(Math.round(dd))}` : 'no drawdown', series: s, dd: [a0, b0], synced: !D.manual };
     }
     return null;
   }
@@ -472,11 +581,11 @@ const Studio = (function () {
   };
 })();
 
-function renderAll() { desk(); live(); accounts(); rules(); }
+function renderAll() { control(); desk(); live(); accounts(); rules(); }
 firmStrip();
 renderAll();
 let first = location.hash.slice(1);
-if (!TABS.includes(first)) { try { first = sessionStorage.getItem('cfTab') || 'desk'; } catch (e) { first = 'desk'; } }
+if (!TABS.includes(first)) { try { first = sessionStorage.getItem('cfTab') || 'control'; } catch (e) { first = 'control'; } }
 show(first);
 addEventListener('hashchange', () => { const t = location.hash.slice(1); if (TABS.includes(t)) show(t); });
 })();

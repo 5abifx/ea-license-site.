@@ -105,8 +105,9 @@ module.exports = function pages(app, { page, trialDays, PRICE_TEXT, PAID_DAYS, T
       </ul>
       <h2>Why we use it</h2>
       <p>To run your account, check your license, match payments to your account, prevent abuse of free trials and contact you about your account. We do not sell your data or use it for advertising.</p>
-      <h2>Cookies</h2>
-      <p>We use a single cookie to keep you signed in. It is required for the site to work, so there is no cookie banner. The same cookie holds a random visitor number so we can count how many people open our pages and which link brought them (no IP address is stored and nothing is shared). We do not use advertising or third-party tracking cookies.</p>
+      <h2 id="cookies">Cookies</h2>
+      <p>We use one cookie to keep you signed in. It is required for the site to work. The same cookie holds a random visitor number so we can count how many people open our pages and which link brought them (no IP address is stored and nothing is shared). We do not use advertising or third-party tracking cookies.</p>
+      <p>One cookie is optional: if you came through someone's referral link and you choose <strong>Accept all</strong> in the cookie box, we remember who referred you for the referral period so they get credit. Choose <strong>Reject non-essential</strong> and it is not kept. A small cookie remembers your choice. To change it, clear this site's cookies and the box shows again.</p>
       <p>To keep bots out, the sign-up form (and the sign-in form after a few wrong passwords) may show a quick check by Cloudflare Turnstile. It does not track you for advertising.</p>
       <h2>Payments</h2>
       <p>Payments are handled by Stripe (or the payment provider you choose at checkout), under their own privacy policy. We do not see or store your card details.</p>
