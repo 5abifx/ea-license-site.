@@ -29,5 +29,6 @@
   { "id": "2026-11-30-video-trim", "name": "Trim your video", "line": "Pick which part of your video plays behind a card", "link": "/journal/studio", "icon": "video" },
   { "id": "2026-12-03-cot-report", "name": "COT report on your Desk", "line": "See what big funds did this week, in plain words", "link": "/journal/desk#cot", "icon": "chart" },
   { "id": "2026-12-03-monthly-recap", "name": "Monthly recap", "line": "Your month as a story: best trades, wins, fixes", "link": "/journal/recap", "icon": "star" },
-  { "id": "2026-12-03-copier-desk", "name": "Copier Desk", "line": "Accounts by firm and phase, limits, bulk cards", "link": "/copier", "icon": "split" }
+  { "id": "2026-12-03-copier-desk", "name": "Copier Desk", "line": "Accounts by firm and phase, limits, bulk cards", "link": "/copier", "icon": "split" },
+  { "id": "2026-12-03-notifications", "name": "Notifications", "line": "Your recap and reminders wait under the bell", "icon": "spark" }
 ]
