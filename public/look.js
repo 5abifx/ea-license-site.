@@ -238,8 +238,18 @@
     root.style.setProperty('--danger', S.neg); root.style.setProperty('--danger-rgb', N.join(','));
     root.classList.add('pl-own');
   }
+  // every change goes out as 'look:change' (window) so the side cards, the 3D garage car and paint follow at once,
+  // without a reload. window.__LOOK always holds what is on screen now.
+  const key = (o) => JSON.stringify(Object.keys(o || {}).sort().map((k) => [k, o[k]]));
+  let prevS = Object.assign({}, S);
+  function announce() {
+    if (key(S) === key(prevS)) return;
+    const prev = prevS; prevS = Object.assign({}, S); window.__LOOK = Object.assign({}, S);
+    try { window.dispatchEvent(new CustomEvent('look:change', { detail: { look: Object.assign({}, S), prev } })); } catch (e) { /* old browser */ }
+  }
   async function apply(next) {
     if (next) S = Object.assign({}, DEF, S, next);
+    announce();
     plColours();
     if (!VALID.has(S.bg)) S.bg = 'none';
     root.classList.toggle('calm', !!S.calm);
@@ -258,6 +268,21 @@
   }
   root.classList.toggle('lk', S.bg !== 'none');   // before first paint: drop the solid page colour at once
   apply();
+  window.__LOOK = Object.assign({}, S);
+
+  // Changed on another device (or another tab)? Each page switch brings the saved choice from the server
+  // (window.__LOOK in the new page): apply it straight away instead of waiting for a full reload.
+  // 'at' = when the server saved it. A page fetched just before this device's own save lands still carries the older
+  // copy: only a copy newer than anything this device has seen is applied, so a quick change is never undone.
+  let seen = +S.at || 0;
+  addEventListener('swap:load', () => {
+    const w = window.__LOOK; window.__LOOK = Object.assign({}, S);
+    if (!w || typeof w !== 'object' || !(+w.at > seen)) return;
+    seen = +w.at;
+    if (key(Object.assign({}, w, { at: 0 })) !== key(Object.assign({}, S, { at: 0 }))) { S = Object.assign({}, DEF, w); apply(); } else S.at = seen;
+  });
+  // the picker tells us what it saved
+  document.addEventListener('look:saved', (e) => { const a = e.detail && +e.detail.at; if (a > seen) { seen = a; S.at = a; } });
 
   window.LOOK = { get state() { return Object.assign({}, S); }, apply, LIVE, PHOTO, METAL, MATTE, metalFill, accentOf, drawBG, saveUpload, useFile, readUpload, hex2, CR, get measured() { return last_; } };
 })();

@@ -5,7 +5,12 @@
 (function () {
   // version tag of this script (?v=build), passed on to the 3D garage so a new build never plays an old copy
   var sc0 = document.currentScript, VER = sc0 && sc0.src.indexOf('?') > -1 ? sc0.src.slice(sc0.src.indexOf('?')) : '';
-  if (!matchMedia('(min-width: 1200px) and (pointer: fine)').matches) return;
+  // only on a computer window 1200px+ wide. A window opened smaller and made bigger later (or a laptop moved to a big
+  // monitor) gets the columns the moment it is wide enough, no reload needed.
+  var PC = matchMedia('(min-width: 1200px) and (pointer: fine)');
+  if (PC.matches) boot();
+  else if (PC.addEventListener) PC.addEventListener('change', function grow() { if (PC.matches) { PC.removeEventListener('change', grow); boot(); } });
+  function boot() {
   // while the page is scrolling the slow globe / garage spins pause, so the scroll itself stays smooth
   window.__scBusy = 0;
   ['scroll', 'wheel'].forEach(function (ev) { addEventListener(ev, function () { window.__scBusy = performance.now(); }, { passive: true, capture: true }); });
@@ -42,7 +47,14 @@
   document.addEventListener('click', function (e) { if (e.target.closest && e.target.closest('.sup-hide')) setTimeout(corner, 0); }, true);
   function mode() { root.classList.toggle('sc-wide', wide.matches && sidePref !== 'slide'); fit(); }
   mode(); wide.addEventListener && wide.addEventListener('change', mode);
-  addEventListener('look:side', function (e) { sidePref = e.detail; mode(); });
+  // Customize > Layout / Car: applies at once (public/look.js sends 'look:change' on every change)
+  addEventListener('look:change', function (e) {
+    var l = e.detail.look, p = e.detail.prev || {};
+    var want = l.side || (screen.width >= 1920 ? 'pin' : 'slide');
+    if (want !== sidePref) { sidePref = want; mode(); }
+    if (l.car !== p.car) newCar(); else if (l.paint !== p.paint && GAR && GAR.setPaint) GAR.setPaint(l.paint);
+  });
+  var GAR = null, newCar = function () {};
   var fitT = 0; addEventListener('resize', function () { clearTimeout(fitT); fitT = setTimeout(fit, 80); });
   addEventListener('swap:load', fit);
 
@@ -344,7 +356,18 @@
     // so switching pages stays smooth, then fade it in
     // wait while the journal P&L intro is on screen so it stays smooth
     var go = function () { if (document.querySelector('.plx')) { setTimeout(go, 400); return; } go2(); };
-    var go2 = function () { import('/side/garage.js' + VER).then(function (m) { m.default(R.querySelector('.sc-garage')); }).catch(function () { R.querySelector('.sc-garage').remove(); }); };
+    var go2 = function () {
+      var card = R.querySelector('.sc-garage'); if (!card) return;
+      import('/side/garage.js' + VER).then(function (m) { if (card.isConnected) GAR = m.default(card); }).catch(function () { card.remove(); });
+    };
+    // another car picked in Customize: take the old one out of the garage and roll the new one in
+    newCar = function () {
+      var old = R.querySelector('.sc-garage'); if (!old) return;
+      if (GAR && GAR.dispose) GAR.dispose();
+      GAR = null;
+      var card = el('div', 'sc-card sc-garage', '<canvas aria-label="3D car you can turn"></canvas><span class="sc-hint"></span>');
+      old.replaceWith(card); go2();
+    };
     var idle = function () { setTimeout(function () { (window.requestIdleCallback || function (f) { setTimeout(f, 1); })(go, { timeout: 2500 }); }, 700); };
     var start = function () { if (document.readyState === 'complete') idle(); else addEventListener('load', idle, { once: true }); };
     if ('IntersectionObserver' in window) { var io = new IntersectionObserver(function (es) { if (es.some(function (e) { return e.isIntersecting; })) { io.disconnect(); start(); } }); io.observe(g); } else start();
@@ -371,4 +394,5 @@
     gallery(); addEventListener('gallery:change', gallery); drawFocus(); focusEvents(); (function g() { if (document.querySelector('.plx')) setTimeout(g, 400); else globe(); })(); right();
     window.dispatchEvent(new CustomEvent('side:ready'));
   }).catch(function () {});
+  }
 })();
