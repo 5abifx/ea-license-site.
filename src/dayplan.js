@@ -183,7 +183,7 @@ module.exports = (app, { db, page, flash, requireUser, requireAdmin }) => {
     const prev = new Date(Date.parse(day + 'T12:00:00Z') - 864e5).toISOString().slice(0, 10), next = new Date(Date.parse(day + 'T12:00:00Z') + 864e5).toISOString().slice(0, 10);
     return `<div class="dp-top">
       <div class="dp-days"><a class="dp-arrow" href="/journal/day?tab=${tab}&d=${prev}" aria-label="Day before">‹</a><span>${day === t ? 'Today · ' : ''}${esc(dayName(day))}</span>${day < t ? `<a class="dp-arrow" href="/journal/day?tab=${tab}&d=${next}" aria-label="Next day">›</a>` : ''}</div>
-      <nav class="dp-seg" aria-label="Day plan"><a href="${q('pre')}"${tab === 'pre' ? ' class="on" aria-current="page"' : ''}>Pre-market</a><a href="${q('post')}"${tab === 'post' ? ' class="on" aria-current="page"' : ''}>Post-market</a><a href="/journal/day?tab=history"${tab === 'history' ? ' class="on" aria-current="page"' : ''}>History</a></nav>
+      <nav class="dp-seg" aria-label="Day plan"><a href="/journal/day?d=${day}">Calendar</a><a href="${q('pre')}"${tab === 'pre' ? ' class="on" aria-current="page"' : ''}>Pre-market</a><a href="${q('post')}"${tab === 'post' ? ' class="on" aria-current="page"' : ''}>Post-market</a><a href="/journal/day?tab=history"${tab === 'history' ? ' class="on" aria-current="page"' : ''}>History</a></nav>
     </div>`;
   }
 
@@ -443,3 +443,6 @@ module.exports = (app, { db, page, flash, requireUser, requireAdmin }) => {
 
   return { score, tagTrade, leg };
 };
+module.exports.score = score;
+module.exports.tagTrade = tagTrade;
+module.exports.leg = leg;

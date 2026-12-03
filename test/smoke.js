@@ -1124,6 +1124,30 @@ function client(base, ip) {
       assert.equal((await admin.get('/mentor/plans')).status, 200);
     }
 
+    // Planner: calendar, session page (Insights links), new plans, look back, trade plan flow
+    {
+      r = await admin.get('/journal/day');
+      assert.equal(r.status, 200); assert.match(r.text, /pl-cal|Planner/);
+      for (const q of ['?s=london', '?s=ny&habit=revenge', '?habit=overtrade', '?s=all']) assert.equal((await admin.get('/journal/day' + q)).status, 200, q);
+      assert.equal((await admin.get('/journal/day/new')).status, 200);
+      assert.equal((await admin.get('/journal/day/new?k=session&s=london')).status, 200);
+      assert.equal((await admin.get('/journal/day/new?k=week')).status, 200);
+      r = await admin.post('/journal/day/period', { k: 'session', session: 'london', symbol: 'xauusd', bias: 'short', thesis: 'sell the open', idea: 'retest', e: '2650.12', s_: '2656', t: '2630' });
+      assert.equal(r.status, 200);
+      const pp = db.prepare("SELECT * FROM period_plans WHERE kind = 'session' AND session = 'london'").get();
+      assert.ok(pp); assert.equal(pp.symbol, 'XAUUSD'); assert.equal(JSON.parse(pp.plan).e, 2650.12);
+      r = await admin.post('/journal/day/period', { k: 'week', thesis: 'gold range week' });
+      assert.ok(db.prepare("SELECT 1 FROM period_plans WHERE kind = 'week'").get());
+      assert.match((await admin.get(`/journal/day/p/${pp.id}`)).text, /sell the open/);
+      r = await admin.post(`/journal/day/p/${pp.id}/review`, { market: 'A', lesson: 'waited' });
+      assert.match(db.prepare('SELECT review FROM period_plans WHERE id = ?').get(pp.id).review, /waited/);
+      r = await admin.post('/journal/day/rule', { s: 'london', rule: 'wait15' });
+      assert.equal(r.status, 200);
+      r = await admin.get('/journal/plan');
+      assert.equal(r.status, 200); assert.match(r.text, /plan-form/);
+      assert.equal((await admin.get('/journal/plan?fill=none')).status, 200);
+    }
+
     console.log('All smoke tests passed');
   } finally {
     server.close();
