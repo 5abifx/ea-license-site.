@@ -25,6 +25,7 @@ module.exports = function pages(app, { page, trialDays, PRICE_TEXT, PAID_DAYS, T
         ['What happens when the trial ends?', `The EA stops opening trades on your account. To keep using it, pick a plan on the <a href="/pricing">pricing page</a> (from ${esc(PRICE_TEXT)}) and we reactivate your license.`],
         ['Can I get a second free trial?', 'No. Each MT5 account number can only be used for one free trial, even with a different email.'],
       ] : []),
+      ['Why is it called 5ABI.FX?', '5ABI is said "Punjabi": panj means five and aab means water, so Punjab is the land of five rivers. That is why many traders know us as Punjabi FX. Same site, same tools.'],
       ['Is there a free plan?', 'Yes. The Free plan lets you log trades by hand or import a CSV file, with the calendar, basic stats and share cards on 1 account. Paid plans add auto-sync from MT5, NinjaTrader 8 and Quantower, Insights, the Desk and Live screen.'],
       ['Which platforms does the Trade Journal work with?', 'MetaTrader 5, NinjaTrader 8 and Quantower. Each has its own small add-on on My Tools and they all use the same journal key. You can also log trades by hand or import a CSV file from any platform.'],
       ['Does MT5 have to stay open for the journal?', 'Only for trades to arrive live. When you open MT5 again, the Journal EA also sends every trade closed while it was off (up to a year back), so nothing is missed. A VPS is not needed for the journal.'],
