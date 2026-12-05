@@ -2480,3 +2480,47 @@ details.tdet[open] > summary { margin-bottom: 14px; }
   .acct small, .acct b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .ov-v .ov-cmp { display: block; margin-top: 4px; }
 }
+
+/* ---------- trade rows (day panel + Recent trades): MT5 History style ---------- */
+.tl-bar { display: flex; align-items: center; gap: 8px; margin: 2px 0 6px; }
+.tl-date { flex: 1; min-width: 0; display: inline-flex; align-items: center; justify-content: center; gap: 7px; padding: 7px 12px; border-radius: 999px;
+  background: rgba(255,255,255,.04); border: 1px solid rgba(255,255,255,.09); font-family: var(--mono); font-size: 12.5px; color: var(--text); white-space: nowrap; }
+.tl-date svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.4; opacity: .8; }
+.tl-pill { display: inline-block; padding: 4px 10px; border-radius: 999px; font-family: var(--mono); font-size: 12px; font-weight: 700; white-space: nowrap;
+  border: 1px solid rgba(255,255,255,.14); background: rgba(255,255,255,.04); color: var(--text); }
+.tl-pill.pos { color: #26c6a0; border-color: rgba(38,198,160,.45); background: rgba(38,198,160,.10); }
+.tl-pill.neg { color: #f0464b; border-color: rgba(240,70,75,.45); background: rgba(240,70,75,.10); }
+.tl-pill.big { padding: 7px 14px; font-size: 13px; }
+.tl-sub { font-size: 11.5px; color: var(--muted); margin: 0 2px 6px; }
+.tl-day { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 8px -6px 2px; padding: 7px 10px; border-radius: 10px;
+  background: rgba(255,255,255,.035); font-family: var(--mono); font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.tl-day:first-child { margin-top: 4px; }
+.tl-row { position: relative; display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 9px 4px 9px 14px;
+  color: var(--text); text-decoration: none; border-bottom: 1px solid rgba(255,255,255,.05); border-radius: 8px; transition: background .15s; }
+.tl-row:last-child { border-bottom: 0; }
+.tl-row:hover { background: rgba(255,255,255,.035); }
+.tl-row::before { content: ""; position: absolute; left: 2px; top: 10px; bottom: 10px; width: 3px; border-radius: 3px; background: #8a8a94; }
+.tl-row.win::before { background: #26c6a0; box-shadow: 0 0 10px rgba(38,198,160,.45); }
+.tl-row.loss::before { background: #f0464b; box-shadow: 0 0 10px rgba(240,70,75,.4); }
+.tl-l, .tl-r { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.tl-r { align-items: flex-end; text-align: right; flex-shrink: 0; }
+.tl-sym { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+.tl-sym b { font-size: 14px; font-weight: 700; letter-spacing: -.01em; }
+.tl-tag { display: inline-block; padding: 1px 5px; border-radius: 4px; font-family: var(--mono); font-size: 9.5px; font-weight: 700; letter-spacing: .04em; line-height: 1.5;
+  background: rgba(255,255,255,.07); color: #c9c9d1; }
+.tl-tag.buy { background: rgba(38,198,160,.14); color: #26c6a0; }
+.tl-tag.sell { background: rgba(240,70,75,.14); color: #f0464b; }
+.tl-tag.tp { background: rgba(38,198,160,.10); color: #7fe3c9; box-shadow: inset 0 0 0 1px rgba(38,198,160,.35); }
+.tl-tag.sl { background: rgba(240,70,75,.10); color: #ff8f92; box-shadow: inset 0 0 0 1px rgba(240,70,75,.35); }
+.tl-tag.be { color: #e8e8ee; box-shadow: inset 0 0 0 1px rgba(255,255,255,.22); }
+.tl-tag.part { background: rgba(245,165,36,.12); color: #f5a524; }
+.tl-tag.plan { background: rgba(255,90,31,.13); color: #ff7a3d; }
+.tl-meta, .tl-px { font-family: var(--mono); font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tl-acct, .tl-setup { font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tl-setup { color: #b7b7c0; }
+.tl-r b { font-family: var(--mono); font-size: 14.5px; font-weight: 700; }
+.rc-recent .tl-list { margin-top: 6px; }
+.day-panel .tl-meta { white-space: normal; }
+@media (min-width: 1101px) {
+  .rc-recent .tl-list { flex: 1 1 0; height: 0; min-height: 260px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: rgba(255,255,255,.18) transparent; padding-right: 4px; }
+}
