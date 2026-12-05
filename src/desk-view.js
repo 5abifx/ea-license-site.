@@ -46,7 +46,7 @@ function heroHtml(h, { cur, shareHref }) {
 }
 
 // ---------- recap: this week, last session, recent trades ----------
-function recapHtml(R, { money, mask }) {
+function recapHtml(R, { money, mask, list }) {
   if (!R) return '';
   const W = R.week, S = R.session;
   const mx = Math.max(1, ...W.days.map((d) => Math.abs(d.net)));
@@ -98,8 +98,8 @@ function recapHtml(R, { money, mask }) {
     </section>
     </div>
     <section class="card rc-recent"><div class="row between"><span class="kicker">Recent trades</span><a class="small" href="#cal">Calendar ›</a></div>
-      <ul>${R.recent.map((t) => `<li><a href="/journal/${t.id}"><span class="rc-sym"><i class="${t.side === 'SELL' ? 'down' : 'up'}">${t.side === 'SELL' ? '↘' : '↗'}</i><b>${esc(t.symbol)}</b><small>${t.setup ? esc(t.setup) : mask(t)}${t.r !== null ? ` · ${rTxt(t.r)}` : ''}</small></span>
-        <span class="rc-val"><b class="${cls(t.net)}">${money(t.net)}</b><small>${esc(t.close_time.slice(5, 10).replace('-', '/'))} ${esc(t.close_time.slice(11, 16))}</small></span></a></li>`).join('')}</ul>
+      ${list ? `<div class="tl-list">${list}</div>` : `<ul>${R.recent.map((t) => `<li><a href="/journal/${t.id}"><span class="rc-sym"><i class="${t.side === 'SELL' ? 'down' : 'up'}">${t.side === 'SELL' ? '↘' : '↗'}</i><b>${esc(t.symbol)}</b><small>${t.setup ? esc(t.setup) : mask(t)}${t.r !== null ? ` · ${rTxt(t.r)}` : ''}</small></span>
+        <span class="rc-val"><b class="${cls(t.net)}">${money(t.net)}</b><small>${esc(t.close_time.slice(5, 10).replace('-', '/'))} ${esc(t.close_time.slice(11, 16))}</small></span></a></li>`).join('')}</ul>`}
     </section>
   </div>`;
 }

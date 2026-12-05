@@ -13,6 +13,7 @@ const overview = require('./overview');
 const TP = require('./tradeplans');
 const LT = require('./logtrade');
 const RV = require('./review-view');
+const TR = require('./trade-rows');
 const express = require('express');
 const { esc, fmtDate } = require('./views');
 // setup tag chips (members-only): one shape and one target, any number of levels and confluences
@@ -269,7 +270,7 @@ module.exports = function registerJournal(app, { db, page, flash, requireUser, i
     const latest = db.prepare(`SELECT MAX(close_time) AS t FROM journal_trades WHERE ${where}`).get(...args).t;
     const month = /^\d{4}-(0[1-9]|1[0-2])$/.test(req.query.month || '') ? req.query.month
       : (latest || new Date().toISOString()).slice(0, 7);
-    const trades = db.prepare(`SELECT id, account_number, symbol, side, lots, net, r, open_time, close_time, balance_after, setup, currency, broker, still_open
+    const trades = db.prepare(`SELECT id, account_number, symbol, side, lots, net, r, open_time, close_time, balance_after, setup, currency, broker, still_open, entry, exit, sl, tp, digits
         FROM journal_trades WHERE ${where} AND substr(close_time, 1, 7) = ? ORDER BY close_time`).all(...args, month);
     TP.match(db, u);
     const plans = plansByTrade(u.id);
@@ -348,16 +349,15 @@ module.exports = function registerJournal(app, { db, page, flash, requireUser, i
     }).join('');
 
     // one hidden panel per trading day; the calendar shows the picked one
+    const rowOpts = { money: (v) => money(v, cur),
+      acct: (t) => (!sel && liveAccts.length > 1 ? `${aBy[t.account_number] ? statusTag(aBy[t.account_number]) : ''}${priv(`${esc(t.broker || 'Account')} · ${esc(t.account_number)}`, `Account ••${esc(String(t.account_number).slice(-2))}`)}` : ''),
+      extra: (t) => (plans[t.id] ? '<span class="tl-tag plan" title="Matched a trade plan">Plan</span>' : '') };
     const panels = dayKeys.map((d) => {
       const l = days[d], s = sum(l), wd = DOW[(new Date(d + 'T00:00:00Z').getUTCDay() + 6) % 7];
       return `<div class="dayp" data-day="${d}"${d === pickDay ? '' : ' hidden'}>
-        <h3>${wd} ${Number(d.slice(8))} ${esc(monthName.split(' ')[0])}</h3>
-        <p class="muted">${l.length} trade${l.length > 1 ? 's' : ''} · <strong class="${cls(s)}">${money(s, cur)}</strong></p>
-        <div class="dayp-scroll"><table><tbody>${l.map((t) => `<tr>
-          <td class="muted">${esc(t.close_time.slice(11, 16))}</td>
-          <td><strong>${esc(t.symbol)}</strong> ${esc(t.side)} ${t.lots ?? ''}${t.still_open ? ' <span class="muted small" title="Partial booked, the rest of the position is still running">· partial, still open</span>' : ''}${!sel && liveAccts.length > 1 ? `<br><span class="muted small">${aBy[t.account_number] ? statusTag(aBy[t.account_number]) : ''}${priv(`${esc(t.broker || 'Account')} · ${esc(t.account_number)}`, `Account ••${esc(String(t.account_number).slice(-2))}`)}</span>` : ''}${t.setup ? `<br><span class="muted small">${esc(t.setup)}</span>` : ''}${planTag(plans[t.id])}</td>
-          <td class="right"><span class="${cls(t.net)}">${money(t.net)}</span><br><a class="small" href="/journal/${t.id}">Open ›</a></td></tr>`).join('')}
-        </tbody></table></div></div>`;
+        <div class="tl-bar"><span class="tl-date"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="3" width="12" height="11" rx="2"/><path d="M2 6.5h12M5.5 1.5v3M10.5 1.5v3"/></svg>${TR.dayLabel(d, today)}</span><b class="tl-pill big ${cls(s)}">${money(s, cur)}</b></div>
+        <div class="tl-sub">${l.length} trade${l.length > 1 ? 's' : ''} · ${l.filter((t) => t.net > 0).length} won</div>
+        <div class="dayp-scroll tl-list">${l.slice().reverse().map((t) => TR.row(t, rowOpts)).join('')}</div></div>`;
     }).join('');
 
     // insights strip: last 90 days of the shown accounts; the full page is /journal/insights
@@ -399,7 +399,9 @@ module.exports = function registerJournal(app, { db, page, flash, requireUser, i
     // recap: the week of the latest trade, the last session, recent trades
     const recent = latest ? desk.prepRows(db.prepare(`SELECT ${DESK_COLS} FROM journal_trades WHERE ${where} ORDER BY close_time DESC LIMIT 300`).all(...args).reverse()) : [];
     const multi = !sel && liveAccts.length > 1;
-    const recapHtml = deskView.recapHtml(desk.recap(recent), { money: (v) => money(v, cur), mask: (t) => (multi ? priv(esc(t.account_number), maskNum(t.account_number)) : esc(t.side)) });
+    const recentRows = latest ? db.prepare(`SELECT id, account_number, broker, symbol, side, lots, net, open_time, close_time, setup, still_open, entry, exit, sl, tp, digits FROM journal_trades WHERE ${where} ORDER BY close_time DESC LIMIT 8`).all(...args) : [];
+    const recentList = TR.grouped(recentRows, { ...rowOpts, today });
+    const recapHtml = deskView.recapHtml(desk.recap(recent), { money: (v) => money(v, cur), mask: (t) => (multi ? priv(esc(t.account_number), maskNum(t.account_number)) : esc(t.side)), list: recentList });
     // prop firm desk: accounts with rules
     const dk = deskCards(u, sel ? (sel.ended ? [] : [sel]) : sc.activeAccts, cur, (a) => `/journal/insights?tab=prop&account=${encodeURIComponent(a.account_number)}`);
     const deskHtml = !sc.activeAccts.length ? '' : dk.some((x) => x.has)
