@@ -253,7 +253,8 @@ html.calm .app-body :not(.plx, .plx *) { transition-duration: .12s !important; }
 @media (max-width: 720px) {
   .app-body .accts.ad { height: 60px; gap: 2px; margin-bottom: 10px; }
   .app-body .ad .acct { max-width: 150px; padding: 3px 6px 5px; }
-  .app-body .ad .acct > small { max-width: 140px; font-size: 10.5px; }
+  .app-body .ad .acct > small { max-width: 100%; font-size: 10.5px; white-space: nowrap; }
+  .app-body .ad .acct > b { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .app-body .ad .acct.cur > b { font-size: 17px; }
   .ad-arr { width: 26px; height: 26px; font-size: 18px; }
 }
@@ -540,3 +541,10 @@ html.calm .app-body :not(.plx, .plx *) { transition-duration: .12s !important; }
 /* account dial: the part under it changes in place (public/acct-dial.js), the new part rises in */
 .accts.ad ~ .ad-in { animation: adIn .38s cubic-bezier(.2,.8,.2,1) both; }
 @keyframes adIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+/* account status + hide: folded behind a small "Manage account" pill so they don't sit on the front of the journal */
+.acct-more { position: relative; display: flex; flex-direction: column; align-items: flex-end; }
+.acct-more > summary { list-style: none; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px; border-radius: 999px;
+  font-size: 12px; color: var(--muted); border: 1px solid rgba(255,255,255,.1); background: rgba(255,255,255,.03); user-select: none; }
+.acct-more > summary::-webkit-details-marker { display: none; }
+.acct-more > summary:hover, .acct-more[open] > summary { color: var(--text); background: rgba(255,255,255,.07); }
+.acct-more-in { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px 12px; margin-top: 8px; }
