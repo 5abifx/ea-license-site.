@@ -27,7 +27,7 @@
       if (!svg.dataset.hl) show(svg, parts.find((p) => m >= p.f && m < p.t));
     });
   };
-  tick(); setInterval(tick, 30000);
+  tick(); const iv = setInterval(() => { if (!card.isConnected) clearInterval(iv); else tick(); }, 30000);   // stops once an account switch replaces it
   const light = (svg, side, k) => {
     if (k) svg.dataset.hl = k; else delete svg.dataset.hl;
     svg.querySelectorAll('[data-z]').forEach((el) => el.classList.toggle('lit', el.getAttribute('data-z') === k));

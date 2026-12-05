@@ -38,7 +38,8 @@
       el.classList.toggle('soon', d > 0 && d < 30 * 60000);
     });
   }
-  tick(); setInterval(tick, 20000);
+  const anchor = $('tm-sess') || document.querySelector('.tm');   // stops once an account switch replaces the Desk
+  tick(); const iv = setInterval(() => { if (anchor && !anchor.isConnected) clearInterval(iv); else tick(); }, 20000);
 
   // ---------- live market: TradingView's free chart widget for the trader's most traded instruments ----------
   const tv = $('tm-tv');

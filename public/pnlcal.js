@@ -35,6 +35,7 @@
     var monday = function (t) { return t - ((new Date(t).getUTCDay() + 6) % 7) * DAY; };
     var tip = function (t) { var r = D[iso(t)]; return new Date(t).getUTCDate() + ' ' + MON[new Date(t).getUTCMonth()] + (r ? ': ' + money(r[0]) + ', ' + r[1] + ' trade' + (r[1] > 1 ? 's' : '') : ': no trades'); };
 
+    var rise = Date.now() - (window.__acctSwitchAt || 0) < 4000;
     function draw() {
       var d = new Date(at), y = d.getUTCFullYear(), mo = d.getUTCMonth(), a0, a1, label, body = '';
       if (view === 0) {   // one continuous strip of weeks (Mon-Fri rows); phones split it into two halves so squares stay big
@@ -95,7 +96,12 @@
       box.querySelector('.pc-body').innerHTML = body;
       box.querySelector('.pc-lbl').textContent = 'P&L · ' + label;
       box.querySelector('.pc-tot').className = 'pc-tot ' + cls(T.t);
-      box.querySelector('.pc-tot').textContent = T.d ? money(T.t) : '–';
+      var tot = box.querySelector('.pc-tot');
+      if (rise && T.d && T.t) {   // just switched account on the dial (public/acct-dial.js): the total counts up once
+        rise = false; var t0 = performance.now();
+        (function step(now) { var q = Math.min(1, (now - t0) / 900); tot.textContent = money(T.t * (1 - Math.pow(2, -10 * q))); if (q < 1) requestAnimationFrame(step); else tot.textContent = money(T.t); })(t0);
+      } else tot.textContent = T.d ? money(T.t) : '–';
+      rise = false;
       box.querySelector('.pc-sub').textContent = T.d ? T.g + ' of ' + T.d + ' days green · ' + T.n + ' trades' : 'No trades';
       box.querySelector('.pc-vn').textContent = VIEWS[view];
       box.querySelector('.pc-dn').textContent = label;

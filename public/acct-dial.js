@@ -30,21 +30,65 @@
       prev.disabled = L < 5 && cur === 0; next.disabled = L < 5 && cur === L - 1;
       bar.classList.toggle('moved', cur !== on);
     }
-    // Journal and Desk: turning the dial loads that account in place, everything from the dial down to the
-    // [data-live-end] marker, without leaving the page. The page's own net P&L number then counts up (public/hero.js);
-    // the full-screen loading screen stays a once-per-visit thing.
-    var end = null, wait = 0;   // the marker is found on first use: this script runs before the rest of the page is parsed
+    // Journal and Desk: turning the dial loads that account in place. Only the part under the dial changes (down to the
+    // [data-live-end] marker): the dial, menu and scroll stay still, the old part dims, the new one rises in and its
+    // net P&L counts up (public/hero.js, public/pnlcal.js). Pages are fetched the moment the dial turns and kept 30 s,
+    // and the accounts next to the current one are fetched when a finger or mouse reaches the dial, so a switch is quick.
+    var end = null, wait = 0, want = '', cache = {};
     function findEnd() { return (end = end || (bar.parentNode && bar.parentNode.querySelector('[data-live-end]'))); }
-    // the page swaps in place (public/swap.js keeps the top bar, menu and scroll)
+    function page(href) {
+      var c = cache[href];
+      if (c && Date.now() - c.t < 30000) return c.p;
+      var p = fetch(href, { credentials: 'same-origin' }).then(function (r) { if (!r.ok) throw 0; return r.text(); });
+      cache[href] = { t: Date.now(), p: p };
+      p.catch(function () { delete cache[href]; });
+      return p;
+    }
+    var near = false;
+    function warm() {   // the accounts either side, once
+      if (near || !findEnd()) return; near = true;
+      [cur - 1, cur + 1].forEach(function (i) { var x = items[(i + items.length) % items.length]; if (x && x !== items[on]) page(x.getAttribute('href')); });
+    }
+    var ONCE = {}; (window.__SWAP_ONCE || []).forEach(function (p) { ONCE[p] = 1; });
+    var pth = function (u) { try { return new URL(u, location.href).pathname; } catch (e) { return u; } };
     function load() {
       var a = items[cur], href = a.getAttribute('href'); if (cur === on || !findEnd()) return;
-      window.__acctSwitch = 1;   // public/hero.js on the new page counts its P&L number up from 0
-      if (window.swapGo) window.swapGo(href); else location.href = href;
+      want = href;
+      var olds = []; for (var n = bar.nextElementSibling; n && n !== end; n = n.nextElementSibling) { olds.push(n); n.classList.add('ad-ld'); }
+      page(href).then(function (html) {
+        if (want !== href) return;   // turned on again meanwhile
+        var doc = new DOMParser().parseFromString(html, 'text/html'), nb = doc.querySelector('.accts'), ne = doc.querySelector('[data-live-end]');
+        if (!nb || !ne) throw 0;
+        var frag = [], n2;
+        for (n2 = nb.nextElementSibling; n2 && n2 !== ne; n2 = n2.nextElementSibling) frag.push(n2);
+        window.__acctSwitch = 1; window.__acctSwitchAt = Date.now();
+        olds.forEach(function (o) { if (o.parentNode) o.parentNode.removeChild(o); });
+        frag.forEach(function (f) {
+          var el = document.importNode(f, true);
+          if (el.tagName !== 'SCRIPT' && el.tagName !== 'LINK') el.classList.add('ad-in');
+          end.parentNode.insertBefore(el, end);
+          [].slice.call(el.tagName === 'SCRIPT' ? [el] : el.querySelectorAll('script')).forEach(function (s0) {   // scripts added this way don't run by themselves
+            if (s0.type && s0.type !== 'text/javascript') return;
+            var src = s0.getAttribute('src');
+            if (src && ONCE[pth(src)]) { s0.remove(); return; }   // a library already loaded once (swap.js rule)
+            var s1 = document.createElement('script'); s1.__swap = true;
+            if (src) { s1.src = src; s1.async = false; } else s1.textContent = s0.textContent;   // keep their order
+            s0.parentNode.replaceChild(s1, s0);
+          });
+        });
+        setTimeout(function () { [].forEach.call(document.querySelectorAll('.ad-in'), function (x) { x.classList.remove('ad-in'); }); }, 600);
+        items.forEach(function (x) { x.classList.remove('on'); }); a.classList.add('on'); on = cur; lay();
+        try { history.replaceState(history.state, '', href); } catch (e) {}
+      }).catch(function () { if (want === href) { if (window.swapGo) window.swapGo(href); else location.href = href; } });
     }
     function go(i) {
       var L = items.length; cur = L >= 5 ? (i + L) % L : Math.max(0, Math.min(L - 1, i)); lay();
-      if (findEnd()) { clearTimeout(wait); wait = setTimeout(load, 350); }
+      if (!findEnd()) return;
+      if (cur !== on) page(items[cur].getAttribute('href'));   // start downloading now, show it once the dial settles
+      clearTimeout(wait); wait = setTimeout(load, 260);
     }
+    drum.addEventListener('pointerenter', warm); drum.addEventListener('touchstart', warm, { passive: true });
+    prev.addEventListener('pointerenter', warm); next.addEventListener('pointerenter', warm);
     items.forEach(function (a, i) {
       a.addEventListener('click', function (e) { if (i !== cur || (findEnd() && i === on)) { e.preventDefault(); go(i); } });   // a side one turns the dial first
     });
