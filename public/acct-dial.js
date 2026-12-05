@@ -76,7 +76,7 @@
             s0.parentNode.replaceChild(s1, s0);
           });
         });
-        setTimeout(function () { [].forEach.call(document.querySelectorAll('.ad-in'), function (x) { x.classList.remove('ad-in'); }); }, 600);
+        // .ad-in stays on: taking it off would restart each part's own rise-in animation (owner saw it play twice)
         items.forEach(function (x) { x.classList.remove('on'); }); a.classList.add('on'); on = cur; lay();
         try { history.replaceState(history.state, '', href); } catch (e) {}
       }).catch(function () { if (want === href) { if (window.swapGo) window.swapGo(href); else location.href = href; } });
