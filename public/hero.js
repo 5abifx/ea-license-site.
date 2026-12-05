@@ -1,8 +1,9 @@
 // Journal hero: a short "profit loading" screen once per visit (the month's P&L counting up), then the
 // big number on the page counts up too. Tap to skip. Shown again after the browser tab is closed.
 (function () {
-  const hero = document.querySelector('.pl-hero, .jv-hero');
+  const hero = document.querySelector('.pl-hero, .jv-hero, .ov-hero');
   const PHONE = matchMedia('(max-width: 760px), (pointer: coarse) and (max-width: 1024px)').matches;
+  const sw = window.__acctSwitch; window.__acctSwitch = 0;   // an account was just picked on the dial (public/acct-dial.js)
   if (!hero) return;
   const num = hero.querySelector('.pl-num');
   const target = Number(num && num.dataset.count) || 0;
@@ -18,6 +19,9 @@
       if (p < 1) requestAnimationFrame(step); else if (done) done();
     })(t0);
   }
+  // after an account switch: no loading screen, the page's own net P&L counts up from 0 (Journal and Desk)
+  if (sw) { if (num && num.dataset.count != null && target) count(num, 1000); return; }
+  if (!num || num.dataset.count == null || hero.classList.contains('ov-hero')) return;   // Desk: only after an account switch
   let seen = false;
   try { seen = sessionStorage.getItem('plx') === '1'; sessionStorage.setItem('plx', '1'); } catch (e) { seen = true; }
   if (seen || !target) { if (target) count(num, 1100); return; }

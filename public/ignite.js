@@ -12,7 +12,7 @@
   function numbers() {
     const list = [];
     main.querySelectorAll('b, strong, span, em, div, p, td').forEach((el) => {
-      if (el.children.length || el.closest('.pl-hero, .plx, [data-no-ig], table, .tp-scroll')) return;
+      if (el.children.length || el.closest('.pl-hero, .pl-num, .plx, [data-no-ig], table, .tp-scroll')) return;   // .pl-num: hero.js counts it
       const t = el.textContent.trim(), m = RE.exec(t);
       if (!m || parseFloat(getComputedStyle(el).fontSize) < 18) return;
       const val = parseFloat(m[3].replace(/,/g, '') + (m[4] || '')), dec = m[4] ? m[4].length - 1 : 0, suf = (m[5] || '').trim();

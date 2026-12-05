@@ -76,9 +76,11 @@ function html(trades, accounts, opts) {
   const eMin = Math.min(...eq), eMax = Math.max(...eq), eSp = eMax - eMin || 1;
   const eqPts = eq.length > 2 ? eq.map((v, i) => [+((i * 1000) / (eq.length - 1)).toFixed(1), +(10 + (1 - (v - eMin) / eSp) * 150).toFixed(1)]) : [];
   const heroLine = eqPts.length ? `<svg class="ov-hline${monthNet < 0 ? ' dn' : ''}" viewBox="0 0 1000 170" preserveAspectRatio="none" aria-hidden="true"><path d="${smooth(eqPts)}"/></svg>` : '';
-  const hero = `<section class="ov-hero">${heroLine}
+  // data-count/data-pre/data-label: public/hero.js counts the month P&L up (also after an account switch)
+  const pre = String(money(1)).replace(/[+\-−\d.,\s]/g, '');
+  const hero = `<section class="ov-hero" data-label="${withBal.length ? 'Total balance' : MON[+month.slice(5) - 1] + ' P&amp;L'}">${heroLine}
     <div class="ov-lbl">${withBal.length ? 'Total balance' : `${MON[+month.slice(5) - 1]} P&amp;L`}</div>
-    <div class="ov-big"><span class="ov-num">${withBal.length ? plain(total) : money(monthNet)}</span>${chip(pct)}</div>
+    <div class="ov-big"><span class="ov-num pl-num"${withBal.length ? '' : ` data-count="${monthNet}" data-pre="${pre}"`}>${withBal.length ? plain(total) : money(monthNet)}</span>${chip(pct)}</div>
     <div class="ov-subl"><span>Today <b class="${todayList.length ? (sum(todayList) >= 0 ? '' : 'neg') : ''}">${todayList.length ? money(sum(todayList)) : 'no trades'}</b></span>
       ${weekR !== null ? `<span>This week <b>${rx(weekR)}</b></span>` : ''}
       <span>This month <b>${mTrades.length} trade${mTrades.length === 1 ? '' : 's'}</b></span></div>
