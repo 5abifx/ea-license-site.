@@ -537,3 +537,6 @@ html.calm .app-body :not(.plx, .plx *) { transition-duration: .12s !important; }
   .pj-r { font-size: 10px; } .pj-r b { display: block; }
   .pj-chart, .pj-axis { margin-left: 78px; margin-right: 66px; }
 }
+/* account dial: the part under it changes in place (public/acct-dial.js), the new part rises in */
+.accts.ad ~ .ad-in { animation: adIn .38s cubic-bezier(.2,.8,.2,1) both; }
+@keyframes adIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }

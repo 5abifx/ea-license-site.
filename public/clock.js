@@ -19,7 +19,7 @@
       if (uEl) uEl.textContent = s ? s.sub : '';
       if (tEl) tEl.textContent = 'NOW ' + tEl.textContent;
     };
-    tick(); setInterval(tick, 30000);
+    tick(); const iv = setInterval(() => { if (!svg.isConnected) clearInterval(iv); else tick(); }, 30000);   // stops once an account switch replaces it
     const light = (k) => { if (k) svg.dataset.hl = k; else delete svg.dataset.hl;
       document.querySelectorAll('.ck-l').forEach((l) => l.classList.toggle('hl', l.dataset.s === k)); };
     document.querySelectorAll('.ck-l, svg.ck path[data-s], svg.ck text[data-s]').forEach((el) => {
