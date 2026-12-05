@@ -17,14 +17,15 @@
     bar.appendChild(prev); bar.appendChild(drum); bar.appendChild(next);
     var on = Math.max(0, items.findIndex(function (a) { return a.classList.contains('on'); })), cur = on;
     function lay() {
-      var cw = drum.clientWidth, w = cw < 520 ? cw * 0.36 : Math.max(140, Math.min(190, cw * 0.19)), L = items.length;   // phones: neighbours peek at the edges
+      var cw = drum.clientWidth, ph = cw < 520, w = ph ? cw * 0.5 : Math.max(140, Math.min(190, cw * 0.19)), L = items.length;   // phones: neighbours only peek in at the edges, never under the middle name
       items.forEach(function (a, i) {
         var d = i - cur;
         if (L >= 5) { if (d > L / 2) d -= L; else if (d < -L / 2) d += L; }   // turns round like a real dial
         var k = Math.abs(d);
         a.style.transform = 'translate(calc(-50% + ' + (d * w) + 'px), -50%) scale(' + (k ? (k === 1 ? 0.86 : 0.76) : 1) + ')';
-        a.style.opacity = k === 0 ? 1 : k === 1 ? 0.5 : k === 2 ? 0.28 : 0;
-        a.style.pointerEvents = k > 2 ? 'none' : '';
+        a.style.maxWidth = ph ? Math.floor(cw * (d ? 0.36 : 0.64)) + 'px' : '';   // a long broker name is cut with … instead of running into the next one
+        a.style.opacity = k === 0 ? 1 : k === 1 ? 0.5 : k === 2 && !ph ? 0.28 : 0;
+        a.style.pointerEvents = k > (ph ? 1 : 2) ? 'none' : '';
         a.classList.toggle('cur', !d); a.tabIndex = -1;
       });
       prev.disabled = L < 5 && cur === 0; next.disabled = L < 5 && cur === L - 1;
