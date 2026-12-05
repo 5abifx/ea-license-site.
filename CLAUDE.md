@@ -31,6 +31,16 @@ Each of these broke once, got fixed, then came back in a later redesign. Read be
 - Removing a line from the file removes it for everyone on the next deploy.
 - Anything about Compass gets `"audience": "students"`. Never edit or reuse an old id (members would see it twice).
 
+## Server speed (the site froze on 2026-12-04: Admin Sales took 16 s and every visitor got the "updating" page)
+- The Render server has 0.5 CPU: a query that takes 2 s on your machine takes ~15 s there, and better-sqlite3 is
+  synchronous, so while it runs NO page answers and Cloudflare shows the "We're making 5ABI.FX better" page.
+- Any report that scans a whole table (visits, journal_trades, sales_log, all users) runs its SQL through
+  `src/bgdb.js` (`await bg.all(sql, args)` / `await bg.get(...)`): a worker thread with its own read-only connection.
+- Never run a query inside a loop over users or trades; add an index for every `WHERE x = ?` on a big table.
+- Before a PR that adds or changes a report, time it on a seeded database (e.g. 200k visits): anything over 200 ms
+  locally goes through bg. When the owner reports the updating page with no deploy running, search Render logs for
+  `[freeze]` and `[slow]`: they name the request that blocked the server.
+
 ## How we work (saves credits)
 - New designs: show a mockup or screenshots to the owner FIRST, open a PR only after they approve. The owner merges.
 - Before every PR run the screenshot check and attach the shots:

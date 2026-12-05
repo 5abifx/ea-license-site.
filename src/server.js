@@ -52,9 +52,14 @@ app.get('/healthz', (req, res) => res.type('text').send('ok'));
 // Freeze finder: logs any request slower than 1.5s and any moment the server stops answering for over a second,
 // with the requests that were running, so the next "health check failed" restart shows its cause in Render > Logs.
 const inFlight = new Map(); let reqSeq = 0;
+// a request that blocks the server has often already finished when the freeze is noticed: keep the recent slow ones too
+const recentSlow = [];
 app.use((req, res, next) => {
   const id = ++reqSeq, t0 = Date.now(); inFlight.set(id, `${req.method} ${req.path}`);
-  res.on('close', () => { inFlight.delete(id); const ms = Date.now() - t0; if (ms > 1500) console.warn(`[slow] ${req.method} ${req.path} ${ms}ms`); });
+  res.on('close', () => {
+    inFlight.delete(id); const end = Date.now(), ms = end - t0;
+    if (ms > 1500) { console.warn(`[slow] ${req.method} ${req.path} ${ms}ms`); recentSlow.push({ what: `${req.method} ${req.path}`, t0, end }); if (recentSlow.length > 20) recentSlow.shift(); }
+  });
   next();
 });
 // a promise that fails with nobody listening used to stop the whole server: log it and keep serving
@@ -64,7 +69,7 @@ if (process.env.NODE_ENV !== 'test') {
   let lastTick = Date.now();
   setInterval(() => {
     const now = Date.now(), lag = now - lastTick - 1000; lastTick = now;
-    if (lag > 1000) console.warn(`[freeze] server stopped answering for ${lag}ms; running: ${[...inFlight.values()].join(', ') || 'no requests'}; memory ${Math.round(process.memoryUsage().rss / 1048576)}MB`);
+    if (lag > 1000) console.warn(`[freeze] server stopped answering for ${lag}ms; running: ${[...inFlight.values()].join(', ') || 'no requests'}; slow just before: ${recentSlow.filter((r) => r.end >= now - lag - 1500).map((r) => `${r.what} ${r.end - r.t0}ms`).join(', ') || 'none'}; memory ${Math.round(process.memoryUsage().rss / 1048576)}MB`);
   }, 1000).unref();
 }
 const rate = require('./ratelimit');

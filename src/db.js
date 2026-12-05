@@ -173,6 +173,7 @@ db.exec(`CREATE TABLE IF NOT EXISTS sales_log (
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 )`);
 db.exec('CREATE INDEX IF NOT EXISTS idx_sales_log_at ON sales_log(created_at)');
+db.exec('CREATE INDEX IF NOT EXISTS idx_sales_log_user ON sales_log(user_id, kind)');
 const logSale = (userId, kind, { plan = '', billing = '', amount = null, via = '' } = {}) => {
   try {
     db.prepare('INSERT INTO sales_log (user_id, kind, plan, billing, amount, via) VALUES (?, ?, ?, ?, ?, ?)')
@@ -191,6 +192,8 @@ db.exec(`CREATE TABLE IF NOT EXISTS visits (
 // visitor details for the sales dashboard filters (src/visitors.js): device, country (from time zone), campaign
 const visCols = db.prepare('PRAGMA table_info(visits)').all().map((c) => c.name);
 for (const c of ['dev', 'ctry', 'cmp']) if (!visCols.includes(c)) db.exec(`ALTER TABLE visits ADD COLUMN ${c} TEXT NOT NULL DEFAULT ''`);
+// by visitor: the country beacon (UPDATE ... WHERE vid = ?) and the new/returning filter used to scan the whole table
+db.exec('CREATE INDEX IF NOT EXISTS idx_visits_vid ON visits(vid, day)');
 if (!db.prepare('PRAGMA table_info(users)').all().some((c) => c.name === 'campaign')) db.exec("ALTER TABLE users ADD COLUMN campaign TEXT NOT NULL DEFAULT ''");
 if (!db.prepare('PRAGMA table_info(users)').all().some((c) => c.name === 'source')) db.exec("ALTER TABLE users ADD COLUMN source TEXT NOT NULL DEFAULT ''");   // where the sign-up came from (instagram, discord, referral...)
 if (!db.prepare('PRAGMA table_info(users)').all().some((c) => c.name === 'ins_type')) db.exec("ALTER TABLE users ADD COLUMN ins_type TEXT NOT NULL DEFAULT ''");   // Insights account type: ev / fu / li / all ('' = not picked yet)

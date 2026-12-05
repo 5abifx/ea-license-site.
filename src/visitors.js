@@ -57,7 +57,7 @@ function routes(app, { db, express }) {
 
 // ---- the dashboard section ----
 const COLORS = ['#ff5a1f', '#7c86ff', '#2fd3b4', '#f5a524', '#e8e8ea', '#f04a4a', '#c084fc'];
-function section(db, { q, from, days, srcLabel, TRACKED }) {
+async function section(bg, { q, from, days, srcLabel, TRACKED }) {
   const f = { s: q.vs, pg: q.vp, d: q.vd, c: q.vc, n: q.vn };
   const fromDay = days ? from.slice(0, 10) : '0000';
   const chartFrom = days ? fromDay : new Date(Date.now() - 89 * 864e5).toISOString().slice(0, 10);
@@ -70,13 +70,13 @@ function section(db, { q, from, days, srcLabel, TRACKED }) {
   if (f.n === 'new') where.push('(SELECT MIN(day) FROM visits x WHERE x.vid = v.vid) >= ?'), args.push(fromDay);
   if (f.n === 'ret') where.push('(SELECT COUNT(DISTINCT day) FROM visits x WHERE x.vid = v.vid) >= 2');
   const W = where.join(' AND ');
-  const count = (extra = '', a = []) => db.prepare(`SELECT COUNT(DISTINCT v.vid) AS n FROM visits v WHERE ${W}${extra}`).get(...args, ...a).n;
-  const total = count();
-  const by = (col) => db.prepare(`SELECT ${col} AS k, COUNT(DISTINCT v.vid) AS n FROM visits v WHERE ${W} GROUP BY ${col} ORDER BY n DESC`).all(...args);
-  const bySrc = by('v.src'), byDev = by('v.dev'), byCtry = by('v.ctry'), byPage = by('v.path');
+  const count = async (extra = '', a = []) => (await bg.get(`SELECT COUNT(DISTINCT v.vid) AS n FROM visits v WHERE ${W}${extra}`, [...args, ...a])).n;
+  const total = await count();
+  const by = (col) => bg.all(`SELECT ${col} AS k, COUNT(DISTINCT v.vid) AS n FROM visits v WHERE ${W} GROUP BY ${col} ORDER BY n DESC`, args);
+  const bySrc = await by('v.src'), byDev = await by('v.dev'), byCtry = await by('v.ctry'), byPage = await by('v.path');
   // daily chart, stacked by source (top 6, the rest as Other)
   const top = bySrc.slice(0, 6).map((r) => r.k);
-  const daily = db.prepare(`SELECT v.day AS d, v.src AS s, COUNT(DISTINCT v.vid) AS n FROM visits v WHERE ${W} AND v.day >= ? GROUP BY v.day, v.src`).all(...args, chartFrom);
+  const daily = await bg.all(`SELECT v.day AS d, v.src AS s, COUNT(DISTINCT v.vid) AS n FROM visits v WHERE ${W} AND v.day >= ? GROUP BY v.day, v.src`, [...args, chartFrom]);
   const dayList = []; for (let t = Date.parse(chartFrom + 'T00:00:00Z'); t <= Date.now(); t += 864e5) dayList.push(new Date(t).toISOString().slice(0, 10));
   const grid = Object.fromEntries(dayList.map((d) => [d, {}]));
   daily.forEach((r) => { if (!grid[r.d]) return; const k = top.includes(r.s) ? r.s : '~other'; grid[r.d][k] = (grid[r.d][k] || 0) + r.n; });
@@ -96,13 +96,13 @@ function section(db, { q, from, days, srcLabel, TRACKED }) {
   });
   svg += '</svg>';
   // campaigns: visitors, sign-ups and paid per source + campaign
-  const camp = db.prepare(`SELECT v.src AS s, v.cmp AS c, COUNT(DISTINCT v.vid) AS n FROM visits v WHERE ${W} GROUP BY v.src, v.cmp ORDER BY n DESC LIMIT 30`).all(...args);
-  const signRows = db.prepare(`SELECT source AS s, campaign AS c, COUNT(*) AS n, SUM(CASE WHEN plan != '' OR mentor_plan != '' THEN 1 ELSE 0 END) AS paid
-    FROM users WHERE is_admin = 0 AND created_at >= ? GROUP BY source, campaign`).all(days ? from : '0000');
+  const camp = await bg.all(`SELECT v.src AS s, v.cmp AS c, COUNT(DISTINCT v.vid) AS n FROM visits v WHERE ${W} GROUP BY v.src, v.cmp ORDER BY n DESC LIMIT 30`, args);
+  const signRows = await bg.all(`SELECT source AS s, campaign AS c, COUNT(*) AS n, SUM(CASE WHEN plan != '' OR mentor_plan != '' THEN 1 ELSE 0 END) AS paid
+    FROM users WHERE is_admin = 0 AND created_at >= ? GROUP BY source, campaign`, [days ? from : '0000']);
   const sk = (s, c) => `${s}|${c}`, signs = Object.fromEntries(signRows.map((r) => [sk(r.s, r.c), r]));
   const opt = (name, cur, list, all) => `<select name="${name}" aria-label="${all}" onchange="this.form.requestSubmit ? this.form.requestSubmit() : this.form.submit()"><option value="">${all}</option>${list.map(([v, l]) => `<option value="${esc(v)}"${String(cur ?? '') === String(v) ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>`;
-  const allSrc = db.prepare('SELECT DISTINCT src FROM visits').all().map((r) => r.src);
-  const allCtry = db.prepare("SELECT DISTINCT ctry FROM visits WHERE ctry != '' ORDER BY ctry").all().map((r) => r.ctry);
+  const allSrc = (await bg.all('SELECT DISTINCT src FROM visits')).map((r) => r.src);
+  const allCtry = (await bg.all("SELECT DISTINCT ctry FROM visits WHERE ctry != '' ORDER BY ctry")).map((r) => r.ctry);
   const bars = (rows, name) => { const m = Math.max(1, ...rows.map((r) => r.n)); return rows.length ? rows.slice(0, 7).map((r) => `<div class="vz-b"><span>${esc(name(r.k))}</span><span class="vz-t"><i style="width:${Math.round((r.n / m) * 100)}%"></i></span><b>${total ? Math.round((r.n / total) * 100) : 0}%</b></div>`).join('') : '<p class="muted small">No visits yet.</p>'; };
   const anyFilter = ['vs', 'vp', 'vd', 'vc', 'vn'].some((k) => q[k]);
   return `<section class="card" id="visitors">

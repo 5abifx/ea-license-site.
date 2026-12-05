@@ -53,7 +53,8 @@ const LABEL = { '': 'Direct / unknown', referral: 'Referral link', instagram: 'I
   whatsapp: 'WhatsApp', facebook: 'Facebook', tiktok: 'TikTok', x: 'X (Twitter)', google: 'Google', search: 'Other search', reddit: 'Reddit', linkedin: 'LinkedIn', admin: 'Added by you' };
 const srcLabel = (s) => LABEL[s] || s;
 
-function routes(app, { db, page, requireAdmin, stripe, mentorPlans, backup }) {
+function routes(app, { db, page, requireAdmin, stripe, mentorPlans, backup, bg }) {
+  bg = bg || require('./bgdb')(db, require('./db').DATA_DIR);
 
   const PERIODS = { 30: 'Last 30 days', 90: 'Last 90 days', 365: 'Last 12 months', all: 'All time' };
   const now = () => Date.now();
@@ -63,18 +64,18 @@ function routes(app, { db, page, requireAdmin, stripe, mentorPlans, backup }) {
   const pct = (a, b) => (b ? Math.round((a / b) * 100) : 0);
   const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
-  app.get('/admin/sales', requireAdmin, (req, res) => {
+  app.get('/admin/sales', requireAdmin, async (req, res) => {
     const p = PERIODS[req.query.p] ? req.query.p : 'all';
     const days = p === 'all' ? null : Number(p);
     const from = days ? sqlDay(now() - days * 86400000) : '0000';
     const prevFrom = days ? sqlDay(now() - 2 * days * 86400000) : null;
 
-    const all = db.prepare(`SELECT u.*,
+    const all = await bg.all(`SELECT u.*,
         EXISTS (SELECT 1 FROM accounts a WHERE a.user_id = u.id AND a.last_check_at IS NOT NULL) AS connected,
         EXISTS (SELECT 1 FROM journal_trades j WHERE j.user_id = u.id) AS traded,
         EXISTS (SELECT 1 FROM sales_log s WHERE s.user_id = u.id AND s.kind IN ('ea', 'mentorship')) AS paid_log,
         (SELECT MAX(g.created_at) FROM agreements g WHERE g.user_id = u.id AND g.plan LIKE '%:%') AS picked_at
-      FROM users u WHERE u.is_admin = 0 ORDER BY u.created_at DESC`).all();
+      FROM users u WHERE u.is_admin = 0 ORDER BY u.created_at DESC`);
     const expired = (u) => u.expires_at && ts(u.expires_at) < now();
     const payingNow = (u) => Boolean(u.plan && !u.trial && !expired(u));
     const everPaid = (u) => Boolean(u.plan || u.mentor_plan || u.paid_log);
@@ -85,8 +86,8 @@ function routes(app, { db, page, requireAdmin, stripe, mentorPlans, backup }) {
     const inPeriod = (u) => !days || u.created_at >= from;
     const cohort = all.filter((u) => inPeriod(u) && !free(u));
     const freeN = all.filter((u) => inPeriod(u) && free(u)).length;
-    const visitors = db.prepare('SELECT COUNT(DISTINCT vid) AS n FROM visits WHERE day >= ?').get(from.slice(0, 10)).n;
-    const visitsSince = db.prepare('SELECT MIN(day) AS d FROM visits').get().d;
+    const visitors = (await bg.get('SELECT COUNT(DISTINCT vid) AS n FROM visits WHERE day >= ?', [from.slice(0, 10)])).n;
+    const visitsSince = (await bg.get('SELECT MIN(day) AS d FROM visits')).d;
 
     // how far each person got; a later step counts as having passed the earlier ones (a mentorship buyer may never connect MT5)
     const stage = (u) => (everPaid(u) ? 5 : u.traded ? 4 : u.connected ? 3 : startedTrial(u) ? 2 : 1);
@@ -113,23 +114,23 @@ function routes(app, { db, page, requireAdmin, stripe, mentorPlans, backup }) {
     const trialsNow = all.filter((u) => u.trial && !expired(u)).length;
     const paying = all.filter(payingNow);
     const mrr = paying.reduce((s, u) => { const pl = getPlan(u.plan); return s + (pl ? (u.billing === 'annual' ? pl.annual : pl.monthly) : 0); }, 0);
-    const rev = db.prepare("SELECT COALESCE(SUM(amount), 0) AS s, COUNT(*) AS n FROM sales_log WHERE kind IN ('ea', 'mentorship') AND created_at >= ?").get(from);
+    const rev = await bg.get("SELECT COALESCE(SUM(amount), 0) AS s, COUNT(*) AS n FROM sales_log WHERE kind IN ('ea', 'mentorship') AND created_at >= ?", [from]);
     const students = all.filter((u) => u.mentor_plan).length;
-    const logSince = db.prepare('SELECT MIN(created_at) AS d FROM sales_log').get().d;
+    const logSince = (await bg.get('SELECT MIN(created_at) AS d FROM sales_log')).d;
 
     // ---- track record by month (last 12 months) ----
     const months = [];
     const d0 = new Date(); d0.setUTCDate(1);
     for (let i = 11; i >= 0; i--) { const d = new Date(Date.UTC(d0.getUTCFullYear(), d0.getUTCMonth() - i, 1)); months.push(d.toISOString().slice(0, 7)); }
-    const byMonth = (sql) => Object.fromEntries(db.prepare(sql).all().map((r) => [r.m, r]));
-    const mSign = byMonth("SELECT substr(created_at, 1, 7) AS m, COUNT(*) AS n FROM users WHERE is_admin = 0 GROUP BY m");
-    const mVis = byMonth('SELECT substr(day, 1, 7) AS m, COUNT(DISTINCT vid) AS n FROM visits GROUP BY m');
-    const mTrial = byMonth("SELECT substr(created_at, 1, 7) AS m, COUNT(DISTINCT user_id) AS n FROM sales_log WHERE kind = 'trial' GROUP BY m");
-    const mPick = byMonth("SELECT substr(created_at, 1, 7) AS m, COUNT(DISTINCT user_id) AS n FROM agreements WHERE plan LIKE '%:%' GROUP BY m");
-    const mNew = byMonth(`SELECT substr(f, 1, 7) AS m, COUNT(*) AS n FROM (SELECT user_id, MIN(created_at) AS f FROM sales_log WHERE kind = 'ea' GROUP BY user_id) GROUP BY m`);
-    const mMent = byMonth("SELECT substr(created_at, 1, 7) AS m, COUNT(*) AS n FROM mentor_events WHERE event = 'paid' GROUP BY m");
-    const mRev = byMonth("SELECT substr(created_at, 1, 7) AS m, SUM(amount) AS n FROM sales_log WHERE kind IN ('ea', 'mentorship') GROUP BY m");
-    const mCancel = byMonth("SELECT substr(created_at, 1, 7) AS m, COUNT(*) AS n FROM sales_log WHERE kind = 'cancel' GROUP BY m");
+    const byMonth = async (sql) => Object.fromEntries((await bg.all(sql)).map((r) => [r.m, r]));
+    const mSign = await byMonth("SELECT substr(created_at, 1, 7) AS m, COUNT(*) AS n FROM users WHERE is_admin = 0 GROUP BY m");
+    const mVis = await byMonth('SELECT substr(day, 1, 7) AS m, COUNT(DISTINCT vid) AS n FROM visits GROUP BY m');
+    const mTrial = await byMonth("SELECT substr(created_at, 1, 7) AS m, COUNT(DISTINCT user_id) AS n FROM sales_log WHERE kind = 'trial' GROUP BY m");
+    const mPick = await byMonth("SELECT substr(created_at, 1, 7) AS m, COUNT(DISTINCT user_id) AS n FROM agreements WHERE plan LIKE '%:%' GROUP BY m");
+    const mNew = await byMonth(`SELECT substr(f, 1, 7) AS m, COUNT(*) AS n FROM (SELECT user_id, MIN(created_at) AS f FROM sales_log WHERE kind = 'ea' GROUP BY user_id) GROUP BY m`);
+    const mMent = await byMonth("SELECT substr(created_at, 1, 7) AS m, COUNT(*) AS n FROM mentor_events WHERE event = 'paid' GROUP BY m");
+    const mRev = await byMonth("SELECT substr(created_at, 1, 7) AS m, SUM(amount) AS n FROM sales_log WHERE kind IN ('ea', 'mentorship') GROUP BY m");
+    const mCancel = await byMonth("SELECT substr(created_at, 1, 7) AS m, COUNT(*) AS n FROM sales_log WHERE kind = 'cancel' GROUP BY m");
     const v = (map, m) => (map[m] ? map[m].n || 0 : 0);
     const firstMonth = months.findIndex((m) => v(mSign, m) || v(mVis, m) || v(mMent, m) || v(mRev, m));
     const shown = months.slice(firstMonth < 0 ? 9 : Math.min(firstMonth, 9));
@@ -137,6 +138,7 @@ function routes(app, { db, page, requireAdmin, stripe, mentorPlans, backup }) {
 
     // ---- people to follow up ----
     const in7 = now() + 7 * 86400000;
+    const cancelIds = new Set((await bg.all("SELECT DISTINCT user_id FROM sales_log WHERE kind = 'cancel'")).map((r) => r.user_id));
     const lists = [
       { id: 'nocard', title: 'Signed up, no card yet', why: 'Their free trial never started, so they have not seen anything work.', list: all.filter((u) => stripe.needsCardTrial(u)), at: (u) => u.created_at, atLabel: 'Signed up' },
       { id: 'checkout', title: 'Picked a plan, did not finish', why: 'Opened the payment and left. Your warmest EA leads.',
@@ -144,22 +146,23 @@ function routes(app, { db, page, requireAdmin, stripe, mentorPlans, backup }) {
       { id: 'ending', title: 'Trial ends in the next 7 days', why: 'Message them before the trial ends.', list: all.filter((u) => u.trial && !expired(u) && ts(u.expires_at) < in7), at: (u) => u.expires_at, atLabel: 'Trial ends' },
       { id: 'noconnect', title: 'On trial, MT5 not connected', why: 'They cannot see the value until an EA runs on their account.', list: all.filter((u) => u.trial && !expired(u) && !u.connected), at: (u) => u.created_at, atLabel: 'Signed up' },
       { id: 'lost', title: 'Trial or plan ended, not paying', why: 'Win them back with an offer.', list: all.filter((u) => expired(u) && (u.trial_used || u.plan) && !u.student && !u.mentor_plan), at: (u) => u.expires_at, atLabel: 'Ended' },
-      { id: 'cancelled', title: 'Cancelled, access still running', why: 'Their card subscription is off. Ask why before access ends.', list: all.filter((u) => payingNow(u) && u.stripe_customer && !u.stripe_sub && db.prepare("SELECT 1 FROM sales_log WHERE user_id = ? AND kind = 'cancel'").get(u.id)), at: (u) => u.expires_at, atLabel: 'Access ends' },
+      { id: 'cancelled', title: 'Cancelled, access still running', why: 'Their card subscription is off. Ask why before access ends.', list: all.filter((u) => payingNow(u) && u.stripe_customer && !u.stripe_sub && cancelIds.has(u.id)), at: (u) => u.expires_at, atLabel: 'Access ends' },
     ];
     const L = Object.fromEntries(lists.map((l) => [l.id, l.list.length]));
 
     // ---- mentorship ----
-    const mCount = (event, plan) => db.prepare(`SELECT COUNT(DISTINCT m.user_id) AS n FROM mentor_events m JOIN users u ON u.id = m.user_id AND u.is_admin = 0 AND u.mentor_plan = '' WHERE m.event = ? ${plan ? 'AND m.plan = ?' : ''}`).get(...(plan ? [event, plan] : [event])).n;
-    const ment = { prices: mCount('prices'), checkout: mCount('checkout'), wait: mCount('waitlist', 'selfstudy'), visitors: db.prepare("SELECT COUNT(DISTINCT vid) AS n FROM visits WHERE path = '/mentorship' AND day >= ?").get(from.slice(0, 10)).n };
+    const mCount = async (event, plan) => (await bg.get(`SELECT COUNT(DISTINCT m.user_id) AS n FROM mentor_events m JOIN users u ON u.id = m.user_id AND u.is_admin = 0 AND u.mentor_plan = '' WHERE m.event = ? ${plan ? 'AND m.plan = ?' : ''}`, plan ? [event, plan] : [event])).n;
+    const ment = { prices: await mCount('prices'), checkout: await mCount('checkout'), wait: await mCount('waitlist', 'selfstudy'), visitors: (await bg.get("SELECT COUNT(DISTINCT vid) AS n FROM visits WHERE path = '/mentorship' AND day >= ?", [from.slice(0, 10)])).n };
 
     // ---- sources ----
+    const srcVis = await bg.all('SELECT src, COUNT(DISTINCT vid) AS n FROM visits WHERE day >= ? GROUP BY src', [from.slice(0, 10)]);
     const srcRows = (() => {
       const m = {};
       for (const u of all.filter(inPeriod)) { const k = u.source || ''; (m[k] = m[k] || { s: k, sign: 0, paid: 0, vis: 0 }).sign++; if (everPaid(u)) m[k].paid++; }
-      for (const r of db.prepare('SELECT src, COUNT(DISTINCT vid) AS n FROM visits WHERE day >= ? GROUP BY src').all(from.slice(0, 10))) (m[r.src] = m[r.src] || { s: r.src, sign: 0, paid: 0, vis: 0 }).vis = r.n;
+      for (const r of srcVis) (m[r.src] = m[r.src] || { s: r.src, sign: 0, paid: 0, vis: 0 }).vis = r.n;
       return Object.values(m).sort((a, b) => b.paid - a.paid || b.sign - a.sign || b.vis - a.vis);
     })();
-    const pageRows = db.prepare('SELECT path, COUNT(DISTINCT vid) AS n FROM visits WHERE day >= ? GROUP BY path ORDER BY n DESC').all(from.slice(0, 10));
+    const pageRows = await bg.all('SELECT path, COUNT(DISTINCT vid) AS n FROM visits WHERE day >= ? GROUP BY path ORDER BY n DESC', [from.slice(0, 10)]);
 
     // ---- what to fix (worked out from the numbers, most important first) ----
     const fixes = [];
@@ -241,6 +244,7 @@ function routes(app, { db, page, requireAdmin, stripe, mentorPlans, backup }) {
       <label class="small">All emails (copy)<textarea readonly rows="2">${esc(l.list.map((u) => u.email).filter((e) => /@/.test(e)).join(', '))}</textarea></label>` : '<p class="muted small">Nobody right now.</p>'}
     </details>`).join('');
 
+    const visHtml = await V.section(bg, { q: { ...req.query, p }, from, days, srcLabel, TRACKED });
     page(req, res, 'Sales dashboard', `
   <h1>Admin</h1>
   <div class="tabs"><a class="on" href="/admin/sales">Dashboard</a><a href="/admin">Users</a><a href="/admin/eas">EAs</a><a href="/admin/mentorship">Mentorship</a><a href="/admin/security">Security</a><a href="/admin/storage">Storage</a></div>
@@ -298,7 +302,7 @@ function routes(app, { db, page, requireAdmin, stripe, mentorPlans, backup }) {
   </section>
 
   <span id="sources"></span>
-  ${V.section(db, { q: { ...req.query, p }, from, days, srcLabel, TRACKED })}`);
+  ${visHtml}`);
   });
 }
 
