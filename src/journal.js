@@ -449,7 +449,8 @@ module.exports = function registerJournal(app, { db, page, flash, requireUser, i
       <p class="muted small">Downloads, install steps and your journal key for MT5, NinjaTrader 8 and Quantower are on My Tools.</p></div>
       <span class="ct-logos"><a href="/dashboard?p=mt5#platforms" title="MetaTrader 5"><img src="/platforms/mt5.webp" alt="MetaTrader 5" width="26" height="26"></a><a href="/dashboard?p=nt8#platforms" title="NinjaTrader 8" class="ct-nt"><img src="/platforms/nt8.svg" alt="NinjaTrader 8" width="26" height="26"></a><a href="/dashboard?p=qt#platforms" title="Quantower" class="ct-qt"><img src="/platforms/quantower.svg" alt="Quantower" width="26" height="26"></a></span>
       <a class="btn small" href="/dashboard#key">Journal key and downloads →</a>
-    </section>`);
+    </section>
+    <i data-live-end hidden></i>`);
   });
 
   // ---------- account report: share cards of a whole account (or all accounts) ----------
@@ -863,9 +864,11 @@ module.exports = function registerJournal(app, { db, page, flash, requireUser, i
     ${acctBar(req, '/journal/desk', qs, sc, cur)}
     ${pcHtml}
     ${ovHtml}
-    <h2 class="ov-sec" data-live-end>Today's desk</h2>
+    <script src="/hero.js"></script>
+    <h2 class="ov-sec">Today's desk</h2>
     ${terminalView.html(T, { news: N, money: m, cur, market: topSyms, acctNote: one ? (prop ? 'Prop firm rules included' : 'Add firm rules in Insights › Prop firm to include them') : 'All accounts' })}
-    ${cotHtml}`);
+    ${cotHtml}
+    <i data-live-end hidden></i>`);
   });
 
   // prop firm rules of one account (percent of the start balance)
