@@ -1,0 +1,57 @@
+/* Log trade (/journal/log): one question at a time, built on the Planner flow (public/dayplan.css + planner.css).
+   Only the bits the Planner does not have. Scoped to .lt-flow. */
+.lt-flow .dp-days span { font-family: 'Sora', 'Manrope', sans-serif; font-size: 15px; }
+.lt-kseg label { position: relative; margin: 0; cursor: pointer; }
+.lt-kseg input { position: absolute; opacity: 0; width: 1px; height: 1px; pointer-events: none; }
+.lt-kseg span { display: block; font-size: 12.5px; padding: 7px 14px; border-radius: 999px; color: var(--mu); white-space: nowrap; }
+.lt-kseg input:checked + span { background: #26262a; color: var(--tx); }
+.lt-kseg input:focus-visible + span { outline: 2px solid var(--acc); outline-offset: 2px; }
+.lt-flow .dp-rec[hidden] { display: none; }
+.lt-flow .dp-rec b.pos { color: #5fe3c0; } .lt-flow .dp-rec b.neg { color: #ff7b80; }
+
+/* step bits */
+.lt-acc { margin-bottom: 14px; }
+.lt-flow .pl-sides { margin-bottom: 4px; }
+.lt-flow .dp-sym { max-width: 340px; }
+.lt-flow .dp-sym input[type=date], .lt-flow .dp-sym input[type=datetime-local] { text-transform: none; font-weight: 500; color-scheme: dark; min-height: 42px; }
+.lt-nums { grid-template-columns: repeat(3, minmax(0, 1fr)); max-width: 560px; }
+.lt-rr b { font: 600 19px 'Sora', 'Manrope', sans-serif; letter-spacing: -.02em; line-height: 1.2; }
+.lt-net { display: grid; gap: 6px; max-width: 420px; border-radius: 16px; background: rgba(19,19,22,.9); padding: 14px 18px; margin: 0; }
+.lt-net:focus-within { box-shadow: inset 0 0 0 1.5px var(--tx); }
+.lt-net span { font-size: 12px; color: var(--mu); }
+.lt-net input { width: 100%; background: none; border: 0; padding: 0; margin: 0; color: var(--tx); font: 600 30px 'Sora', 'Manrope', sans-serif; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.lt-net input:focus { outline: none; }
+.lt-times { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; max-width: 560px; margin-top: 6px; }
+.lt-times .dp-sym { display: grid; gap: 6px; max-width: none; }
+.lt-flow .lt-blk { margin: 0; }
+.lt-flow .lt-blk textarea { min-height: 120px; padding: 14px; }
+.lt-flow .lt-setup { margin-top: 18px; }
+.lt-flow .lt-setup input { text-transform: none; font-weight: 500; }
+.lt-flow .lt-grades { max-width: 560px; }
+.lt-flow .lt-dayf { margin-top: 16px; }
+.lt-flow .lt-own { margin-top: 12px; }
+.lt-need { animation: ltNeed .5s; box-shadow: inset 0 0 0 1.5px var(--loss) !important; border-radius: 10px; }
+@keyframes ltNeed { 25% { transform: translateX(-5px); } 75% { transform: translateX(5px); } }
+.lt-flow .lt-st { font-size: 12px; color: var(--mu); display: inline-flex; align-items: center; gap: 6px; opacity: 0; transition: opacity .3s; }
+.lt-flow .lt-st.on { opacity: 1; }
+.lt-flow .lt-st i { width: 6px; height: 6px; border-radius: 50%; background: var(--win); }
+.lt-imp { margin: 26px 0 0; font-size: 12.5px; } .lt-imp a { color: var(--mu); text-decoration: underline; text-underline-offset: 3px; }
+
+/* phones: fit one question on the screen, big tap targets */
+@media (max-width: 760px) {
+  .lt-flow .dp-top { flex-direction: row; align-items: center; }
+  .lt-flow .lt-kseg { width: auto; }
+  .lt-flow .dp-bar { margin: 10px 0 16px; }
+  .lt-flow .dp-step h2 { margin-bottom: 16px !important; }
+  .lt-nums { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .lt-flow .pl-num input, .lt-flow .dp-sym input, .lt-flow textarea, .lt-flow .lt-own { font-size: 16px !important; }   /* no iPhone zoom on focus */
+  .lt-times { grid-template-columns: minmax(0, 1fr); }
+  .lt-flow .lt-grades { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
+  .lt-flow .lt-grades small { font-size: 9.5px; }
+  .lt-flow .dp-cta { gap: 14px; }
+  .lt-flow .lt-st { display: none; }
+}
+.lt-flow.pl:has(input:focus-visible) { outline: none; }   /* old .pl rule in style.css (pricing) */
+.lt-acc .dp-chip span span { display: inline; padding: 0; background: none; border-radius: 0; font: inherit; color: inherit; }
+.lt-acc .dp-chip .priv-mask { display: none; } body.private .lt-acc .dp-chip .priv-real { display: none; } body.private .lt-acc .dp-chip .priv-mask { display: inline; }
+.lt-flow .lt-net input, .lt-flow .lt-net input:focus { box-shadow: none !important; border: 0 !important; }

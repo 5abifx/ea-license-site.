@@ -126,59 +126,57 @@ function routes(app, { db, page, flash, requireUser, requireJournal, money, free
     const u = req.user;
     const now = TP.brokerNow(u.ny_offset ?? 7).replace(' ', 'T').slice(0, 16);
     const accs = myAccounts(u);
-    const acct = (v, label, on) => `<label class="lt-chip"><input type="radio" name="account" value="${esc(v)}"${on ? ' checked' : ''}><span>${label}</span></label>`;
-    page(req, res, 'Log trade', `
-    <p class="row between"><a href="/journal">← Journal</a><a class="small" href="/journal/import">Many trades? Import a CSV file →</a></p>
-    <form method="post" action="/journal/log" class="lt-sheet" id="lt-form" data-draft="lt-draft-${u.id}">
-      <div class="lt-top">
-        <div><small class="muted">Journal</small><h1>Log trade</h1></div>
-        <div class="lt-seg lt-kind" role="radiogroup" aria-label="What are you logging?"><label><input type="radio" name="kind" value="trade" checked><span>Trade</span></label><label><input type="radio" name="kind" value="none"><span>No-trade day</span></label></div>
-      </div>
-      <div class="lt-body">
-        <div class="lt-form">
-          <div class="lt-blk lt-trade"><h4>The trade <small>for trades the Journal EA did not see · times in MT5 server time</small></h4>
-            <p class="lt-q">Account</p>
-            <div class="lt-chips">${acct(MANUAL, 'Manual', true)}${accs.map((a) => acct(a.account_number, `<span class="priv"><span class="priv-real">${esc(a.broker || 'Account')} · ${esc(a.account_number)}</span><span class="priv-mask">Account ••${esc(String(a.account_number).slice(-2))}</span></span>`)).join('')}</div>
-            <div class="lt-g2">
-              <label>Symbol<input name="symbol" maxlength="20" placeholder="XAUUSD" autocapitalize="characters" data-rec="sym"></label>
-              <div><span class="lt-lbl">Direction</span><div class="lt-seg lt-side"><label><input type="radio" name="side" value="BUY" checked><span>Buy</span></label><label><input type="radio" name="side" value="SELL"><span>Sell</span></label></div></div>
-            </div>
-            <div class="lt-g3">
-              <label>Entry<input name="entry" inputmode="decimal" placeholder="0.00"></label>
-              <label>Stop loss<input name="sl" inputmode="decimal" placeholder="optional"></label>
-              <label>Take profit<input name="tp" inputmode="decimal" placeholder="optional"></label>
-              <label>Exit<input name="exit" inputmode="decimal" placeholder="0.00"></label>
-              <label>Lots<input name="lots" inputmode="decimal" placeholder="0.10"></label>
-              <label>Result ($ after costs)<input name="net" inputmode="decimal" placeholder="+250 or -120" data-rec="net"></label>
-            </div>
-            <div class="lt-g2">
-              <label>Opened<input type="datetime-local" name="open_time" value="${now}"></label>
-              <label>Closed<input type="datetime-local" name="close_time" value="${now}"></label>
-            </div>
-          </div>
-          <div class="lt-blk lt-none"><h4>Why no trade today?</h4>
-            <div class="lt-chips" data-own="why">${NO_TRADE.map((k) => `<label class="lt-chip"><input type="checkbox" name="why" value="${esc(k)}"><span>${esc(k)}</span></label>`).join('')}</div>
-            <input class="lt-own" name="why_own" placeholder="Add your own reason…" maxlength="60" autocomplete="off" aria-label="Add your own reason">
-            <label class="lt-day">Day<input type="date" name="day" value="${now.slice(0, 10)}"></label>
-          </div>
-          ${fields({})}
-          <div class="lt-save"><button class="btn lt-go">Save</button><span class="lt-st" aria-live="polite"><i></i><span>Draft saved on this device</span></span></div>
-        </div>
-        <aside class="lt-rec" aria-label="Summary">
-          <h5>The record</h5>
-          <div class="lt-prog"><i></i></div>
-          <div class="lt-rec-hd"><div><div class="muted small" data-r="side">New trade</div><div class="lt-big" data-r="net">$0</div></div><span class="lt-gb" data-r="grade">–</span></div>
-          <dl class="lt-rl">
-            <div><dt>Account</dt><dd data-r="account">Manual</dd></div>
-            <div><dt>Risk to reward</dt><dd data-r="rr">–</dd></div>
-            <div><dt>Plan</dt><dd data-r="followed" class="e">Not answered</dd></div>
-            <div><dt>Felt</dt><dd data-r="feel" class="e">Not answered</dd></div>
-            <div><dt>Mistakes</dt><dd data-r="mist" class="e">None</dd></div>
-          </dl>
-          <p class="small muted">Your answers feed Insights: win rate by feeling, cost of each mistake and your grade next to your results.</p>
-        </aside>
+    const acct = (v, label, on) => `<label class="dp-chip"><input type="radio" name="account" value="${esc(v)}"${on ? ' checked' : ''}><span>${label}</span></label>`;
+    const recent = db.prepare('SELECT symbol, COUNT(*) AS n FROM journal_trades WHERE user_id = ? GROUP BY symbol ORDER BY n DESC LIMIT 4').all(u.id).map((r) => r.symbol);
+    const quick = [...new Set([...recent, 'XAUUSD', 'NAS100', 'EURUSD'])].slice(0, 4);
+    const P = fields({}, { parts: true });
+    const body = (html) => html.replace(/<h4>[\s\S]*?<\/h4>/, '');   // the question is the step title
+    const UP = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17 17 7M9 7h8v8"/></svg>';
+    const DN = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 7l10 10M17 9v8H9"/></svg>';
+    const ARROW = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>';
+    const numF = (n, l, ph) => `<label class="pl-num"><span>${l}</span><input name="${n}" inputmode="decimal" placeholder="${ph}" autocomplete="off"></label>`;
+    // [key, record label, question, html, kind]  kind: t = trade only, n = no-trade day only, '' = both
+    const steps = [
+      ['pair', 'Pair', 'Which pair, which way?', `
+        <div class="dp-chips lt-acc" role="radiogroup" aria-label="Account">${acct(MANUAL, 'Manual', true)}${accs.map((a) => acct(a.account_number, `<span class="priv"><span class="priv-real">${esc(a.broker || 'Account')} · ${esc(a.account_number)}</span><span class="priv-mask">Account ••${esc(String(a.account_number).slice(-2))}</span></span>`)).join('')}</div>
+        <div class="pl-sides" role="radiogroup" aria-label="Direction"><label class="pl-side b"><input type="radio" name="side" value="BUY" checked><span>${UP}Buy</span></label><label class="pl-side s"><input type="radio" name="side" value="SELL"><span>${DN}Sell</span></label></div>
+        <label class="dp-sym"><span>Pair</span><input name="symbol" maxlength="20" placeholder="XAUUSD" autocapitalize="characters" class="up"></label>
+        <div class="tp-chips">${quick.map((x) => `<button type="button" class="tp-chip" data-sym="${esc(x)}">${esc(x)}</button>`).join('')}</div>
+        <p class="dp-hint">For trades the Journal EA did not see.</p>`, 't'],
+      ['why', 'Why', 'Why no trade today?', `
+        <div class="lt-blk"><div class="lt-chips" data-own="why">${NO_TRADE.map((k) => `<label class="lt-chip"><input type="checkbox" name="why" value="${esc(k)}"><span>${esc(k)}</span></label>`).join('')}</div>
+        <input class="lt-own" name="why_own" placeholder="Add your own reason…" maxlength="60" autocomplete="off" aria-label="Add your own reason"></div>
+        <label class="dp-sym lt-dayf"><span>Day</span><input type="date" name="day" value="${now.slice(0, 10)}"></label>
+        <p class="dp-hint">Sitting out is a decision too.</p>`, 'n'],
+      ['price', 'Prices', 'Where in, <span>where out?</span>', `
+        <div class="pl-nums lt-nums">${numF('entry', 'Entry', '0.00')}${numF('exit', 'Exit', '0.00')}${numF('sl', 'Stop', 'optional')}${numF('tp', 'Target', 'optional')}${numF('lots', 'Lots', '0.10')}<div class="pl-num lt-rr"><span>Reward : risk</span><b data-rr>-</b></div></div>
+        <p class="dp-hint">With a stop, your R is worked out for you.</p>`, 't'],
+      ['net', 'Result', 'What did it make?', `
+        <label class="lt-net"><span>Result in $, after costs</span><input name="net" inputmode="decimal" placeholder="+250 or -120" autocomplete="off"></label>
+        <div class="lt-times"><label class="dp-sym"><span>Opened</span><input type="datetime-local" name="open_time" value="${now}"></label><label class="dp-sym"><span>Closed</span><input type="datetime-local" name="close_time" value="${now}"></label></div>
+        <p class="dp-hint">Times in MT5 server time.</p>`, 't'],
+      ['plan', 'Plan', 'Did you follow your plan?', `${body(P.plan)}<label class="dp-sym lt-setup"><span>Setup</span><input name="setup" maxlength="120" placeholder="optional"></label>`, 't'],
+      ['feel', 'Felt', 'How did you feel?', body(P.feel), ''],
+      ['mist', 'Mistakes', 'Any mistakes?', `${body(P.mist)}<p class="dp-hint">Leave empty if none.</p>`, 't'],
+      ['grade', 'Grade', 'Grade this trade.', `${body(P.grade)}<p class="dp-hint">How well you traded, not the money.</p>`, 't'],
+      ['notes', 'Notes', 'Anything to remember?', `<div class="lt-blk"><textarea name="notes" rows="4" maxlength="4000" placeholder="What did you see? What would you do differently?"></textarea></div>`, ''],
+    ];
+    page(req, res, 'Log trade', `<link rel="stylesheet" href="/dayplan.css"><link rel="stylesheet" href="/planner.css"><link rel="stylesheet" href="/logflow.css">
+    <div class="dp pl lt-flow">
+    <div class="dp-top">
+      <div class="dp-days"><a class="dp-arrow" href="/journal" aria-label="Back to Journal">‹</a><span>Log trade</span></div>
+      <div class="dp-seg lt-kseg" role="radiogroup" aria-label="What are you logging?"><label><input type="radio" name="kind" value="trade" form="lt-form" checked><span>Trade</span></label><label><input type="radio" name="kind" value="none" form="lt-form"><span>No-trade day</span></label></div>
+    </div>
+    <form method="post" action="/journal/log" class="dp-flow" id="lt-form" data-draft="lt-draft-${u.id}" autocomplete="off">
+      <aside class="dp-record" aria-label="Your trade so far"><h4 data-rh>New trade</h4>${steps.map(([k, l, , , kind]) => `<div class="dp-rec" data-rec="${k}" data-k="${kind}"><span>${l}</span><b></b></div>`).join('')}</aside>
+      <div class="dp-q"><button type="button" class="dp-back" data-back>‹ Back</button>
+        <div class="dp-bar" aria-hidden="true"></div>
+        ${steps.map(([k, l, q, html, kind]) => `<section class="dp-step" data-step="${k}" data-k="${kind}"><div class="dp-eyebrow" data-eb>${l}</div><h2>${q}</h2>${html}</section>`).join('')}
+        <div class="dp-cta"><button type="button" class="dp-white" data-next>Continue ${ARROW}</button><button class="dp-white" data-save>Save ${ARROW}</button><button type="button" class="dp-link" data-skip>Skip this</button><span class="lt-st" aria-live="polite"><i></i><span>Draft saved on this device</span></span></div>
+        <p class="lt-imp"><a href="/journal/import">Many trades? Import a CSV file</a></p>
       </div>
     </form>
+    </div>
     <div class="lt-dlg-bg" id="lt-dlg" hidden><div class="lt-dlg" role="dialog" aria-modal="true" aria-labelledby="lt-dlg-h">
       <h3 id="lt-dlg-h">Continue your draft?</h3>
       <p class="muted small">You started a trade and did not save it. It is still here.</p>
