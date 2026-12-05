@@ -3,11 +3,8 @@
 (function () {
   const hero = document.querySelector('.pl-hero, .jv-hero, .ov-hero');
   const PHONE = matchMedia('(max-width: 760px), (pointer: coarse) and (max-width: 1024px)').matches;
-  if (!hero) {   // no P&L on this page: lift an account-switch loading screen (public/acct-dial.js) straight away
-    const sw0 = window.__acctSwitch;
-    if (sw0) { window.__acctSwitch = null; sw0.dataset.used = 1; sw0.classList.add('out'); setTimeout(() => sw0.remove(), 700); }
-    return;
-  }
+  const sw = window.__acctSwitch; window.__acctSwitch = 0;   // an account was just picked on the dial (public/acct-dial.js)
+  if (!hero) return;
   const num = hero.querySelector('.pl-num');
   const target = Number(num && num.dataset.count) || 0;
   const pre = (num && num.dataset.pre) || '';
@@ -22,23 +19,8 @@
       if (p < 1) requestAnimationFrame(step); else if (done) done();
     })(t0);
   }
-  // an account was just picked on the dial (public/acct-dial.js): count up inside its loading screen, then lift it
-  const sw = window.__acctSwitch;
-  if (sw && document.body.contains(sw) && !sw.dataset.used) {
-    sw.dataset.used = 1; window.__acctSwitch = null;
-    sw.classList.toggle('pos', target >= 0); sw.classList.toggle('neg', target < 0);
-    const k = sw.querySelector('.plx-k'), lbl = hero.dataset.label;
-    if (k && lbl && !/NET P&L$/.test(k.textContent)) k.textContent = (lbl + ' · NET P&L').toUpperCase();
-    const n = sw.querySelector('.plx-n'), s = sw.querySelector('.plx-s');
-    const lift = () => { sw.classList.add('out'); setTimeout(() => sw.remove(), 700); if (target) count(num, 900); };
-    if (num && num.dataset.count == null) { n.textContent = num.textContent; s.textContent = hero.dataset.label || ''; setTimeout(lift, 900); return; }   // a balance, not a P&L
-    if (num) num.textContent = fmt(0);
-    sw.addEventListener('click', lift, { once: true });
-    if (!target) { n.textContent = fmt(0); s.textContent = 'No trades this month'; setTimeout(lift, 700); return; }
-    s.textContent = 'Syncing your trades';
-    count(n, PHONE ? 900 : 1100, () => { s.textContent = target >= 0 ? 'In profit' : 'Review the leaks'; setTimeout(lift, 500); });
-    return;
-  }
+  // after an account switch: no loading screen, the page's own net P&L counts up from 0 (Journal and Desk)
+  if (sw) { if (num && num.dataset.count != null && target) count(num, 1000); return; }
   if (!num || num.dataset.count == null || hero.classList.contains('ov-hero')) return;   // Desk: only after an account switch
   let seen = false;
   try { seen = sessionStorage.getItem('plx') === '1'; sessionStorage.setItem('plx', '1'); } catch (e) { seen = true; }

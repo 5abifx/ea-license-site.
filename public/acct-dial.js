@@ -31,30 +31,16 @@
       bar.classList.toggle('moved', cur !== on);
     }
     // Journal and Desk: turning the dial loads that account in place, everything from the dial down to the
-    // [data-live-end] marker, without leaving the page. The P&L loading screen (public/hero.js) covers the swap:
-    // it opens at once with the account's name, then counts up to the new month's P&L once it has arrived.
+    // [data-live-end] marker, without leaving the page. The page's own net P&L number then counts up (public/hero.js);
+    // the full-screen loading screen stays a once-per-visit thing.
     var end = null, wait = 0;   // the marker is found on first use: this script runs before the rest of the page is parsed
     function findEnd() { return (end = end || (bar.parentNode && bar.parentNode.querySelector('[data-live-end]'))); }
-    // the page swaps in place (public/swap.js keeps the top bar, menu and scroll); the loading screen covers it
+    // the page swaps in place (public/swap.js keeps the top bar, menu and scroll)
     function load() {
       var a = items[cur], href = a.getAttribute('href'); if (cur === on || !findEnd()) return;
-      cover(a);   // public/hero.js on the new page counts up in it and lifts it (a failed swap is a full load)
+      window.__acctSwitch = 1;   // public/hero.js on the new page counts its P&L number up from 0
       if (window.swapGo) window.swapGo(href); else location.href = href;
     }
-    // the loading screen, shown the moment an account is picked (hero.js takes it over and counts up)
-    function cover(a) {
-      var old = document.querySelector('.plx.sw'); if (old) old.remove();
-      var lbl = a.querySelector('small'), ov = document.createElement('div');
-      ov.className = 'plx lite sw pos'; ov.setAttribute('aria-hidden', 'true');
-      ov.innerHTML = '<div class="plx-in"><img src="/logo.png" alt="" width="64" height="40"><span class="plx-k"></span>'
-        + '<b class="plx-n">&nbsp;</b><i class="plx-bar"><i></i></i><span class="plx-s">Loading account</span></div>';
-      ov.querySelector('.plx-k').textContent = ((lbl ? (lbl.innerText || lbl.textContent) : 'Account').replace(/\s+/g, ' ').trim() + ' \u00b7 NET P&L').toUpperCase();
-      ov.addEventListener('click', function () { shut(ov); });
-      Node.prototype.appendChild.call(document.body, ov); window.__acctSwitch = ov;
-      requestAnimationFrame(function () { ov.classList.add('go'); });
-      return ov;
-    }
-    function shut(ov) { if (ov.dataset.shut) return; ov.dataset.shut = 1; ov.classList.add('out'); setTimeout(function () { ov.remove(); }, 700); if (window.__acctSwitch === ov) window.__acctSwitch = null; }
     function go(i) {
       var L = items.length; cur = L >= 5 ? (i + L) % L : Math.max(0, Math.min(L - 1, i)); lay();
       if (findEnd()) { clearTimeout(wait); wait = setTimeout(load, 350); }
