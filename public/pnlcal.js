@@ -94,7 +94,7 @@
       }
       var T = sum(a0, a1);
       box.querySelector('.pc-body').innerHTML = body;
-      box.querySelector('.pc-lbl').textContent = 'P&L · ' + label;
+      box.querySelector('.pc-lbl').textContent = (box.getAttribute('data-lbl') || 'P&L') + ' · ' + label;
       box.querySelector('.pc-tot').className = 'pc-tot ' + cls(T.t);
       var tot = box.querySelector('.pc-tot');
       if (rise && T.d && T.t) {   // just switched account on the dial (public/acct-dial.js): the total counts up once
@@ -105,6 +105,8 @@
       box.querySelector('.pc-sub').textContent = T.d ? T.g + ' of ' + T.d + ' days green · ' + T.n + ' trades' : 'No trades';
       box.querySelector('.pc-vn').textContent = VIEWS[view];
       box.querySelector('.pc-dn').textContent = label;
+      // the Compass Scorecard (public/compass-score.js) lists the signals of the period in view
+      box.dispatchEvent(new CustomEvent('pc:range', { detail: { from: iso(a0), to: iso(a1 - DAY), label: label, view: VIEWS[view] } }));
       box.querySelector('[data-v="-1"]').disabled = view === 0; box.querySelector('[data-v="1"]').disabled = view === 4;
     }
     function step(dir) {

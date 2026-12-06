@@ -112,8 +112,11 @@ module.exports = function registerJournal(app, { db, page, flash, requireUser, i
     if (!u || !b.key) return fail(403, 'Wrong journal key');
     if (!hasJournal(u)) return fail(403, 'Trade Journal license is not active');
     if (!syncOk(u)) return fail(402, NO_SYNC);
+    // Auction Compass NT signals (admins only for now): the signal account is added on the first post
+    const isSignal = !!u.is_admin && !!t.signal && typeof t.signal === 'object' && !Array.isArray(t.signal);
     if (!db.prepare('SELECT 1 FROM accounts WHERE user_id = ? AND account_number = ?').get(u.id, account)) {
-      return fail(403, `Account ${account} is not registered on your dashboard`);
+      if (!isSignal) return fail(403, `Account ${account} is not registered on your dashboard`);
+      db.prepare("INSERT OR IGNORE INTO accounts (user_id, account_number, label) VALUES (?, ?, 'Ninja Auction Compass')").run(u.id, account);
     }
 
     const n = (v) => (Number.isFinite(Number(v)) ? Number(v) : null);
@@ -144,6 +147,7 @@ module.exports = function registerJournal(app, { db, page, flash, requireUser, i
       currency: s(b.currency, 8), broker: s(b.broker, 80), tf: s(t.tf, 8),
       platform: PLATFORMS.includes(b.platform) ? b.platform : 'MT5',
       partials: JSON.stringify(partials), candles: JSON.stringify(candles), still_open: stillOpen ? 1 : 0,
+      signal: isSignal ? JSON.stringify(t.signal).slice(0, 6000) : null,   // Auction Compass NT only (admins)
     };
     // break-even / trailed stop is not the risk: no R or risk % from it
     if (row.sl !== null && row.entry !== null && (side === 'BUY' ? row.sl >= row.entry : row.sl <= row.entry)) {
@@ -987,6 +991,8 @@ module.exports = function registerJournal(app, { db, page, flash, requireUser, i
     res.redirect('/journal/day');
   });
 
+  require('./compass-score').routes(app, { db, page, flash, requireUser, requireJournal, money });   // /journal/compass (admin): Compass NT signals scorecard
+
   const getTrade = (req) => db.prepare('SELECT * FROM journal_trades WHERE id = ? AND user_id = ?').get(req.params.id, req.user.id);
 
   const LTR = LT.routes(app, { db, page, flash, requireUser, requireJournal, money, free });
@@ -1073,6 +1079,7 @@ module.exports = function registerJournal(app, { db, page, flash, requireUser, i
     </section>`}
 
     ${planHtml}
+    ${t.signal ? require('./compass-score').whyCard(t) : ''}
 
     <section class="card" data-tab="chart">
       <details class="tdet"${t.r === null && t.entry !== null ? ' open' : ''}><summary><h2>All trade details</h2><span class="muted small">costs, best and worst move, partials, original stop</span></summary>

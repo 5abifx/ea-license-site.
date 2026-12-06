@@ -60,6 +60,55 @@ for (let d = 40; d >= 0; d--) {
   }
 }
 
+// --compass: ~5 months of Auction Compass NT signals (GC) with why-it-was-taken, for /journal/compass
+if (args.includes('--compass')) {
+  db.prepare("INSERT INTO accounts (user_id, account_number, label) VALUES (?, 'NT-Compass', 'Ninja Auction Compass')").run(uid);
+  const insC = db.prepare(`INSERT INTO journal_trades (user_id, account_number, position_id, symbol, side, lots, entry, exit, sl, tp, digits,
+    open_time, close_time, profit, net, r, risk_money, currency, broker, platform, candles, signal) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`);
+  let sd = 11, id = 0, px = 3880; const rn = () => (sd = (sd * 16807) % 2147483647) / 2147483647;
+  const LV = ['VAL prior', 'VAH prior', 'POC prior', 'POC today', 'VWAP', 'nPOC 11-18', 'Poor low', 'Poor high'];
+  const p2 = (n) => String(n).padStart(2, '0'), fmt = (d) => `${d.getUTCFullYear()}-${p2(d.getUTCMonth() + 1)}-${p2(d.getUTCDate())}T${p2(d.getUTCHours())}:${p2(d.getUTCMinutes())}:00`;
+  const start = Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth() - 5, 1);
+  for (let t0 = start; t0 < Date.now() - 864e5; t0 += 864e5) {
+    const dd = new Date(t0); if ([0, 6].includes(dd.getUTCDay())) continue;
+    const n = Math.floor(rn() * 2.6);
+    for (let k = 0; k < n; k++) {
+      const h = [2, 3, 4, 6, 9, 9, 10, 10, 11, 13, 14, 20][Math.floor(rn() * 12)], m = Math.floor(rn() * 60);
+      const ses = h >= 18 || h < 3 ? 'Asia' : h < 8 ? 'London' : 'New York';   // NY time = broker time - 7h in the seed
+      const dir = rn() < 0.52 ? 1 : -1, lvl = LV[Math.floor(rn() * LV.length)];
+      const bias = (ses === 'New York' ? 0.05 : ses === 'London' ? 0 : -0.1) + (lvl.startsWith('VA') ? 0.05 : 0) + (dd.getUTCMonth() === 7 ? -0.12 : 0);
+      const risk = +(2 + rn() * 4).toFixed(1), rr = +(1.2 + rn() * 2.2).toFixed(1), u = rn();
+      const out = u < 0.32 + bias ? 'TARGET' : u < 0.86 ? 'STOPPED' : 'TIME OUT';
+      const r = out === 'TARGET' ? rr : out === 'STOPPED' ? -1 : +(rn() * 1.4 - 0.5).toFixed(1);
+      px += (rn() - 0.47) * 18;
+      const entry = +px.toFixed(1), stop = +(entry - dir * risk).toFixed(1), tgt = +(entry + dir * risk * rr).toFixed(1), exit = +(entry + dir * risk * r).toFixed(1);
+      const open = new Date(t0 + ((h + 7) % 24) * 3600e3 + m * 60e3), dur = 6 + Math.floor(rn() * 40), close = new Date(open.getTime() + dur * 60e3);
+      const vol = Math.round(85 + rn() * 14), dl = Math.round(22 + rn() * 30), tb = 1 + Math.floor(rn() * 3), fade = out !== 'STOPPED' && rn() < 0.4;
+      id++;
+      const hm = (d) => `${p2(d.getUTCHours())}:${p2(d.getUTCMinutes())}`, nyHm = (d) => `${p2((d.getUTCHours() + 17) % 24)}:${p2(d.getUTCMinutes())}`;
+      const L = dir > 0 ? 'Long' : 'Short', other = dir > 0 ? 'Sellers' : 'Buyers', ours = dir > 0 ? 'buyers' : 'sellers';
+      const signal = { id: 'A' + id, grade: 'A', level: lvl, session: ses, mode: close.getTime() > Date.now() - 12 * 864e5 ? 'live' : 'history', rules: close.getTime() > Date.now() - 6 * 864e5 ? '1.1' : '1.0', wall: ['Walls holding', 'Walls breaking', 'No wall test yet', 'Walls holding', 'Walls mixed'][id % 5],
+        checks: [{ t: `Price came to ${lvl} (${(entry - dir * risk * 0.6).toFixed(1)})`, ok: 1 }, { t: `${other} absorbed: big ${dir > 0 ? 'sells' : 'buys'}, no ${dir > 0 ? 'lower low' : 'higher high'}`, ok: 1 },
+          { t: `Response candle: volume strength ${vol}, delta ${dir > 0 ? '+' : '−'}${dl}%`, ok: 1 }, { t: `Trigger closed ${dir > 0 ? 'above' : 'below'} the test candle ${tb} bar${tb > 1 ? 's' : ''} later`, ok: 1 }, { t: `Target ${tgt} = next level, ${rr}R away`, ok: 1 }],
+        events: [{ time: nyHm(new Date(open.getTime() - tb * 60e3)), kind: 'test', text: `Level test at ${lvl}` }, { time: nyHm(new Date(open.getTime() - tb * 60e3)), kind: 'absorb', text: `${other} absorbed at the level` },
+          { time: nyHm(open), kind: 'signal', text: `${L} signal, entry ${entry}` }, ...(fade ? [{ time: nyHm(new Date(open.getTime() + dur * 36e3)), kind: 'exhaust', text: `${dir > 0 ? 'Buyers' : 'Sellers'} exhausted at the ${dir > 0 ? 'high' : 'low'}, secure it` }] : []),
+          { time: nyHm(close), kind: r >= 0 ? 'end' : 'exit', text: out === 'TARGET' ? `Target hit ${r >= 0 ? '+' : ''}${r}R` : out === 'STOPPED' ? 'Stopped out −1R' : `Time out ${r >= 0 ? '+' : '−'}${Math.abs(r)}R` }] };
+      // 1-minute candles around the trade for the chart on the trade page
+      const cs = []; let c = entry + dir * risk * 1.4; const o0 = Math.floor(open.getTime() / 1000) - 30 * 60;
+      for (let i = 0; i < 30 + dur + 10; i++) {
+        const tt = o0 + i * 60, goal = i < 28 ? entry - dir * risk * 0.5 + dir * risk * 1.9 * (1 - i / 28) : i < 30 ? entry : i < 30 + dur ? entry + (exit - entry) * ((i - 30) / dur) : exit;
+        const nc = goal + (rn() - 0.5) * risk * 0.3; cs.push([tt, +c.toFixed(1), +(Math.max(c, nc) + rn() * risk * 0.15).toFixed(1), +(Math.min(c, nc) - rn() * risk * 0.15).toFixed(1), +nc.toFixed(1)]); c = nc;
+      }
+      insC.run(uid, 'NT-Compass', 'CMP' + id, 'GC 02-27', dir > 0 ? 'BUY' : 'SELL', 1, entry, exit, stop, tgt, 1, fmt(open), fmt(close), r * risk * 100, r * risk * 100, r, risk * 100, 'USD', 'Ninja Auction Compass', 'NinjaTrader', JSON.stringify(cs), JSON.stringify(signal));
+    }
+  }
+  require('../src/compass-score').saveBook(db, uid, { version: '1.1', rules: [
+    { t: 'Price at a level (VAL, VAH, POC, VWAP, naked POC)', auto: 1, on: 1 }, { t: 'Other side absorbed or exhausted at the level', auto: 1, on: 1 },
+    { t: 'Response candle: volume strength 85 or more', auto: 1, on: 1 }, { t: 'Trigger candle closes past the test candle within 3 bars', auto: 1, on: 1 },
+    { t: 'No longs below weekly VWAP', auto: 1, on: 1 }, { t: 'Not in the first 15 min after news', auto: 0, on: 1 }, { t: 'Target is the next level, at least 0.5R away', auto: 1, on: 1 }],
+    lessons: [{ p: 'Aug 2026', r: -6.2, t: 'Price kept accepting below value. Longs at VAL lost most. Added: no longs below weekly VWAP (v1.1).' }, { p: 'Week of 9 Nov', r: 8.4, t: 'Every winner had sellers absorbed at the level first. Keep absorption as a must.' }] });
+}
+
 // --ended: prop accounts that ended (2 blown, 1 passed, 1 paid out, one blown removed from My Tools) with trades, fees and payouts
 if (args.includes('--cot')) {
   require('../src/cot').init(db);

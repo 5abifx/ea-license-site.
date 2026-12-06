@@ -160,8 +160,8 @@ function appShell(req, u, flashHtml, body, title) {
   const wnNew = require('./whatsnew').count(u);   // What's new lines this member has not seen (orange dot)
   const wnDot = wnNew ? '<em class="wn-dot" aria-label="new"></em>' : '';
   const nt = require('./inbox').shell(req, u);   // notifications bell + panel (recap, tags, draft, replays)
-  const jOn = { desk: on('/journal/desk'), plan: on('/journal/plan'), day: on('/journal/day'), ins: on('/journal/insights'), studio: on('/journal/studio'), mentor: on('/journal/mentor'), study: on('/journal/study'), live: on('/journal/live'), pb: on('/journal/accounts'), recap: on('/journal/recap') };
-  const journalOn = on('/journal') && !jOn.desk && !jOn.plan && !jOn.day && !jOn.ins && !jOn.studio && !jOn.mentor && !jOn.study && !jOn.live && !jOn.pb && !jOn.recap;
+  const jOn = { desk: on('/journal/desk'), plan: on('/journal/plan'), day: on('/journal/day'), ins: on('/journal/insights'), studio: on('/journal/studio'), mentor: on('/journal/mentor'), study: on('/journal/study'), live: on('/journal/live'), pb: on('/journal/accounts'), recap: on('/journal/recap'), cmp: on('/journal/compass') };
+  const journalOn = on('/journal') && !jOn.desk && !jOn.plan && !jOn.day && !jOn.ins && !jOn.studio && !jOn.mentor && !jOn.study && !jOn.live && !jOn.pb && !jOn.recap && !jOn.cmp;
   const mentor = req.mentorEligible && (req.hasJournal || u.mentor_share);
   // 5ABI Copier owners (plan or Pro) and admins get the Copier page in the menu
   const hasCopier = u.is_admin || !!require('./db').db.prepare(`SELECT 1 FROM user_eas ue JOIN eas e ON e.id = ue.ea_id WHERE ue.user_id = ? AND e.code = 'COPIER'`).get(u.id);
@@ -174,6 +174,7 @@ function appShell(req, u, flashHtml, body, title) {
       ${tile('/journal/recap', 'star', 'Monthly recap', 'Your month: best trades, wins, fixes', jOn.recap)}
       ${tile('/journal/accounts', 'shield', 'Prop accounts', 'Spent vs payouts, why accounts blew', jOn.pb)}
       ${tile('/journal/studio', 'studio', 'Share Studio', 'Cards and clips for socials', jOn.studio)}
+      ${u.is_admin ? tile('/journal/compass', 'insights', 'Compass Scorecard', 'Every Compass signal and why', jOn.cmp) : ''}
       ${mentor ? tile('/journal/mentor', 'chat', 'Mentor review', 'Questions on your trades', jOn.mentor, req.mentorNew) : ''}` : '';
   const accountTiles = `${tile('/settings', 'user', 'Trading profile', 'Your trading answers, download or delete your data', on('/settings'))}
       ${tile('/appearance', 'paint', 'Customize', 'Looks, picture, my page, accessibility', on('/appearance') || on('/profile'))}
