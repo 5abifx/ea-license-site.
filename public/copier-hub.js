@@ -582,10 +582,13 @@ const Studio = (function () {
 })();
 
 function renderAll() { control(); desk(); live(); accounts(); rules(); }
-firmStrip();
-renderAll();
 let first = location.hash.slice(1);
 if (!TABS.includes(first)) { try { first = sessionStorage.getItem('cfTab') || 'control'; } catch (e) { first = 'control'; } }
-show(first);
+// one broken part must never leave a blank page: show what failed with a Reload button
+try { firmStrip(); renderAll(); show(first); } catch (e) {
+  if (window.console) console.error('[copier]', e);
+  $$('.cf-panel').forEach((x) => { x.hidden = x.dataset.p !== 'control'; });
+  $('#cfControl').innerHTML = `<section class="cf-glass cf-empty" role="alert"><b>The Copier could not load</b>Something on this page went wrong. Your copies keep running in MT5 and NinjaTrader. <button type="button" class="small" onclick="location.reload()">Reload</button></section>`;
+}
 addEventListener('hashchange', () => { const t = location.hash.slice(1); if (TABS.includes(t)) show(t); });
 })();

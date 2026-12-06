@@ -234,6 +234,7 @@
 /* added for the live page */
 .cf-empty{padding:28px;text-align:center;color:#a3a3a7;font-size:14px}
 .cf-empty b{display:block;color:#fff;font:600 18px var(--display);margin-bottom:6px}
+.cf-empty button{display:block;margin:14px auto 0}
 .cf-mt5{display:grid;gap:12px}
 .cf-mt5 .cf-h{margin:6px 0 0}
 .cf-sel{background:rgba(0,0,0,.3);border:1px solid var(--line);border-radius:8px;color:#fff;font:500 11px var(--body);padding:5px 6px;margin:0;max-width:100%}

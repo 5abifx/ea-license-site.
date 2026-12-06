@@ -68,10 +68,17 @@ function planPill(u) {
 
 // Members pages switch without a full reload (public/swap.js). Scripts that declare top-level const/let/class can't
 // run twice on one page, so swap.js loads those only once; the list is read from public/ at start-up.
+// A file wrapped in (function () { ... })() is NOT one of them, even when the lines inside aren't indented:
+// it must run on every visit (copier-hub.js was wrongly listed and the Copier came back blank, 2026-12-06).
+const swapOnce = (src) => {
+  const code = src.replace(/^(\s*(\/\*[\s\S]*?\*\/|\/\/[^\n]*(\n|$)))*\s*/, '');
+  if (/^[;!]?\s*\(\s*(async\s*)?(function\b|\([^)]*\)\s*=>)/.test(code)) return false;   // IIFE: safe to run again
+  return /^(const|let|class) /m.test(src);
+};
 const SWAP_ONCE = (() => {
   const fs = require('fs'), dir = require('path').join(__dirname, '..', 'public');
   try {
-    return fs.readdirSync(dir).filter((f) => f.endsWith('.js') && /^(const|let|class) /m.test(fs.readFileSync(require('path').join(dir, f), 'utf8'))).map((f) => '/' + f);
+    return fs.readdirSync(dir).filter((f) => f.endsWith('.js') && swapOnce(fs.readFileSync(require('path').join(dir, f), 'utf8'))).map((f) => '/' + f);
   } catch (e) { return []; }
 })();
 const swapHead = () => `<script>window.__SWAP_ONCE=${JSON.stringify(SWAP_ONCE)}</script><script src="/swap.js"></script>`;

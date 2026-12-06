@@ -263,7 +263,10 @@ CREATE INDEX IF NOT EXISTS idx_copier_cmds ON copier_cmds(user_id, channel, id);
 <section class="cf-panel" data-p="studio" id="cfStudioPanel" hidden></section>
 <script type="application/json" id="cfData">${JSON.stringify(data).replace(/</g, '\\u003c')}</script>
 <script src="/copier-card.js" defer></script><script src="/save-file.js" defer></script>
-<script src="/copier-hub.js" defer></script><script src="/copier.js" defer></script>`);
+<script src="/copier-hub.js" defer></script><script src="/copier.js" defer></script>
+<script>/* safety net: if the page's script never ran (blocked, slow network, an old copy cached), say so with a Reload button */
+setTimeout(function () { var c = document.getElementById('cfControl'); if (!c || c.innerHTML.trim()) return;
+  c.hidden = false; c.innerHTML = '<section class="cf-glass cf-empty" role="alert"><b>The Copier is taking too long to load</b>Check your connection, then reload. Your copies keep running in MT5 and NinjaTrader. <button type="button" class="small" onclick="location.reload()">Reload</button></section>'; }, 6000);</script>`);
   });
 
   return { hasCopier, parseBody };
