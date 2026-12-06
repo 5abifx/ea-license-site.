@@ -38,7 +38,7 @@
   .sc-leg div { font-size: 11.5px; gap: 6px; margin: 2px 0; } .sc-leg b { font-size: 14px; }
   .sc-row .t { font-size: 12.5px; }
   .sc-goal .top, .sc-ses div { font-size: 12px; }
-  .sc-ses { column-gap: 12px; } .sc-ses small { font-size: 10.5px; }
+  .sc-ses small, .sc-ses em { font-size: 10.5px; } .sc-ses em b { font-size: 15px; }
   .sc-note { min-height: 52px; font-size: 12px; }
   .sc-save { padding: 8px; font-size: 12.5px; margin-top: 10px; }
   .sc-quote { font-size: 16px; }
