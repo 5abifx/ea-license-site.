@@ -17,16 +17,35 @@
     bar.appendChild(prev); bar.appendChild(drum); bar.appendChild(next);
     var on = Math.max(0, items.findIndex(function (a) { return a.classList.contains('on'); })), cur = on;
     function lay() {
-      var cw = drum.clientWidth, ph = cw < 520, w = ph ? cw * 0.5 : Math.max(140, Math.min(190, cw * 0.19)), L = items.length;   // phones: neighbours only peek in at the edges, never under the middle name
-      items.forEach(function (a, i) {
+      var cw = drum.clientWidth, ph = cw < 520, w = ph ? cw * 0.5 : 0, L = items.length;   // phones: neighbours only peek in at the edges, never under the middle name
+      var SC = [1, 0.86, 0.76], G = 16, half = cw / 2;
+      var C = Math.round(Math.max(170, Math.min(300, cw * 0.3))), S = Math.round(Math.max(90, Math.min(210, (half - C / 2 - 2 * G) / (SC[1] + SC[2]))));
+      var ds = items.map(function (a, i) {
         var d = i - cur;
         if (L >= 5) { if (d > L / 2) d -= L; else if (d < -L / 2) d += L; }   // turns round like a real dial
-        var k = Math.abs(d);
-        a.style.transform = 'translate(calc(-50% + ' + (d * w) + 'px), -50%) scale(' + (k ? (k === 1 ? 0.86 : 0.76) : 1) + ')';
-        a.style.maxWidth = ph ? Math.floor(cw * (d ? 0.36 : 0.64)) + 'px' : '';   // a long broker name is cut with … instead of running into the next one
-        a.style.opacity = k === 0 ? 1 : k === 1 ? 0.5 : k === 2 && !ph ? 0.28 : 0;
-        a.style.pointerEvents = k > (ph ? 1 : 2) ? 'none' : '';
-        a.classList.toggle('cur', !d); a.tabIndex = -1;
+        // a long broker name is cut with … so it can never run into the next one
+        a.style.maxWidth = ph ? Math.floor(cw * (d ? 0.36 : 0.64)) + 'px' : (d ? S : C) + 'px';
+        a.classList.toggle('cur', !d);   // before measuring: the middle one has bigger text
+        return d;
+      });
+      // PC: each box sits a fixed gap from its neighbour, measured on its real (cut) width, so names never touch at any width
+      var wd = items.map(function (a, i) { return a.offsetWidth * SC[Math.min(2, Math.abs(ds[i]))]; });
+      var byD = {}; ds.forEach(function (d, i) { byD[d] = i; });
+      var pos = { 0: 0 }, fits = { 0: true };
+      [1, -1].forEach(function (sg) {
+        var x = 0, prevW = byD[0] != null ? wd[byD[0]] : C;
+        for (var k = 1; k < L; k++) {
+          var d = sg * k, j = byD[d], ww = j != null ? wd[j] : S * 0.76;
+          x += prevW / 2 + G + ww / 2; pos[d] = sg * x; fits[d] = x + ww / 2 <= half - 4; prevW = ww;
+        }
+      });
+      items.forEach(function (a, i) {
+        var d = ds[i], k = Math.abs(d), sc = SC[Math.min(2, k)], tx = ph ? d * w : pos[d];
+        a.style.transform = 'translate(calc(-50% + ' + tx + 'px), -50%) scale(' + sc + ')';
+        var show = ph ? k <= 1 : k <= 2 && fits[d];
+        a.style.opacity = !show ? 0 : k === 0 ? 1 : k === 1 ? 0.5 : 0.28;
+        a.style.pointerEvents = show ? '' : 'none';
+        a.tabIndex = -1;
       });
       prev.disabled = L < 5 && cur === 0; next.disabled = L < 5 && cur === L - 1;
       bar.classList.toggle('moved', cur !== on);
@@ -108,6 +127,9 @@
       else if (e.key === 'Enter') { e.preventDefault(); items[cur].click(); }
     });
     if (window.ResizeObserver) new ResizeObserver(lay).observe(drum); else window.addEventListener('resize', lay);
+    // names change width when "Hide private info" is switched or the fonts arrive: lay the boxes out again
+    if (window.MutationObserver) new MutationObserver(lay).observe(document.body, { attributes: true, attributeFilter: ['class'] });
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(lay);
     lay();
   });
 })();
