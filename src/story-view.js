@@ -128,17 +128,32 @@ function storyHtml(S, { name, status, money, progress, planHref, tradeRow, dayLa
   return `<link rel="stylesheet" href="/story.css"><div class="st-wrap">${chartCard}<div class="st-two">${changed}${fix}</div>${breakers}${progress || ''}</div><script src="/story.js"></script>`;
 }
 
-// "Are you getting better?": one column per account (or week), steady size % + size-ups after a loss + R a trade
+// "Are you getting better?": cards in the Copier Live look (public/copier-hub.css .cf-ac), one per account (or week),
+// oldest first: badge + name, Better/Same/Worse vs the one before, R a trade + its R line, bars for usual size and size-ups after a loss
 function progressHtml(G, { by }) {
   if (!G) return '';
-  const V = { better: ['Getting better', 'pos'], same: ['About the same', ''], worse: ['Slipping', 'bad'] }[G.verdict];
-  const cols = G.rows.map((r, i) => `<div class="st-pc${i === G.rows.length - 1 ? ' now' : ''}">
-      <b class="st-pv">${r.steady}%</b><div class="st-pbar"><i style="height:${r.steady}%"></i></div>
-      <div class="st-dots">${'<i></i>'.repeat(Math.min(6, r.rev))}${r.rev > 6 ? '<small>+' + (r.rev - 6) + '</small>' : ''}</div>
-      <span class="${r.rPer >= 0 ? 'pos' : 'neg'}">${sgn(r.rPer, 2)}R</span><small>${r.label}</small></div>`).join('');
-  return `<section class="card st-prog"><div class="st-h"><div><span class="st-k">${by === 'week' ? 'Week by week' : 'Account by account'}</span><h2>Are you getting better?</h2></div><em class="st-verdict ${V[1]}">${V[0]}</em></div>
-    <div class="st-pcols">${cols}</div>
-    <div class="st-key"><span><i class="re"></i>Trades at your usual size</span><span><i class="dt"></i>Sized up after a loss</span><span>R a trade</span></div></section>`;
+  const V = { better: ['Getting better', 'ok'], same: ['About the same', 'pay'], worse: ['Slipping', 'lk'] }[G.verdict];
+  const short = (f) => String(f || '?').replace(/[^A-Za-z0-9 ]/g, '').split(/[\s-]+/).filter(Boolean).map((w) => w[0]).join('').slice(0, 2).toUpperCase() || '?';
+  const col = (p) => (p < 0.6 ? '#f0464b' : p < 0.8 ? '#f5a524' : '#26c6a0');
+  const spark = (pts) => {
+    let c = 0; const v = [0, ...pts.map((p) => (c += p.r))];
+    const lo = Math.min(...v), hi = Math.max(...v), sp = hi - lo || 1, W = 96, H = 30;
+    const d = v.map((y, i) => `${i ? 'L' : 'M'}${((W * i) / (v.length - 1)).toFixed(1)},${(H - ((y - lo) / sp) * H).toFixed(1)}`).join(' ');
+    return `<svg class="spk" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true"><path d="${d}" stroke="${c < 0 ? '#f0464b' : '#26c6a0'}"/></svg>`;
+  };
+  const maxRev = Math.max(1, ...G.rows.map((r) => r.rev));
+  const cards = G.rows.map((r, i) => {
+    const prev = G.rows[i - 1];
+    const vs = !prev ? ['off', 'First'] : r.steady >= prev.steady + 8 && r.rev <= prev.rev ? ['ok', 'Better'] : r.steady <= prev.steady - 8 || r.rev > prev.rev ? ['lk', 'Worse'] : ['pay', 'Same'];
+    const st = { blown: 'Blown', passed: 'Passed', payout: 'Paid out' }[r.status];
+    return `<div class="sl-ac${r.cur ? ' cur' : ''}" style="--d:${i * 60}ms"><div class="top"><span class="sl-badge">${by === 'week' ? 'W' : esc(short(r.firm))}</span>
+        <div class="nm"><b>${r.label}</b><small>${by === 'week' ? 'Week' : esc(r.plat || '')}${st ? ' · ' + st : ''} · ${r.n} trades</small></div><span class="sl-tag ${vs[0]}">${vs[1]}</span></div>
+      <div class="mid"><span class="sl-pv ${r.rPer >= 0 ? 'pos' : 'neg'}">${sgn(r.rPer, 2)}R<small>a trade</small></span>${spark(r.pts)}</div>
+      <div class="sl-bars"><div><span>Usual size</span><span class="b"><i style="--w:${r.steady}%;background:${col(r.steady / 100)}"></i></span><em>${r.steady}%</em></div>
+        <div><span>Size-ups</span><span class="b"><i style="--w:${r.rev ? Math.max(8, (r.rev / maxRev) * 100) : 0}%;background:#f0464b"></i></span><em>${r.rev ? r.rev + ' after a loss' : 'none'}</em></div></div></div>`;
+  }).join('');
+  return `<section class="card sl st-anim"><div class="st-h"><div><span class="st-k">${by === 'week' ? 'Week by week' : 'Account by account'} · oldest first</span><h2>Are you getting better?</h2></div><span class="sl-tag big ${V[1]}">${V[0]}</span></div>
+    <div class="sl-grid">${cards}</div></section>`;
 }
 
 // no account picked: a mini card per account, both lines, the gap

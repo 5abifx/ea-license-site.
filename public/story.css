@@ -172,3 +172,34 @@
 .sbt-u { display: flex; justify-content: space-between; gap: 10px; padding: 0 4px 9px 14px; margin-top: -4px; font-family: var(--mono); font-size: 11px; color: var(--muted); }
 .sbt-u b { color: #d8d8de; font-weight: 600; }
 .sbt-u .x { color: #ff7a3d; font-weight: 700; }
+/* "Are you getting better?" in the Copier Live card look (public/copier-hub.css .cf-ac / .cf-tag / .cf-bars) */
+.sl-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.sl-ac { display: flex; flex-direction: column; gap: 10px; padding: 14px; border-radius: 16px; border: 1px solid rgba(255,255,255,.08); background: linear-gradient(180deg, rgba(24,24,28,.72), rgba(11,11,14,.72)); min-width: 0; }
+.sl-ac.cur { border-color: rgba(255,90,31,.6); box-shadow: 0 0 0 1px rgba(255,90,31,.25), 0 0 30px rgba(255,90,31,.12); }
+.st-anim .sl-ac { opacity: 0; transform: translateY(8px); transition: opacity .5s ease, transform .5s ease; transition-delay: var(--d, 0ms); }
+.st-anim.go .sl-ac { opacity: 1; transform: none; }
+.sl-ac .top { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.sl-badge { width: 30px; height: 30px; border-radius: 10px; display: grid; place-items: center; font: 700 10.5px/1 Sora, system-ui, sans-serif; color: #0a0a0b; background: #d9d9de; flex: none; }
+.sl-ac .nm { min-width: 0; flex: 1; }
+.sl-ac .nm b { display: block; font: 600 13.5px Sora, system-ui, sans-serif; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: #f2f2f4; }
+.sl-ac .nm small { color: #8a8a94; font-size: 11px; }
+.sl-tag { display: inline-flex; align-items: center; gap: 5px; font: 500 9.5px/1 'JetBrains Mono', ui-monospace, monospace; letter-spacing: .14em; text-transform: uppercase; padding: 5px 8px; border-radius: 999px; white-space: nowrap; }
+.sl-tag.ok { background: rgba(38,198,160,.12); color: #5fdcbc; }
+.sl-tag.lk { background: rgba(240,70,75,.14); color: #ff8f92; }
+.sl-tag.pay { background: rgba(245,165,36,.14); color: #f5c26b; }
+.sl-tag.off { background: rgba(255,255,255,.06); color: #8a8a94; }
+.sl-tag.big { font-size: 11px; padding: 7px 12px; }
+.sl-ac .mid { display: flex; align-items: flex-end; justify-content: space-between; gap: 8px; }
+.sl-pv { font: 600 22px Sora, system-ui, sans-serif; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.sl-pv small { font: 500 11px Manrope, system-ui, sans-serif; color: #8a8a94; margin-left: 6px; letter-spacing: 0; }
+.sl-pv.pos { color: #26c6a0; } .sl-pv.neg { color: #f0464b; }
+.sl-ac svg.spk { width: 96px; height: 30px; overflow: visible; }
+.sl-ac svg.spk path { fill: none; stroke-width: 1.6; vector-effect: non-scaling-stroke; }
+.sl-bars { display: grid; gap: 6px; }
+.sl-bars div { display: grid; grid-template-columns: 70px 1fr auto; gap: 8px; align-items: center; font-size: 11px; color: #8a8a94; }
+.sl-bars span.b { height: 4px; border-radius: 3px; background: rgba(255,255,255,.07); overflow: hidden; }
+.sl-bars span.b i { display: block; height: 100%; border-radius: 3px; width: 0; transition: width 1s cubic-bezier(.2,.8,.2,1) .3s; }
+.st-anim.go .sl-bars span.b i { width: var(--w); }
+.sl-bars em { font-style: normal; color: #d9d9de; font-variant-numeric: tabular-nums; }
+@media (max-width: 1100px) { .sl-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 600px) { .sl-grid { grid-template-columns: minmax(0, 1fr); } }

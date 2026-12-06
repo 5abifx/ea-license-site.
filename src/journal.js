@@ -778,7 +778,7 @@ module.exports = function registerJournal(app, { db, page, flash, requireUser, i
         let G = null, by = 'account';
         const older = all.filter((a) => (byA[a.account_number] || []).length >= 5).sort((a, b) => String(a.first_t).localeCompare(String(b.first_t)));
         if (older.length >= 2) {
-          G = story.progress(older.map((a) => { const s2 = a === one ? S : storyFor(a); return { label: acctLabel(a), pts: s2 ? s2.pts : [] }; }));
+          G = story.progress(older.map((a) => { const s2 = a === one ? S : storyFor(a); return { label: acctLabel(a), firm: a.broker || '', plat: a.platform === 'NinjaTrader' ? 'NT8' : a.platform || '', status: a.status || '', cur: a === one, pts: s2 ? s2.pts : [] }; }));
         } else {
           by = 'week';
           const wk = {};
