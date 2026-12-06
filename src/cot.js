@@ -165,7 +165,9 @@ function forTrader(db, symbols) {
   const seen = new Map();
   symbols.forEach((sym) => marketsOf(sym).forEach((x) => { if (!seen.has(x.code) && seen.size < 4) seen.set(x.code, { ...x, sym }); }));
   const fetched = db.prepare("SELECT v FROM cot_meta WHERE k = 'fetched'").get();
-  return { drivers: [...seen.keys()].map((c) => drivers(db, c)).filter(Boolean), picks: [...seen.values()], cards: [...seen.values()].map((x) => { const M = market(db, x.code); return M ? { M, sym: x.sym, inv: x.inv, R: read(M, x.inv, x.sym) } : null; }).filter(Boolean),
+  // the dollar moves everything: its panel shows for every trader
+  const dk = [...seen.keys()]; if (!dk.includes('098662')) dk.push('098662');
+  return { drivers: dk.map((c) => drivers(db, c)).filter(Boolean), picks: [...seen.values()], cards: [...seen.values()].map((x) => { const M = market(db, x.code); return M ? { M, sym: x.sym, inv: x.inv, R: read(M, x.inv, x.sym) } : null; }).filter(Boolean),
     fetched: fetched ? fetched.v : null };
 }
 
@@ -178,6 +180,13 @@ const DRIVERS = {
     { code: '098662', g: 'n', dir: -1, label: 'US dollar', who: 'Big funds on the dollar', up: 'bought', dn: 'sold', why: 'gold moves against the dollar' },
     { code: '043602', g: 'n', dir: 1, label: 'Yields', who: 'Big funds on US bonds', up: 'bought', dn: 'sold', why: 'bonds bought = yields fall = gold likes it' },
     { code: '084691', g: 'n', dir: 1, label: 'Silver', who: 'Big funds on silver', up: 'bought', dn: 'sold', why: 'sister metal' },
+  ] },
+  '098662': { name: 'the US dollar', list: [
+    { code: '098662', g: 'n', dir: 1, label: 'Dollar index', who: 'Big funds on the dollar', up: 'bought', dn: 'sold' },
+    { code: '099741', g: 'n', dir: -1, label: 'Euro', who: 'Big funds on the euro', up: 'bought', dn: 'sold', why: 'biggest part of the dollar index' },
+    { code: '097741', g: 'n', dir: -1, label: 'Yen', who: 'Big funds on the yen', up: 'bought', dn: 'sold', why: 'safe haven vs the dollar' },
+    { code: '096742', g: 'n', dir: -1, label: 'Pound', who: 'Big funds on the pound', up: 'bought', dn: 'sold' },
+    { code: '043602', g: 'n', dir: -1, label: 'Yields', who: 'Big funds on US bonds', up: 'bought', dn: 'sold', why: 'bonds bought = yields fall = dollar softer' },
   ] },
   '209742': { name: 'Nasdaq', list: [
     { code: '209742', g: 'n', dir: 1, label: 'Demand', who: 'Big funds on Nasdaq', up: 'bought', dn: 'sold' },
@@ -248,10 +257,10 @@ function html(T) {
     <ul><li><b>Big funds</b> (hedge funds, money managers) trade for profit and follow trends. Their change from last week is the main thing to watch.</li>
     <li><b>Hedgers</b> (miners, oil firms, banks) protect their business, so they usually sit against the trend. Nothing to copy.</li>
     <li><b>Small traders</b> are retail. When they crowd one side, that side is often late.</li></ul>
-    <p><b>What moves gold / Nasdaq</b> adds the other markets they follow: the US dollar, US bonds (yields), and for gold the miners' hedging (supply) and silver. Most drivers one way = a stronger backdrop.</p>
+    <p><b>What moves gold / Nasdaq / the US dollar</b> adds the other markets they follow: the US dollar, US bonds (yields), and for gold the miners' hedging (supply) and silver. Most drivers one way = a stronger backdrop.</p>
     <p><b>The meter</b> shows where big funds sit in their last year: near the ends, the trade is crowded and turns get more likely.</p>
     <p>It is a weekly backdrop for bias, not an entry signal. The data is 3 days old when it comes out.</p></details>`;
-  if (!T.picks.length) return '';
+  if (!T.picks.length && !(T.drivers || []).length) return '';
   const drv = (T.drivers || []).length ? `<div class="cot-drvs n${T.drivers.length}">${T.drivers.map(driversHtml).join('')}</div>` : '';
   const body = T.cards.length ? `${drv}<div class="cot-grid n${T.cards.length}">${T.cards.map(card).join('')}</div>`
     : '<p class="muted small cot-wait">The COT report is loading. It shows here after the next update (every 6 hours).</p>';
