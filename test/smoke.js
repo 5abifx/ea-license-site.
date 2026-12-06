@@ -553,7 +553,7 @@ function client(base, ip) {
     assert.doesNotMatch(r.text, /href="\/journal\/\d+"/);
     assert.doesNotMatch((await bob.get('/journal/insights')).text, /\?account=1001/);
     r = await bob.get('/journal?hidden=1');
-    assert.match(r.text, /\?account=1001/);
+    assert.match(r.text, /\/journal\/accounts\/1001\/show/);   // listed under the dial with its own Show again button
     r = await bob.get('/journal?account=1001');
     assert.match(r.text, /This account is hidden/);
     assert.match(r.text, /href="\/journal\/\d+"/);

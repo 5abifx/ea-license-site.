@@ -3,6 +3,21 @@
 // line under it; the others fade and shrink to the sides (with 5+ boxes it turns all the way round). Scroll over it, use ‹ › or the arrow keys to turn; click
 // the middle one (or press Enter) to open that account. Phones get the same strip and swipe it. Styles: public/fit.css (.ad-*).
 (function () {
+  // "⋯ Manage account" stays as the member left it (open or closed) when they switch accounts or pages (owner asked, 2026-12-06)
+  var MK = 'acctMore';
+  function moreOpen() { try { return localStorage.getItem(MK) === '1'; } catch (e) { return false; } }
+  function applyMore() { document.querySelectorAll('details.acct-more').forEach(function (d) { if (d.open !== moreOpen()) { d.__set = 1; d.open = moreOpen(); } }); }
+  if (!window.__acctMoreOn) {
+    window.__acctMoreOn = 1;
+    document.addEventListener('toggle', function (e) {   // toggle does not bubble: listen in the capture phase
+      var d = e.target; if (!d.matches || !d.matches('details.acct-more')) return;
+      if (d.__set) { d.__set = 0; return; }   // our own open/close above, not the member's
+      try { localStorage.setItem(MK, d.open ? '1' : '0'); } catch (x) { /* private window */ }
+    }, true);
+    window.addEventListener('swap:load', applyMore);
+  }
+  applyMore(); setTimeout(applyMore, 0);   // the Manage box comes after this script in the page
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', applyMore);
   document.querySelectorAll('.accts:not(.ad)').forEach(function (bar) {
     var items = [].slice.call(bar.querySelectorAll(':scope > a.acct'));
     if (!items.length) return;
@@ -98,6 +113,7 @@
         });
         // .ad-in stays on: taking it off would restart each part's own rise-in animation (owner saw it play twice)
         items.forEach(function (x) { x.classList.remove('on'); }); a.classList.add('on'); on = cur; lay();
+        applyMore();
         try { history.replaceState(history.state, '', href); } catch (e) {}
       }).catch(function () { if (want === href) { if (window.swapGo) window.swapGo(href); else location.href = href; } });
     }

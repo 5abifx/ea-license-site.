@@ -211,22 +211,26 @@ module.exports = function registerJournal(app, { db, page, flash, requireUser, i
     const chip = (a, label, sub, href, on) => `<a class="acct${a && (a.ended || a.hidden) ? ' removed' : ''}${a && a.ended ? ' st-' + a.status : ''}${on ? ' on' : ''}" href="${href}">
       <small>${label}</small><b class="${cls(a ? a.net : 0)}">${a ? money(a.net, a.cur) : ''}</b><small>${sub}</small></a>`;
     const allNet = liveAccts.reduce((s, a) => s + (a.net || 0), 0), allN = liveAccts.reduce((s, a) => s + a.n, 0);
-    const openHidden = hiddenAccts.length && (req.query.hidden === '1' || (sel && sel.hidden));
+    const openHidden = hiddenAccts.length && req.query.hidden === '1' && !sel;
+    // "Hidden accounts" tab: under the dial, a list of every hidden account with its own Show again button
+    const hidList = openHidden ? `<div class="acct-hidebar acct-hidlist"><span class="muted small">Hidden accounts are left out of the tabs and "All accounts". Their trades are kept.</span>
+      <ul>${hiddenAccts.map((a) => `<li><span class="hl-n">${platTag(a)}${acctLabel(a)}</span><span class="hl-s"><b class="${cls(a.net)}">${money(a.net, a.cur)}</b> · ${a.n} trades</span>
+        <form method="post" action="/journal/accounts/${esc(a.account_number)}/show?back=${encodeURIComponent(base + '?account=' + a.account_number)}" class="inline"><button class="small">Show again</button></form></li>`).join('')}</ul></div>` : '';
     const back = encodeURIComponent(base + qs({}));
     const stBtns = sel && sel.account_number !== LT.MANUAL ? `<form method="post" action="/journal/accounts/${esc(sel.account_number)}/status?back=${back}" class="inline acct-st" role="group" aria-label="Account status">
         <span class="muted small">Account status</span>${['active', 'blown', 'passed', 'payout'].map((k) => {
           const on = sel.status === k || (k === 'active' && sel.status === 'ended');
           return `<button class="small${on ? '' : ' secondary'} st-b st-${k}" name="status" value="${k}" aria-pressed="${on}">${k === 'active' && sel.removed ? 'Ended' : STATUS[k]}</button>`; }).join('')}</form>` : '';
-    const bar = sel ? `<div class="acct-hidebar">${sel.hidden
+    const bar = !sel ? hidList : `<div class="acct-hidebar">${sel.hidden
       ? `<span class="muted small">This account is hidden: it is left out of the tabs and "All accounts". Its trades are kept.</span>
         <form method="post" action="/journal/accounts/${esc(sel.account_number)}/show?back=${back}" class="inline"><button class="small">Show account again</button></form>`
-      : `<details class="acct-more"><summary title="Mark this account Blown, Passed or Paid out, or hide it"><span aria-hidden="true">⋯</span> Manage account</summary><div class="acct-more-in">${stBtns}<form method="post" action="/journal/accounts/${esc(sel.account_number)}/hide?back=${encodeURIComponent(base)}" class="inline"><button class="small secondary" title="Leaves this account out of the tabs and All accounts. Its trades stay saved and you can show it again.">Hide this account</button></form></div></details>`}</div>` : '';
+      : `<details class="acct-more"><summary title="Mark this account Blown, Passed or Paid out, or hide it"><span aria-hidden="true">⋯</span> Manage account</summary><div class="acct-more-in">${stBtns}<form method="post" action="/journal/accounts/${esc(sel.account_number)}/hide?back=${encodeURIComponent(base)}" class="inline"><button class="small secondary" title="Leaves this account out of the tabs and All accounts. Its trades stay saved and you can show it again.">Hide this account</button></form></div></details>`}</div>`;
     return `<div class="accts" role="navigation" aria-label="Accounts">
-      ${liveAccts.length > 1 || (hiddenAccts.length && liveAccts.length) ? `<a class="acct${sel ? '' : ' on'}" href="${base}${qs({ account: '' })}"><small>All accounts${removedAccts.length ? ` · ${removedAccts.length} ended` : ''}</small><b class="${cls(allNet)}">${money(allNet, cur)}</b><small>${allN} trades</small></a>` : ''}
+      ${liveAccts.length > 1 || (hiddenAccts.length && liveAccts.length) ? `<a class="acct${sel || openHidden ? '' : ' on'}" href="${base}${qs({ account: '' })}"><small>All accounts${removedAccts.length ? ` · ${removedAccts.length} ended` : ''}</small><b class="${cls(allNet)}">${money(allNet, cur)}</b><small>${allN} trades</small></a>` : ''}
       ${activeAccts.map((a) => chip(a, platTag(a) + acctLabel(a), `${a.n} trades`, `${base}${qs({ account: a.account_number })}`, sel === a || (!sel && liveAccts.length === 1 && !hiddenAccts.length))).join('')}
       ${removedAccts.map((a) => chip(a, statusTag(a) + platTag(a) + acctLabel(a), `${a.n} trades`, `${base}${qs({ account: a.account_number })}`, sel === a || (!sel && liveAccts.length === 1 && !hiddenAccts.length))).join('')}
-      ${openHidden ? hiddenAccts.map((a) => chip(a, platTag(a) + acctLabel(a), '<span class="tag">Hidden</span>', `${base}${qs({ account: a.account_number })}`, sel === a)).join('')
-        : hiddenAccts.length ? `<a class="acct acct-more" href="${base}${qs({ hidden: '1' })}"><small>Hidden accounts</small><b>${hiddenAccts.length}</b><small>Tap to see</small></a>` : ''}
+      ${sel && sel.hidden ? chip(sel, platTag(sel) + acctLabel(sel), '<span class="tag">Hidden</span>', `${base}${qs({ account: sel.account_number })}`, true) : ''}
+      ${hiddenAccts.length ? `<a class="acct acct-hid${openHidden ? ' on' : ''}" href="${base}${qs({ account: '', hidden: '1' })}"><small>Hidden accounts</small><b>${hiddenAccts.length}</b><small>Tap to see</small></a>` : ''}
     </div><script src="/acct-dial.js"></script>${bar}`;
   };
 
@@ -628,7 +632,7 @@ module.exports = function registerJournal(app, { db, page, flash, requireUser, i
   });
 
   // hide / show an account in the journal (its trades stay saved)
-  const backTo = (req) => { const b = String(req.query.back || ''); return /^\/journal(\/insights|\/recap)?(\?[\w=&%.-]*)?$/.test(b) ? b : '/journal'; };
+  const backTo = (req) => { const b = String(req.query.back || ''); return /^\/journal(\/insights|\/recap|\/desk|\/live)?(\?[\w=&%.-]*)?$/.test(b) ? b : '/journal'; };
   app.post('/journal/accounts/:num/hide', requireUser, requireJournal, (req, res) => {
     const num = cleanAccount(req.params.num);
     if (num && db.prepare('SELECT 1 FROM journal_trades WHERE user_id = ? AND account_number = ? LIMIT 1').get(req.user.id, num)) {
