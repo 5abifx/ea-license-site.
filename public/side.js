@@ -261,15 +261,35 @@
 
   // ---------- sessions globe ----------
   var SES = [['Sydney', 'Australia/Sydney', 7, 16, 151.2, -33.9], ['Tokyo', 'Asia/Tokyo', 9, 18, 139.7, 35.7], ['London', 'Europe/London', 8, 17, -0.1, 51.5], ['New York', 'America/New_York', 8, 17, -74, 40.7]];
+  // ?sesAt=2026-12-08T13:30:00Z on the page shows the card at another moment (screenshots only)
+  var AT = (location.search.match(/[?&]sesAt=([^&]+)/) || [])[1], AT0 = AT ? Date.parse(decodeURIComponent(AT)) - Date.now() : 0;
+  function nowMs() { return Date.now() + AT0; }
   function sesNow() {
+    var n = nowMs();
     return SES.map(function (s) {
-      var d = new Date(new Date().toLocaleString('en-US', { timeZone: s[1] })), h = d.getHours() + d.getMinutes() / 60, wd = d.getDay();
-      return { name: s[0], lon: s[4], lat: s[5], on: wd > 0 && wd < 6 && h >= s[2] && h < s[3], time: pad(d.getHours()) + ':' + pad(d.getMinutes()) };
+      var d = new Date(new Date(n).toLocaleString('en-US', { timeZone: s[1] })), h = d.getHours() + d.getMinutes() / 60 + d.getSeconds() / 3600, wd = d.getDay();
+      var on = wd > 0 && wd < 6 && h >= s[2] && h < s[3], next = 0, end = 0;
+      if (on) { var e = new Date(d); e.setHours(s[3], 0, 0, 0); end = e - d; }
+      else for (var k = 0; k < 8; k++) {   // next weekday open in the session's own clock
+        var c = new Date(d); c.setDate(c.getDate() + k); c.setHours(s[2], 0, 0, 0);
+        if (c > d && c.getDay() > 0 && c.getDay() < 6) { next = c - d; break; }
+      }
+      return { name: s[0], lon: s[4], lat: s[5], on: on, next: next, end: end, time: pad(d.getHours()) + ':' + pad(d.getMinutes()) };
     });
   }
+  function hm(ms) { var m = Math.max(0, Math.ceil(ms / 6e4)); return pad(Math.floor(m / 60)) + ':' + pad(m % 60); }
   function sessions() {
-    var c = L.querySelector('.sc-ses'), S = sesNow();
-    c.innerHTML = S.map(function (s) { return '<div class="' + (s.on ? 'on' : '') + '"><span><i></i>' + s.name + '</span><small>' + s.time + '</small></div>'; }).join('');
+    var c = L.querySelector('.sc-ses'), S = sesNow(), on = S.filter(function (s) { return s.on; }), lb = L.querySelector('.sc-seslbl');
+    if (on.length) {   // only the session(s) open now; two at once = an overlap
+      if (lb) lb.textContent = on.length > 1 ? 'Sessions · live overlap' : 'Sessions · live';
+      c.innerHTML = on.map(function (s) {
+        return '<div class="on"><span><i></i>' + s.name + '<small>' + s.time + ' local</small></span><em>Ends in <b>' + hm(s.end) + '</b></em></div>';
+      }).join('');
+    } else {
+      var nx = S.filter(function (s) { return s.next; }).sort(function (a, b) { return a.next - b.next; })[0];
+      if (lb) lb.textContent = 'Sessions · market closed';
+      c.innerHTML = nx ? '<div class="off"><span><i></i>Market closed<small>' + nx.name + ' opens next</small></span><em>Live in <b>' + hm(nx.next) + '</b></em></div>' : '';
+    }
     return S;
   }
   function globe() {
@@ -278,6 +298,7 @@
     fetch('/side/globe-dots.json').then(function (r) { return r.json(); }).then(function (a) { dots = a; });
     // center on the open session(s)
     var open = S.filter(function (s) { return s.on; });
+    if (!open.length) open = S.filter(function (s) { return s.next; }).sort(function (a, b) { return a.next - b.next; }).slice(0, 1);   // closed: face the next open
     if (open.length) rot = -open.reduce(function (a, s) { return a + s.lon; }, 0) / open.length;
     var rad = Math.PI / 180;
     function sun() {   // where the sun is overhead right now
@@ -321,7 +342,7 @@
     cv.addEventListener('pointerdown', function (e) { drag = { x: e.clientX, y: e.clientY, r: rot, t: tilt }; cv.setPointerCapture(e.pointerId); });
     cv.addEventListener('pointermove', function (e) { if (drag) { rot = drag.r + (e.clientX - drag.x) * 0.5; tilt = Math.max(-60, Math.min(60, drag.t + (e.clientY - drag.y) * 0.4)); } });
     cv.addEventListener('pointerup', function () { drag = null; });
-    setInterval(function () { S = sessions(); acc = ''; }, 30000);
+    setInterval(function () { S = sessions(); acc = ''; }, 15000);
     frame();
   }
 
@@ -390,7 +411,7 @@
 
   fetch('/api/side', { credentials: 'same-origin' }).then(function (r) { return r.json(); }).then(function (d) {
     D = d; F = d.focus || { fixes: [], goals: [], notes: '' };
-    L.innerHTML = '<div class="sc-card sc-focus"></div><div class="sc-card sc-gal" hidden></div><div class="sc-card"><div class="sc-lbl">Sessions · live</div><canvas class="sc-globe" aria-label="World map of the market sessions"></canvas><div class="sc-ses"></div></div>';
+    L.innerHTML = '<div class="sc-card sc-focus"></div><div class="sc-card sc-gal" hidden></div><div class="sc-card"><div class="sc-lbl sc-seslbl">Sessions · live</div><canvas class="sc-globe" aria-label="World map of the market sessions"></canvas><div class="sc-ses"></div></div>';
     gallery(); addEventListener('gallery:change', gallery); drawFocus(); focusEvents(); (function g() { if (document.querySelector('.plx')) setTimeout(g, 400); else globe(); })(); right();
     window.dispatchEvent(new CustomEvent('side:ready'));
   }).catch(function () {});

@@ -54,9 +54,13 @@
 
   /* sessions */
   .sc-globe { display: block; width: 250px; height: 250px; margin: 8px auto 6px; cursor: grab; }
-  .sc-ses { display: grid; grid-template-columns: 1fr 1fr; column-gap: 20px; }
-  .sc-ses div { display: flex; justify-content: space-between; padding: 4px 0; font-size: 13px; }
-  .sc-ses small { font: 500 11.5px var(--mono, ui-monospace, monospace); color: #a1a1aa; }
+  .sc-ses { display: grid; row-gap: 6px; }
+  .sc-ses div { display: flex; justify-content: space-between; align-items: center; padding: 4px 0; font-size: 13px; }
+  .sc-ses span { display: flex; align-items: center; flex-wrap: wrap; font-weight: 600; }
+  .sc-ses small { flex-basis: 100%; margin: 2px 0 0 15px; font: 500 11px var(--mono, ui-monospace, monospace); color: #a1a1aa; }
+  .sc-ses em { font: 500 11px var(--mono, ui-monospace, monospace); font-style: normal; color: #a1a1aa; text-align: right; }
+  .sc-ses em b { display: block; font: 600 17px var(--mono, ui-monospace, monospace); color: #fafafa; letter-spacing: .02em; }
+  .sc-ses .on em b { color: var(--accent, #ff5a1f); }
   .sc-ses i { width: 8px; height: 8px; border-radius: 50%; background: #52525b; display: inline-block; margin-right: 7px; }
   .sc-ses .on i { background: var(--accent, #ff5a1f); box-shadow: 0 0 10px var(--accent, #ff5a1f); }
 
