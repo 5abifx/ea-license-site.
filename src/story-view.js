@@ -4,7 +4,7 @@ const { esc } = require('./views');
 
 const f1 = (v) => (Math.abs(v) < 10 ? v.toFixed(1) : Math.round(v).toString());
 const sgn = (v, d = 1) => `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v).toFixed(d)}`;
-const rp = (v) => (v < 1 ? v.toFixed(2) : v.toFixed(1).replace(/\.0$/, ''));
+const rp = (v) => (v == null || !Number.isFinite(v) ? '—' : v < 1 ? v.toFixed(2) : v.toFixed(1).replace(/\.0$/, ''));
 const nice = (d) => { const t = Date.parse(d + 'T00:00:00Z'); return Number.isFinite(t) ? new Date(t).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' }) : d; };
 
 // the big chart: real line vs same trades at steady risk, the turn, the max loss line, and the size bars under it
@@ -120,7 +120,7 @@ function storyHtml(S, { name, status, money, progress, planHref, tradeRow, dayLa
   if (S.before && S.after) {
     const b = S.before, a = S.after;
     changed = `<section class="card st-ch"><div class="st-h"><h2>What changed after ${esc(nice(S.pts[S.turn].day))}</h2><div class="st-key"><span><i class="bf"></i>Before</span><span><i class="af"></i>After</span></div></div>
-      ${S.hasRisk ? pair('Risk a trade', b.risk, a.risk, (v) => rp(v) + '%', (p, q) => q > p * 1.25) : pair('Size vs usual', b.x, a.x, (v) => v.toFixed(1) + '×', (p, q) => q > p * 1.25)}
+      ${S.hasRisk && Number.isFinite(b.risk) && Number.isFinite(a.risk) ? pair('Risk a trade', b.risk, a.risk, (v) => rp(v) + '%', (p, q) => q > p * 1.25) : pair('Size vs usual', b.x, a.x, (v) => v.toFixed(1) + '×', (p, q) => q > p * 1.25)}
       ${pair('Win rate', b.win, a.win, (v) => Math.round(v) + '%', (p, q) => q < p - 8)}
       ${b.ns || a.ns ? pair('Trades with no stop', b.ns, a.ns, (v) => String(v), (p, q) => q > p) : ''}
       ${b.rev || a.rev ? pair('Back in fast after a loss', b.rev, a.rev, (v) => String(v), (p, q) => q > p) : ''}
