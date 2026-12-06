@@ -34,5 +34,6 @@
   { "id": "2026-12-03-insights-guide", "name": "New Insights", "line": "See what your habits cost, flip a fix, watch it", "link": "/journal/insights?tab=overview", "icon": "chart" },
   { "id": "2026-12-03-notifications", "name": "Notifications", "line": "Your recap and reminders wait under the bell", "icon": "spark" },
   { "id": "2026-12-03-planner", "name": "Planner", "line": "Plan your week, each session and each trade", "link": "/journal/day", "icon": "note" },
-  { "id": "2026-12-05-trade-rows", "name": "New trades list", "line": "Times, hold time, entry and exit on every trade", "link": "/journal", "icon": "chart" }
+  { "id": "2026-12-05-trade-rows", "name": "New trades list", "line": "Times, hold time, entry and exit on every trade", "link": "/journal", "icon": "chart" },
+  { "id": "2026-12-06-account-story", "name": "Account story", "line": "See what broke an account and the fix", "link": "/journal/insights?tab=story", "icon": "chart" }
 ]

@@ -154,6 +154,15 @@ module.exports = function csv(app, { db, page, flash, requireUser, requireJourna
     res.json({ html: `<b>${added} trade${added === 1 ? '' : 's'} added</b>${out.length - added ? `, ${out.length - added} already in your journal` : ''}${skipped.length ? `, ${skipped.length} row${skipped.length === 1 ? '' : 's'} skipped (no symbol, side, profit or date)` : ''}.${room !== Infinity && added >= room ? ` The Free plan is now full (${free.FREE_TRADES} trades): <a href="/pricing?plan=journal">upgrade</a> to import the rest.` : ''} <a href="/journal?account=${MANUAL}">See them in the journal →</a>` });
   });
 
+  // Settings > Your data: quiet switch to leave the anonymous shared learning (src/patterns.js)
+  app.post('/account/data-share', requireUser, (req, res) => {
+    const on = req.body.share ? 1 : 0;
+    db.prepare('UPDATE users SET data_share = ? WHERE id = ?').run(on, req.user.id);
+    if (!on) require('./patterns').forget(db, req.user.id);
+    flash(req, 'success', 'Saved.');
+    res.redirect('/settings#delete');
+  });
+
   app.post('/account/delete', requireUser, (req, res) => {
     const u = req.user;
     if (u.is_admin) { flash(req, 'error', 'Admin accounts cannot be deleted here.'); return res.redirect('/settings'); }
@@ -175,6 +184,11 @@ module.exports = function csv(app, { db, page, flash, requireUser, requireJourna
 const profileBox = (u) => `<section class="card prof-data" id="delete">
       <h2>Your data</h2>
       <p><a class="btn small secondary" href="/journal/export.csv" download>Download all my trades (CSV)</a> <a class="btn small secondary" href="/journal/import">Import trades from a CSV</a></p>
+      <details><summary class="muted">Help improve Insights</summary>
+        <form method="post" action="/account/data-share" style="margin-top:10px">
+          <p class="small muted" style="margin:0 0 8px">When an account ends, its patterns (which habits it had and how it ended) are counted anonymously to make Insights more accurate for everyone. No names, account numbers or trades.</p>
+          <label style="display:inline-flex;gap:8px;align-items:center;font-size:13px;cursor:pointer"><input type="checkbox" name="share" value="1" style="width:auto;margin:0"${u.data_share === 0 ? '' : ' checked'} onchange="this.form.submit()"> Include my ended accounts</label>
+        </form></details>
       ${u.is_admin ? '' : `<details><summary class="muted">Delete my account</summary>
         <form method="post" action="/account/delete" class="row" style="gap:8px;margin-top:10px;flex-wrap:wrap" onsubmit="return confirm('Delete your account, journal and pictures for good? This cannot be undone.')">
           <p class="small muted" style="flex-basis:100%;margin:0">Deletes your account, every trade, note, picture and setting. Cancel any subscription in Manage billing first. This cannot be undone.</p>
