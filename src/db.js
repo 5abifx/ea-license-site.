@@ -117,6 +117,8 @@ if (!jCols.includes('manual')) db.exec('ALTER TABLE journal_trades ADD COLUMN ma
 if (!jCols.includes('still_open')) db.exec('ALTER TABLE journal_trades ADD COLUMN still_open INTEGER NOT NULL DEFAULT 0');
 // trading platform that sent the trade: MT5, NinjaTrader or Quantower (journal shows it per account)
 if (!jCols.includes('platform')) db.exec("ALTER TABLE journal_trades ADD COLUMN platform TEXT NOT NULL DEFAULT 'MT5'");
+// Auction Compass NT signals (src/compass-score.js): JSON of why the signal was taken (checks, level, events, rules version)
+if (!jCols.includes('signal')) db.exec('ALTER TABLE journal_trades ADD COLUMN signal TEXT');
 // extra downloads of an EA for other platforms (Trade Journal for NinjaTrader 8 / Quantower)
 const eaCols = db.prepare('PRAGMA table_info(eas)').all().map((c) => c.name);
 for (const c of ['nt_file_name', 'nt_file_path', 'qt_file_name', 'qt_file_path']) if (!eaCols.includes(c)) db.exec(`ALTER TABLE eas ADD COLUMN ${c} TEXT`);

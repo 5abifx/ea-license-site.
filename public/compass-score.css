@@ -1,0 +1,45 @@
+/* Compass Scorecard (/journal/compass): built from the Desk hero, P&L calendar and trade rows; only the extras live here */
+.cps-hero .ov-num.pos { color: var(--ok); }
+.cps-hero .ov-num.neg { color: var(--danger); }
+.cps-grid { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 14px; margin: 14px 0 22px; align-items: start; }
+.cps-side { display: grid; gap: 14px; }
+.cps-list.rc-recent .tl-list { max-height: 760px; height: auto; min-height: 0; overflow: auto; flex: none; }
+.cps-sum { margin: 6px 0 8px; }
+.cps-sum b { color: var(--text); }
+.cps-seg { display: inline-flex; background: rgba(255,255,255,.05); border-radius: 999px; padding: 3px; gap: 2px; }
+.cps-seg button { padding: 5px 11px; border-radius: 999px; background: none; color: var(--muted); font: 600 12px Manrope, system-ui, sans-serif; letter-spacing: 0; text-transform: none; min-height: 0; border: 0; }
+.cps-seg button[aria-pressed="true"] { background: var(--text); color: #0a0a0b; }
+.tl-tag.cps-tag { background: var(--accent); color: #0a0a0b; }
+.cps-day[hidden], .cps-list .tl-row[hidden] { display: none; }
+.cps-bar { display: grid; grid-template-columns: minmax(0, 8.5em) minmax(0, 1fr) 4.6em; gap: 10px; align-items: center; font-size: 13px; padding: 5px 0; }
+.cps-bar small { color: var(--muted); margin-left: 4px; }
+.cps-bar .t { position: relative; height: 8px; border-radius: 4px; background: rgba(255,255,255,.05); }
+.cps-bar .t::after { content: ""; position: absolute; left: 50%; top: -3px; bottom: -3px; width: 1px; background: rgba(255,255,255,.18); }
+.cps-bar .t i { position: absolute; top: 0; bottom: 0; border-radius: 4px; background: #ececee; }
+.cps-bar .t i.dn { background: var(--danger); }
+.cps-bar b { text-align: right; white-space: nowrap; font-weight: 600; }
+.cps-book { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; margin-bottom: 20px; }
+.cps-book .card, .cps-brk, .cps-list { padding: 16px 18px; }
+.cps-rules { list-style: none; margin: 10px 0 0; padding: 0; }
+.cps-rules li { display: flex; justify-content: space-between; gap: 12px; align-items: center; padding: 9px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
+.cps-rules li small { display: block; color: var(--muted); font-size: 11.5px; margin-top: 2px; }
+.cps-rules li.off > span { opacity: .45; text-decoration: line-through; }
+.cps-add { display: flex; gap: 8px; margin: 12px 0 6px; }
+.cps-add input[name=t] { flex: 1; min-width: 0; }
+.cps-lesson { background: rgba(255,255,255,.035); border-radius: 10px; padding: 10px 12px; margin-top: 8px; }
+.cps-lesson b { font-size: 14px; } .cps-lesson p { margin: 4px 0 0; font-size: 13px; color: #c9c9d0; }
+.cps-ver { margin-top: 14px; }
+.cps-why { padding: 16px 18px; }
+.cps-why h2 { display: flex; align-items: center; gap: 8px; }
+.cps-id { font: 700 12px Sora, sans-serif; background: var(--accent); color: #0a0a0b; border-radius: 6px; padding: 3px 7px; }
+.cps-why-g { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 18px; margin-top: 10px; }
+.cps-checks { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; font-size: 14px; }
+.cps-checks li { display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 8px; }
+.cps-checks i { width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; font-style: normal; font-size: 11px; font-weight: 700; background: rgba(var(--ok-rgb), .16); color: var(--ok); }
+.cps-checks li.no i { background: rgba(var(--danger-rgb), .16); color: var(--danger); }
+.cps-tl { list-style: none; margin: 0; padding: 0 0 0 12px; border-left: 1px solid var(--line); display: grid; gap: 8px; font-size: 13.5px; }
+.cps-tl li { display: grid; grid-template-columns: 46px minmax(0, 1fr); gap: 8px; }
+.cps-tl time { color: var(--muted); font-variant-numeric: tabular-nums; }
+.cps-tl li.ok span { color: var(--ok); } .cps-tl li.warn span { color: var(--warn); } .cps-tl li.bad span { color: var(--danger); }
+@media (max-width: 960px) { .cps-grid, .cps-book, .cps-why-g { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 560px) { .cps-bar { grid-template-columns: minmax(0, 7em) minmax(0, 1fr) 4.2em; } .cps-seg button { padding: 5px 8px; } }
