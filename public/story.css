@@ -202,3 +202,7 @@
 @media (max-width: 1100px) { .sl-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 600px) { .sl-grid { grid-template-columns: minmax(0, 1fr); } }
 .st-also { margin: -6px 0 14px; font-size: 13px; color: #a3a3ab; } .st-also b { color: #ff9a6a; }
+.st-svg circle.hit { fill: #ff5a1f; stroke: #050507; stroke-width: 2; vector-effect: non-scaling-stroke; filter: drop-shadow(0 0 5px rgba(255,90,31,.6)); }
+.st-svg circle.hit:hover { fill: #fff; }
+.st-anim .st-svg circle.hit { opacity: 0; transition: opacity .4s ease 2.4s; }
+.st-anim.go .st-svg circle.hit { opacity: 1; }

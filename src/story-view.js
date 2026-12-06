@@ -8,7 +8,7 @@ const rp = (v) => (v < 1 ? v.toFixed(2) : v.toFixed(1).replace(/\.0$/, ''));
 const nice = (d) => { const t = Date.parse(d + 'T00:00:00Z'); return Number.isFinite(t) ? new Date(t).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' }) : d; };
 
 // the big chart: real line vs same trades at steady risk, the turn, the max loss line, and the size bars under it
-function chart(S, { money, W = 1000, H = 300, B = 70, cls = '' }) {
+function chart(S, { money, W = 1000, H = 300, B = 6, cls = '' }) {
   const padL = 46, padR = 14, padT = 16;
   const pts = S.pts, n = pts.length;
   const vals = pts.flatMap((p) => [p.real, p.fixed]).concat([0]);
@@ -40,17 +40,9 @@ function chart(S, { money, W = 1000, H = 300, B = 70, cls = '' }) {
     turnMark = `<line x1="${tx.toFixed(1)}" x2="${tx.toFixed(1)}" y1="${padT}" y2="${H + B - 6}" class="turn"/>
       <g class="turn-tag" transform="translate(${Math.min(tx, W - 130).toFixed(1)},${padT})"><rect x="6" y="0" width="120" height="24" rx="12"/><text x="18" y="16">Changed · ${esc(nice(pts[t].day))}</text></g>`;
   }
-  // size bars: one per trade, height = size vs usual; usual line at 1x
-  const maxX = Math.max(2, ...pts.map((p) => p.x));
-  const by = (v) => H + B - 6 - ((B - 18) * v) / maxX;
-  const bw = Math.max(2, Math.min(14, ((W - padL - padR) / n) * 0.62));
-  const bars = pts.map((p) => {
-    const cls = S.sizeLike ? (p.rev ? 'b rev' : p.up || p.afterLoss ? 'b up' : 'b') + (p.noStop ? ' ns' : '') : p.cause === S.main.key && p.dmg > 0 ? 'b up' : 'b';
-    const tip = `${nice(p.day)} · ${p.noStop ? 'NO STOP · ' + (p.lots || '') + ' lots' : S.hasRisk && p.risk ? rp(p.risk) + '% risk' : (p.lots || '') + ' lots'} (${p.x.toFixed(1)}× usual) · ${sgn(p.r, 1)}R${p.rev ? ' · back in fast after a loss' : p.afterLoss ? ' · sized up after a loss' : ''}`;
-    return `<rect class="${cls}" x="${(x(p.i) - bw / 2).toFixed(1)}" y="${by(p.x).toFixed(1)}" width="${bw.toFixed(1)}" height="${Math.max(1.5, H + B - 6 - by(p.x)).toFixed(1)}" rx="1.5"><title>${esc(tip)}</title></rect>${p.rev ? `<circle class="rd" cx="${x(p.i).toFixed(1)}" cy="${(by(p.x) - 6).toFixed(1)}" r="3"/>` : ''}`;
-  }).join('');
-  const usual = `<line x1="${padL}" x2="${W - padR}" y1="${by(1).toFixed(1)}" y2="${by(1).toFixed(1)}" class="u"/><text x="${padL - 8}" y="${(by(1) + 4).toFixed(1)}" class="ax" text-anchor="end">${S.hasRisk ? rp(S.base) + '%' : '1×'}</text>
-    <text x="${padL - 8}" y="${(H + 12).toFixed(1)}" class="ax" text-anchor="end">Size</text>`;
+  // no bars under the chart (owner): the trades that broke it are orange dots on the real line, with a tooltip
+  const hit = (p) => (S.sizeLike ? p.bad && p.dmg > 0 : S.main && p.cause === S.main.key && p.dmg > 0);
+  const dots = pts.filter(hit).map((p) => `<circle class="hit" cx="${x(p.i).toFixed(1)}" cy="${y(p.real).toFixed(1)}" r="4"><title>${esc(`${nice(p.day)} · ${[...(p.noStop ? ['No stop'] : []), ...p.why.filter((w) => w !== 'No stop')].join(' · ') || p.note || ''} · ${money(p.net)}`)}</title></circle>`).join('');
   const end = pts[n - 1];
   return `<svg class="st-svg${cls}" viewBox="0 0 ${W} ${H + B}" role="img" aria-label="Real balance against the same trades at your usual risk">
     ${grid}${lim.join('')}${gapArea}
@@ -59,7 +51,7 @@ function chart(S, { money, W = 1000, H = 300, B = 70, cls = '' }) {
     ${t > 0 ? `<path class="re bad" d="M${x(t - 1).toFixed(1)},${y(pts[t - 1].real).toFixed(1)} L${pts.slice(t).map((p) => `${x(p.i).toFixed(1)},${y(p.real).toFixed(1)}`).join(' L')}"/>` : ''}</g>
     <circle class="end fx-e" cx="${x(end.i).toFixed(1)}" cy="${y(end.fixed).toFixed(1)}" r="4.5"/>
     <circle class="end re-e${S.real < S.fixed ? ' bad' : ''}" cx="${x(end.i).toFixed(1)}" cy="${y(end.real).toFixed(1)}" r="4.5"/>
-    ${turnMark}${usual}${bars}
+    ${turnMark}${dots}
   </svg>`;
 }
 
@@ -117,8 +109,8 @@ function storyHtml(S, { name, status, money, progress, planHref, tradeRow, dayLa
       ${S.streak >= 2 ? `After <b>${S.streak} losses in a row</b>, ` : S.streak === 1 ? 'After a loss, ' : 'Then '}the size went to <b>${p.x.toFixed(1)}×</b>${S.after.ns ? `, <b>${S.after.ns} trade${S.after.ns === 1 ? '' : 's'}</b> had no stop` : ''}${S.after.rev ? ` and <b>${S.after.rev} trade${S.after.rev === 1 ? '' : 's'}</b> came fast after losses` : ''}.</p>`;
   }
   const MARK = { revenge: 'Taken fast after a loss', overtrade: `Over ${S.normalDay} trades that day`, hold: 'Held past the stop', session: `In ${M && M.name ? M.name : 'that session'}`, bigday: 'On the worst day' }[K];
-  const barKey = !S.sizeLike ? `<div class="st-key st-bk"><span><i class="sz"></i>Each trade</span><span><i class="sz up"></i>${esc(MARK || '')}</span></div>` : `<div class="st-key st-bk"><span><i class="sz"></i>Size of each trade</span><span><i class="sz up"></i>Bigger than usual</span>${S.noStop ? '<span><i class="sz ns"></i>No stop</span>' : ''}${S.revN ? '<span><i class="dt"></i>Back in fast after a loss</span>' : ''}</div>`;
-  const chartCard = `<section class="card st st-anim">${head}<p class="st-lead">${lead}</p>${also}${nums}<div class="st-chart">${chart(S, { money })}${chart(S, { money, W: 400, H: 230, B: 60, cls: ' ph' })}</div>${barKey}${said}</section>`;
+  const barKey = M ? `<div class="st-key st-bk"><span><i class="dt"></i>${S.sizeLike ? 'Too big or no stop' : esc(MARK || '')}</span></div>` : '';
+  const chartCard = `<section class="card st st-anim">${head}<p class="st-lead">${lead}</p>${also}${nums}<div class="st-chart">${chart(S, { money })}${chart(S, { money, W: 400, H: 230, cls: ' ph' })}</div>${barKey}${said}</section>`;
 
   let changed = '';
   if (S.before && S.after) {
