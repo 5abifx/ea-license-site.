@@ -11,6 +11,7 @@ const deskView = require('./desk-view');
 const terminal = require('./terminal');
 const news = require('./news');
 const cot = require('./cot');
+const macro = require('./macro');
 const terminalView = require('./terminal-view');
 const overview = require('./overview');
 const TP = require('./tradeplans');
@@ -46,7 +47,7 @@ module.exports = function registerJournal(app, { db, page, flash, requireUser, i
   };
 
   // tell the layout whether to show the Journal link
-  cot.init(db); cot.schedule(db);   // CFTC COT report for the Desk, refreshed every 6 hours
+  cot.init(db); cot.schedule(db); macro.init(db); macro.schedule(db);   // CFTC COT report for the Desk, refreshed every 6 hours
   patterns.init(db); patterns.schedule(db);   // shared learning from ended accounts (anonymous), every 6 hours
   if (setJournalAccess) setJournalAccess(hasJournal);
   app.use((req, res, next) => { req.hasJournal = hasJournal(req.user); next(); });
@@ -908,6 +909,7 @@ module.exports = function registerJournal(app, { db, page, flash, requireUser, i
     <script src="/hero.js"></script>
     <h2 class="ov-sec">Today's desk</h2>
     ${terminalView.html(T, { news: N, money: m, cur, market: topSyms, acctNote: one ? (prop ? 'Prop firm rules included' : 'Add firm rules in Insights › Prop firm to include them') : 'All accounts' })}
+    ${macro.html(macro.snapshot(db))}
     ${cotHtml}
     <i data-live-end hidden></i>`);
   });

@@ -64,7 +64,7 @@ for (let d = 40; d >= 0; d--) {
 if (args.includes('--cot')) {
   require('../src/cot').init(db);
   const rows = []; let sd = 3; const rn = () => (sd = (sd * 16807) % 2147483647) / 2147483647;
-  const base = { '088691': [210000, 60000, 520000], '099741': [120000, 150000, 700000], '097741': [60000, 130000, 260000], '209742': [40000, 30000, 270000], '098662': [30000, 12000, 40000], '043602': [700000, 1200000, 4500000], '084691': [60000, 20000, 150000], '13874A': [300000, 350000, 2100000], '124603': [20000, 15000, 90000] };
+  const base = { '088691': [210000, 60000, 520000], '099741': [120000, 150000, 700000], '097741': [60000, 130000, 260000], '209742': [40000, 30000, 270000], '098662': [30000, 12000, 40000], '043602': [700000, 1200000, 4500000], '084691': [60000, 20000, 150000], '13874A': [300000, 350000, 2100000], '124603': [20000, 15000, 90000], '096742': [50000, 60000, 220000] };
   for (const [code, [L0, S0, OI]] of Object.entries(base)) {
     let L = L0, S = S0;
     for (let w = 55; w >= 0; w--) {
@@ -74,6 +74,12 @@ if (args.includes('--cot')) {
     }
   }
   require('../src/cot').store(db, rows);
+  // made-up rates: 2Y, 10Y, 10Y real, fed funds for ~120 trading days
+  require('../src/macro').init(db); const md = {}; let y2 = 4.1, y10 = 4.3, r10 = 1.95;
+  for (let i = 170; i >= 0; i--) { const dt = new Date(Date.now() - i * 864e5); if ([0, 6].includes(dt.getUTCDay())) continue;
+    y2 += (rn() - 0.56) * 0.06; y10 += (rn() - 0.5) * 0.05; r10 += (rn() - 0.53) * 0.05;
+    md[dt.toISOString().slice(0, 10)] = { y2: +y2.toFixed(2), y10: +y10.toFixed(2), r10: +r10.toFixed(2), effr: 4.33 }; }
+  require('../src/macro').store(db, md);
   db.prepare("INSERT INTO cot_meta (k, v) VALUES ('fetched', ?)").run(new Date().toISOString());
   ['EURUSD', 'USDJPY', 'NAS100'].forEach((sym, j) => { for (let k = 0; k < 6 - j; k++) { const t = new Date(Date.now() - (k + 1) * 864e5).toISOString().slice(0, 10) + 'T14:00:00';
     ins.run(uid, '1234567', 'c' + n++, sym, 'BUY', 0.5, 1.1, 1.101, 1.099, 1.103, 5, t, t.replace(':00:00', ':20:00'), 50, 50, 0.5, 'USD', 'Demo'); } });
