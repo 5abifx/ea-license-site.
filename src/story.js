@@ -42,7 +42,7 @@ function storyOf(rows, opts = {}) {
     const noStop = !fin(t.r) && risk === null;
     const r = noStop ? (t.net < 0 ? -1 : null) : fin(R[t.id]) ? R[t.id] : 0;
     cumNet += t.net;
-    return { i, id: t.id, day: day(t), net: t.net, r, real: pct ? ((bal - start) / start) * 100 : cumNet, risk, lots: Number(t.lots) || null, rev: revIds.has(t.id), noStop };
+    return { i, id: t.id, day: day(t), o: String(t.open_time || ''), c: String(t.close_time || ''), side: t.side, net: t.net, r, real: pct ? ((bal - start) / start) * 100 : cumNet, risk, lots: Number(t.lots) || null, rev: revIds.has(t.id), noStop };
   });
   // lots stand in for risk when the EA sent no risk at all (manual / old trades)
   const hasRisk = pts.filter((p) => p.risk !== null).length >= pts.length * 0.6;
@@ -63,7 +63,27 @@ function storyOf(rows, opts = {}) {
   // steady risk in %: the usual risk, or (no risk data) the usual loss as a % of the start
   const unit = pct ? (hasRisk ? base : (lossUnit / start) * 100) : null;
   const oneR = unit ? (start * unit) / 100 : lossUnit;
-  pts.forEach((p) => { if (p.r === null) p.r = p.net / oneR; cumR += p.r; p.cumR = cumR; p.fixed = unit ? p.cumR * unit : p.cumR * lossUnit; });
+  pts.forEach((p) => { if (p.r === null) p.r = p.net / oneR; cumR += p.r; p.cumR = cumR; p.fixed = unit ? p.cumR * unit : p.cumR * lossUnit; p.steadyNet = p.r * oneR; });
+
+  // why a trade hurt: plain reasons, in the order a trader would feel them
+  const tms = (s2) => Date.parse(String(s2).replace(' ', 'T') + (String(s2).length <= 19 ? 'Z' : ''));
+  let maxRisk = 0;
+  pts.forEach((p, i) => {
+    const why = [];
+    if (p.noStop) why.push('No stop');
+    if (p.x >= 1.5) why.push(`${p.x >= 10 ? Math.round(p.x) : p.x.toFixed(1)}× your size`);
+    const prev = pts[i - 1];
+    if (prev && prev.net < 0) {
+      const gap = (tms(p.o) - tms(prev.c)) / 6e4;
+      if (Number.isFinite(gap) && gap >= 0 && gap <= 10) why.push(gap < 1 ? 'Straight back in after a loss' : `Back in ${Math.round(gap)} min after a loss`);
+    }
+    const sz = hasRisk ? p.risk : p.x;
+    if (sz && i >= 3 && sz > maxRisk && p.x >= 1.5) why.push('Biggest risk yet');
+    if (sz) maxRisk = Math.max(maxRisk, sz);
+    p.why = why;
+    p.bad = p.noStop || p.x >= 1.5;
+    p.cost = p.net < 0 ? p.steadyNet - p.net : 0;   // money lost beyond what the same trade costs at the usual size
+  });
 
   // where it turned: the first size jump that stayed (2 of the next 4 also big) or a revenge trade
   let turn = -1;
@@ -98,8 +118,31 @@ function storyOf(rows, opts = {}) {
   else if (after && before && after.perDay > before.perDay * 1.5) fix = { key: 'overtrade', line: `Cap it at ${Math.max(1, Math.round(before.perDay))} trades a day, like when it was going well.`, katana: 'KATANA max trades a day' };
   else fix = gap <= 0 ? { key: 'keep', line: 'Your size stayed steady. Keep it this way.', katana: '' } : { key: 'size_up', line: `Keep ${hasRisk ? r2(base) + '%' : 'your usual lot'} on every trade.`, katana: 'KATANA max risk per trade' };
 
+  // chapters: going well -> the turn (that day) -> chasing it back -> the last day
+  const chapters = [];
+  const span = (a, b) => ({ from: a, to: b });
+  if (turn > 0) {
+    chapters.push({ key: 'well', name: 'Going well', ...span(0, turn - 1) });
+    const tDay = pts[turn].day;
+    let tEnd = turn; while (tEnd + 1 < pts.length && pts[tEnd + 1].day === tDay) tEnd++;
+    chapters.push({ key: 'turn', name: 'The turn', ...span(turn, tEnd) });
+    const lastDay = pts[pts.length - 1].day;
+    let lStart = pts.length - 1; while (lStart - 1 > tEnd && pts[lStart - 1].day === lastDay) lStart--;
+    if (lStart > tEnd + 1) chapters.push({ key: 'chase', name: 'Chasing it back', ...span(tEnd + 1, lStart - 1) });
+    if (lStart > tEnd) chapters.push({ key: 'end', name: opts.status === 'blown' ? 'Blown' : 'Where it ended', ...span(lStart, pts.length - 1) });
+  } else chapters.push({ key: 'all', name: 'Your account', ...span(0, pts.length - 1) });
+  chapters.forEach((c) => {
+    const l = pts.slice(c.from, c.to + 1);
+    c.day = l[0].day; c.n = l.length; c.R = l.reduce((a, p) => a + p.r, 0); c.net = l.reduce((a, p) => a + p.net, 0);
+    c.bad = l.filter((p) => p.bad).length; c.ns = l.filter((p) => p.noStop).length;
+    c.maxX = Math.max(...l.map((p) => p.x)); c.maxRisk = hasRisk ? Math.max(...l.map((p) => p.risk || 0)) : null;
+    c.mins = Math.round((tms(l[l.length - 1].c) - tms(l[0].o)) / 6e4);
+  });
+  // the trades that broke it: the biggest extra cost over the usual size, shown in time order
+  const breakers = pts.filter((p) => p.cost > 0 && p.bad).sort((a, b) => b.cost - a.cost).slice(0, 6).sort((a, b) => a.i - b.i);
+
   return {
-    pts, start, pct, hasRisk, base, unit, turn, streak, peak, before, after, gap, fix,
+    pts, start, oneR, chapters, breakers, pct, hasRisk, base, unit, turn, streak, peak, before, after, gap, fix,
     R: last.cumR, noStop: pts.filter((p) => p.noStop).length, noStopNet: pts.filter((p) => p.noStop).reduce((a, p) => a + p.net, 0), real: last.real, fixed: last.fixed, revN, upN: pts.filter((p) => p.up).length, afterLossN,
     max: fin(opts.max) && opts.max > 0 ? Number(opts.max) : null, target: fin(opts.target) && opts.target > 0 ? Number(opts.target) : null,
   };

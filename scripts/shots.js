@@ -26,7 +26,7 @@ const look = li >= 0 ? args[li + 1] : '';
 const dnaDemo = args.includes('--dna');
 const copierDemo = args.includes('--copier');
 const dayDemo = args.includes('--dayplan');   // + Day plan demo (today's plan and review, past days, students)   // + 5ABI Copier demo (live board, planner, copy check)
-const pages = args.filter((a, i) => a.startsWith('/') && !['--out', '--look', '--upload', '--click', '--at', '--trades'].includes(args[i - 1]));
+const pages = args.filter((a, i) => a.startsWith('/') && !['--out', '--look', '--upload', '--click', '--at', '--trades', '--video'].includes(args[i - 1]));
 if (!pages.length) { console.log('usage: node scripts/shots.js [--public] [--out dir] /page [/page ...]'); process.exit(1); }
 fs.mkdirSync(out, { recursive: true });
 
@@ -253,8 +253,9 @@ const server = app.listen(0, async () => {
   try {
     for (const [name, w, h] of SIZES) {
       const phone = w < 500;
-      const ctx = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 1, isMobile: phone, hasTouch: phone });
-      await ctx.addInitScript(() => { try { sessionStorage.setItem('plx', '1'); } catch (e) {} });   // skip the journal's profit loading screen
+      const vi = args.indexOf('--video');   // --video <seconds>: also record a .webm of each page (motion check), waits that long
+      const ctx = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 1, isMobile: phone, hasTouch: phone, ...(vi >= 0 ? { recordVideo: { dir: path.join(out, 'video-' + name), size: { width: w, height: h } } } : {}) });
+      await ctx.addInitScript(() => { try { sessionStorage.setItem('plx', '1'); localStorage.setItem('appTipOff', '1'); } catch (e) {} });   // skip the journal's profit loading screen
       const p = await ctx.newPage();
       p.on('pageerror', (e) => console.log(`JS ERROR ${name}: ${e.message}`));
       if (!pub) {
@@ -296,6 +297,7 @@ const server = app.listen(0, async () => {
         const file = path.join(out, `${u.replace(/^\/$/, '/home').replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '')}-${name}.png`);
         const at = args.indexOf('--at');   // --at <css selector>: scroll that part of the page into view first
         if (at >= 0) { await p.evaluate((sel) => { const el = document.querySelector(sel); if (el) el.scrollIntoView({ block: 'start' }); }, args[at + 1]); await p.waitForTimeout(400); }
+        if (vi >= 0) await p.waitForTimeout(Number(args[vi + 1]) * 1000);
         await p.screenshot({ path: file, fullPage: args.includes('--full') && !phone });   // phones scroll inside the app frame
         console.log(`${bad.length ? 'FAIL' : 'ok  '} ${name} ${u}${bad.length ? '  ' + bad.join('; ') : ''}  -> ${file}`);
         fails += bad.length ? 1 : 0;
