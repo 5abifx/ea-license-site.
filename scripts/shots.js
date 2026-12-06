@@ -5,6 +5,7 @@
 //   node scripts/shots.js --out /mnt/project-files/shots/my-change /journal
 //   node scripts/shots.js --upload clip.webm --click '[data-tq=end]' --at '#soTrim' /journal/studio   picks a file in Share Studio's own-background upload, then clicks
 //   add --full for whole-page shots instead of the first screen, --at '.css-selector' to scroll to a part first
+//   node scripts/shots.js --longnames /journal/desk           + 4 prop accounts with long broker names (account dial overlap check)
 //   node scripts/shots.js --ended /journal                     + ended prop accounts (blown, paid out, removed) with trades
 //   node scripts/shots.js --copier /copier                     + 5ABI Copier demo (Master, 2 Followers, copies)
 //   node scripts/shots.js --dayplan /journal/day /mentor/plans   + Day plan demo (plan, review, students)
@@ -74,6 +75,14 @@ if (args.includes('--cot')) {
   db.prepare("INSERT INTO cot_meta (k, v) VALUES ('fetched', ?)").run(new Date().toISOString());
   ['EURUSD', 'USDJPY', 'NAS100'].forEach((sym, j) => { for (let k = 0; k < 6 - j; k++) { const t = new Date(Date.now() - (k + 1) * 864e5).toISOString().slice(0, 10) + 'T14:00:00';
     ins.run(uid, '1234567', 'c' + n++, sym, 'BUY', 0.5, 1.1, 1.101, 1.099, 1.103, 5, t, t.replace(':00:00', ':20:00'), 50, 50, 0.5, 'USD', 'Demo'); } });
+}
+
+if (args.includes('--longnames')) {   // real-looking long MT5 server names: the account dial must cut them, never overlap
+  [['14379412', 'FundedNext-Server 2'], ['37198804', 'VantageMarkets-Live 13'], ['29451177', 'VantageMarkets-Live 21'], ['55102938', 'ICMarketsSC-MT5-4 Live']].forEach(([num, br], j) => {
+    db.prepare("INSERT INTO accounts (user_id, account_number, label) VALUES (?, ?, 'Prop')").run(uid, num);
+    for (let k = 0; k < 5; k++) { const t = new Date(Date.now() - (k + 1) * 864e5).toISOString().slice(0, 10) + 'T14:00:00', r = (k + j) % 3 ? 1.2 : -1;
+      ins.run(uid, num, 'L' + n++, 'XAUUSD', 'BUY', 0.5, 2650, 2655, 2645, 2660, 2, t, t.replace(':00:00', ':30:00'), r * 90, r * 90, r, 'USD', br); }
+  });
 }
 
 if (args.includes('--ended')) {
@@ -223,11 +232,18 @@ const server = app.listen(0, async () => {
             const cx = (Math.min(...is.map((i) => i.left)) + Math.max(...is.map((i) => i.right))) / 2;
             return Math.round(Math.abs(cx - (bb.left + bb.width / 2)));
           });
+          // account dial: no two visible names may overlap (they did on PC with long broker names, 2026-12-05)
+          res.dial = 0;
+          document.querySelectorAll('.ad-drum').forEach((dr) => {
+            const r = [...dr.children].filter((a) => +getComputedStyle(a).opacity > 0.05).map((a) => a.getBoundingClientRect()).sort((x, y) => x.left - y.left);
+            for (let i = 1; i < r.length; i++) res.dial = Math.max(res.dial, Math.round(r[i - 1].right - r[i].left));
+          });
           return res;
         });
         const bad = [];
         if (m.left != null && Math.abs(m.left - m.right) > 2) bad.push(`content not centred (left ${m.left}px, right ${m.right}px)`);
         if (m.sideways) bad.push('page scrolls sideways');
+        if (m.dial > 0) bad.push(`account names overlap by ${m.dial}px`);
         if (m.icons.some((x) => x > 1)) bad.push(`round icon off-centre by ${Math.max(...m.icons)}px`);
         const file = path.join(out, `${u.replace(/^\/$/, '/home').replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '')}-${name}.png`);
         const at = args.indexOf('--at');   // --at <css selector>: scroll that part of the page into view first
