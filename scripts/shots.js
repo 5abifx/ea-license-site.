@@ -87,7 +87,7 @@ if (args.includes('--compass')) {
       id++;
       const hm = (d) => `${p2(d.getUTCHours())}:${p2(d.getUTCMinutes())}`, nyHm = (d) => `${p2((d.getUTCHours() + 17) % 24)}:${p2(d.getUTCMinutes())}`;
       const L = dir > 0 ? 'Long' : 'Short', other = dir > 0 ? 'Sellers' : 'Buyers', ours = dir > 0 ? 'buyers' : 'sellers';
-      const signal = { id: 'A' + id, grade: 'A', level: lvl, session: ses, mode: close.getTime() > Date.now() - 12 * 864e5 ? 'live' : 'history', rules: close.getTime() > Date.now() - 6 * 864e5 ? '1.1' : '1.0',
+      const signal = { id: 'A' + id, grade: 'A', level: lvl, session: ses, mode: close.getTime() > Date.now() - 12 * 864e5 ? 'live' : 'history', rules: close.getTime() > Date.now() - 6 * 864e5 ? '1.1' : '1.0', wall: ['Walls holding', 'Walls breaking', 'No wall test yet', 'Walls holding', 'Walls mixed'][id % 5],
         checks: [{ t: `Price came to ${lvl} (${(entry - dir * risk * 0.6).toFixed(1)})`, ok: 1 }, { t: `${other} absorbed: big ${dir > 0 ? 'sells' : 'buys'}, no ${dir > 0 ? 'lower low' : 'higher high'}`, ok: 1 },
           { t: `Response candle: volume strength ${vol}, delta ${dir > 0 ? '+' : '−'}${dl}%`, ok: 1 }, { t: `Trigger closed ${dir > 0 ? 'above' : 'below'} the test candle ${tb} bar${tb > 1 ? 's' : ''} later`, ok: 1 }, { t: `Target ${tgt} = next level, ${rr}R away`, ok: 1 }],
         events: [{ time: nyHm(new Date(open.getTime() - tb * 60e3)), kind: 'test', text: `Level test at ${lvl}` }, { time: nyHm(new Date(open.getTime() - tb * 60e3)), kind: 'absorb', text: `${other} absorbed at the level` },

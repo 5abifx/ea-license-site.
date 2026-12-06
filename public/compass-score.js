@@ -33,6 +33,7 @@
     bars(document.getElementById('csLvl'), by(shown, 'lv'));
     bars(document.getElementById('csSes'), by(shown, 'ses'));
     bars(document.getElementById('csDir'), by(shown, 'dir').concat(by(shown, 'mode')));
+    if (document.getElementById('csWall')) bars(document.getElementById('csWall'), by(shown, 'wall'));
     var all = [].slice.call(list.querySelectorAll('.tl-row')), ver = by(all, 'v').map(function (g) { return ['Rules v' + g[0], g[1] / g[2], g[2]]; });
     var ve = document.getElementById('csVer'); if (ve) { bars(ve, ver); ve.insertAdjacentHTML('beforeend', '<p class="muted small">Average per signal, all periods.</p>'); }
     var lp = document.getElementById('csLessonP'), lr = document.getElementById('csLessonR'), lb = document.getElementById('csLessonB');

@@ -98,7 +98,7 @@ function routes(app, { db, page, flash, requireUser, requireJournal }) {
       const l = byDay[d].slice().reverse(), s = l.reduce((a, x) => a + x.R, 0);
       return `<div class="cps-day" data-d="${d}"><div class="tl-day"><span>${TR.dayLabel(d, today)}</span><b class="tl-pill ${cls(s)}">${rx(s)}</b></div>${l.map((x) => TR.row(x, {
         money: rx, extra: (t) => `<span class="tl-tag cps-tag">${esc(t.s.id || 'A')}</span>`,
-      }).replace('<a class="tl-row', `<a data-ses="${esc(x.ses)}" data-r="${x.R}" data-lv="${esc(x.s.level || '')}" data-dir="${x.side}" data-mode="${x.s.mode === 'history' ? 'History' : 'Live'}" data-v="${esc(x.s.rules || '1.0')}" class="tl-row`)).join('')}</div>`;
+      }).replace('<a class="tl-row', `<a data-ses="${esc(x.ses)}" data-r="${x.R}" data-lv="${esc(x.s.level || '')}" data-dir="${x.side}" data-mode="${x.s.mode === 'history' ? 'History' : 'Live'}" data-v="${esc(x.s.rules || '1.0')}" data-wall="${esc(x.s.wall || 'No wall test yet')}" class="tl-row`)).join('')}</div>`;
     }).join('');
     const sesBtns = ['All', 'Asia', 'London', 'New York'].map((k, i) => `<button type="button" data-ses="${k}" aria-pressed="${i === 0}">${k}</button>`).join('');
     const listCard = `<section class="card rc-recent cps-list"><div class="row between"><span class="kicker" id="cpsTitle">Signals</span><span class="cps-seg" role="group" aria-label="Session">${sesBtns}</span></div>
@@ -124,7 +124,7 @@ function routes(app, { db, page, flash, requireUser, requireJournal }) {
     <div class="row between page-head"><h1>Compass Scorecard</h1><span class="head-btns"><span class="tag">Admin only</span></span></div>
     ${hero}
     ${cal}
-    <div class="cps-grid">${listCard}<div class="cps-side">${brk('csLvl', 'By level')}${brk('csSes', 'By session')}${brk('csDir', 'Long vs short · live vs history')}</div></div>
+    <div class="cps-grid">${listCard}<div class="cps-side">${brk('csLvl', 'By level')}${brk('csSes', 'By session')}${brk('csDir', 'Long vs short · live vs history')}${brk('csWall', 'Walls that session')}</div></div>
     ${bookHtml}
     <script src="/compass-score.js"></script><script src="/pnlcal.js"></script>`);
   });
