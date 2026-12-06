@@ -1,5 +1,5 @@
 // Insights "Account story" HTML (data from src/story.js). Quiet colours: white/grey lines, orange only where it went wrong,
-// teal/red only on result numbers. Inline SVG, no JS. Styles: public/story.css (.st-*).
+// teal/red only on result numbers. Inline SVG; public/story.js only adds the draw-in. Styles: public/story.css (.st-*).
 const { esc } = require('./views');
 
 const f1 = (v) => (Math.abs(v) < 10 ? v.toFixed(1) : Math.round(v).toString());
@@ -72,55 +72,61 @@ function pair(label, a, b, fmt, worse) {
 }
 
 // name / labels are HTML from acctLabel (already escaped, private-mode aware)
-// The story is a REPLAY (public/story.js): the real balance and the same trades at the usual size draw trade by trade,
-// a card follows every trade, and it slows down and flashes on the trades that broke the account. Then the breakers,
-// one by one, with what each cost against what it costs at the usual size. Then "Replay with my rule".
-function storyHtml(S, { name, status, money, progress, planHref, cur }) {
-  const tm = (o) => { const d = nice(String(o).slice(0, 10)); const h = String(o).slice(11, 16); return h ? `${d} · ${h}` : d; };
-  const data = {
-    cur: cur || 'USD', pct: S.pct, start: S.start, base: S.hasRisk ? +S.base.toFixed(2) : null, max: S.max, status: status || '',
-    turnR: S.before ? +S.before.R.toFixed(1) : null, R: +S.R.toFixed(1), fix: S.fix.line,
-    ch: S.chapters.map((c) => ({ name: c.name, from: c.from, to: c.to, day: nice(c.day), n: c.n, R: +c.R.toFixed(1), net: Math.round(c.net), bad: c.bad, ns: c.ns, maxX: +c.maxX.toFixed(1), maxRisk: c.maxRisk ? +c.maxRisk.toFixed(2) : null, mins: c.mins })),
-    p: S.pts.map((p) => ({ t: tm(p.o || p.day), s: String(p.side || '').toUpperCase().startsWith('S') ? 'SELL' : 'BUY', l: p.lots, k: p.risk ? +p.risk.toFixed(2) : null,
-      n: Math.round(p.net * 100) / 100, sn: Math.round(p.steadyNet * 100) / 100, re: +p.real.toFixed(3), fx: +p.fixed.toFixed(3), x: +p.x.toFixed(2), b: p.bad ? 1 : 0, ns: p.noStop ? 1 : 0, w: p.why })),
-  };
+// Quiet v3 (same look as the rest of Insights / Prop accounts): one plain headline, 3 tiles, the chart that draws in
+// (public/story.js), what changed before vs after, next time, then the trades that broke it as quiet rows.
+function storyHtml(S, { name, status, money, progress, planHref }) {
+  const pc = (v) => (S.pct ? `${sgn(v)}%` : money(v));
+  const mo = (v) => money(v).replace('.00', '');
+  const cost = S.gap;
+  const lost = S.breakers.reduce((a, p) => a + p.cost, 0) || 0;
   const stamp = { blown: 'Blown', passed: 'Passed', payout: 'Paid out' }[status] || '';
-  const stage = `<section class="sp" id="sp" data-no-ig aria-label="Account story replay">
-    <div class="sp-top"><div><span class="st-k">Account story</span><h2>${name}${stamp ? ` <em class="st-stamp ${status}">${stamp}</em>` : ''}</h2></div>
-      <div class="sp-ctl"><button type="button" class="sp-btn" data-sp="play" aria-label="Play">▶ Replay</button><button type="button" class="sp-btn rule" data-sp="fix">Replay with my rule</button></div></div>
-    <nav class="sp-ch" aria-label="Chapters">${S.chapters.map((c, i) => `<button type="button" data-ch="${i}"><i>${i + 1}</i><span>${esc(c.name)}</span></button>`).join('')}</nav>
-    <div class="sp-stage">
-      <div class="sp-meters">
-        <div class="sp-m re"><small>Real account</small><b data-m="re">0%</b></div>
-        <div class="sp-m fx"><small>Same trades at ${S.hasRisk ? rp(S.base) + '%' : 'your usual size'}</small><b data-m="fx">0%</b></div>
-        <div class="sp-m lost"><small>Lost to size</small><b data-m="lost">$0</b></div>
-      </div>
-      <div class="sp-cap" aria-live="polite"></div>
-      <svg class="sp-svg" aria-hidden="true"></svg>
-      <div class="sp-card" hidden></div>
-      <div class="sp-end" hidden></div>
-    </div>
-    <script type="application/json" class="sp-data">${JSON.stringify(data).replace(/</g, '\\u003c')}</script>
-  </section>`;
+  const steadyLbl = S.hasRisk ? rp(S.base) + '%' : 'your usual size';
+  const lead = cost > 0.5 && S.fixed > S.real
+    ? (S.R >= 0 ? `Your trades made <b>${sgn(S.R)}R</b>. <em>The size changes lost the account.</em>` : `Your trades lost <b>${sgn(S.R)}R</b>, but <em>the size changes made it ${S.pct ? f1(cost) + '%' : mo(cost)} worse.</em>`)
+    : 'Your size stayed steady. The balance follows your trades.';
+  const head = `<div class="st-h"><div><span class="st-k">Account story</span><h2>${name}${stamp ? ` <em class="st-stamp ${status}">${stamp}</em>` : ''}</h2></div>
+    <div class="st-key"><span><i class="re"></i>Real account</span><span><i class="fx"></i>Same trades at ${steadyLbl}</span>${S.turn > 0 ? '<span><i class="gp"></i>What the size cost</span>' : ''}</div></div>`;
+  const nums = `<div class="st-nums">
+    <div><small>Your trades</small><b class="${S.R >= 0 ? 'pos' : 'neg'}">${sgn(S.R)}R</b><span>${S.noStop ? `${S.noStop} with no stop counted as −1R` : `${S.pts.length} trades`}</span></div>
+    <div><small>Same trades at ${steadyLbl}</small><b>${pc(S.fixed)}</b><span>what your trading was worth</span></div>
+    <div class="${cost > 0.5 ? 'hot' : ''}"><small>Real account</small><b>${pc(S.real)}</b><span>${cost > 0.05 ? `${S.pct ? f1(cost) + '%' : mo(cost)} lost to size changes` : 'same as steady'}</span></div></div>`;
+  let said = '';
+  if (S.turn > 0 && S.before && S.after) {
+    const p = S.pts[S.turn];
+    const rk = S.pts.slice(0, S.turn).map((q) => q.risk).filter((v) => v > 0), lo = Math.min(...rk), hi = Math.max(...rk);
+    said = `<p class="st-say">Up to <b>${nice(S.pts[S.turn - 1].day)}</b> you were <b>${sgn(S.before.R)}R</b>${S.hasRisk && rk.length ? `, risking ${rp(lo)}${hi > lo * 1.2 ? '–' + rp(hi) : ''}% a trade` : ''}.
+      ${S.streak >= 2 ? `After <b>${S.streak} losses in a row</b>, ` : S.streak === 1 ? 'After a loss, ' : 'Then '}the size went to <b>${p.x.toFixed(1)}×</b>${S.after.ns ? `, <b>${S.after.ns} trade${S.after.ns === 1 ? '' : 's'}</b> had no stop` : ''}${S.after.rev ? ` and <b>${S.after.rev} trade${S.after.rev === 1 ? '' : 's'}</b> came fast after losses` : ''}.</p>`;
+  }
+  const barKey = `<div class="st-key st-bk"><span><i class="sz"></i>Size of each trade</span><span><i class="sz up"></i>Bigger than usual</span>${S.noStop ? '<span><i class="sz ns"></i>No stop</span>' : ''}${S.revN ? '<span><i class="dt"></i>Back in fast after a loss</span>' : ''}</div>`;
+  const chartCard = `<section class="card st st-anim">${head}<p class="st-lead">${lead}</p>${nums}<div class="st-chart">${chart(S, { money })}${chart(S, { money, W: 400, H: 230, B: 60, cls: ' ph' })}</div>${barKey}${said}</section>`;
 
-  // the trades that broke it: each one, real loss vs the same trade at the usual size
-  const br = S.breakers;
-  const brMax = Math.max(1, ...br.map((p) => -p.net));
-  const tot = br.reduce((a, p) => a + p.cost, 0);
-  const breakers = br.length ? `<section class="card sb"><div class="st-h"><div><span class="st-k">${br.length} trades did it</span><h2>The trades that broke it</h2></div>
-      <div class="st-key"><span><i class="sbk re"></i>What it cost</span><span><i class="sbk fx"></i>Same trade at ${S.hasRisk ? rp(S.base) + '%' : 'your usual size'}</span></div></div>
-    <div class="sb-row">${br.map((p, i) => `<article class="sb-c" style="--d:${i * 120}ms">
-      <header><span>${esc(tm(p.o || p.day))}</span><b>${esc(String(p.side || '').toUpperCase().startsWith('S') ? 'SELL' : 'BUY')} ${p.lots ?? ''}</b></header>
-      <div class="sb-bars"><div class="sb-b re"><i style="--w:${((-p.net / brMax) * 100).toFixed(1)}%"></i><b>${money(p.net).replace('.00', '')}</b></div>
-        <div class="sb-b fx"><i style="--w:${((-p.steadyNet / brMax) * 100).toFixed(1)}%"></i><b>${money(p.steadyNet).replace('.00', '')}</b></div></div>
-      <ul>${p.why.slice(0, 3).map((w) => `<li>${esc(w)}</li>`).join('')}</ul>
-      <footer>${money(-p.cost).replace('.00', '')} extra</footer></article>`).join('')}</div>
-    <p class="sb-sum"><b>${money(-tot).replace('.00', '')}</b> of the account went on these ${br.length} trades, on top of what they would have cost at your usual size.</p></section>` : '';
-
+  let changed = '';
+  if (S.before && S.after) {
+    const b = S.before, a = S.after;
+    changed = `<section class="card st-ch"><div class="st-h"><h2>What changed after ${esc(nice(S.pts[S.turn].day))}</h2><div class="st-key"><span><i class="bf"></i>Before</span><span><i class="af"></i>After</span></div></div>
+      ${S.hasRisk ? pair('Risk a trade', b.risk, a.risk, (v) => rp(v) + '%', (p, q) => q > p * 1.25) : pair('Size vs usual', b.x, a.x, (v) => v.toFixed(1) + '×', (p, q) => q > p * 1.25)}
+      ${pair('Win rate', b.win, a.win, (v) => Math.round(v) + '%', (p, q) => q < p - 8)}
+      ${b.ns || a.ns ? pair('Trades with no stop', b.ns, a.ns, (v) => String(v), (p, q) => q > p) : ''}
+      ${b.rev || a.rev ? pair('Back in fast after a loss', b.rev, a.rev, (v) => String(v), (p, q) => q > p) : ''}
+      ${pair('Trades a day', b.perDay, a.perDay, (v) => v.toFixed(1), (p, q) => q > p * 1.4)}</section>`;
+  }
   const fix = `<section class="card st-fix"><span class="st-k">Next time</span><p>${esc(S.fix.line)}</p>
-    <div class="st-fix-row">${S.fix.katana ? `<span class="st-chip">${esc(S.fix.katana)}</span>` : ''}${S.fix.key && S.fix.key !== 'keep' ? `<a class="st-chip ln" href="${esc(planHref(S.fix.key))}">Add it to my plan ›</a>` : ''}<button type="button" class="st-chip ln" data-sp="fix">See it with this rule ▶</button></div></section>`;
+    <div class="st-fix-row">${S.fix.katana ? `<span class="st-chip">${esc(S.fix.katana)}</span>` : ''}${S.fix.key && S.fix.key !== 'keep' ? `<a class="st-chip ln" href="${esc(planHref(S.fix.key))}">Add it to my plan ›</a>` : ''}</div></section>`;
 
-  return `<link rel="stylesheet" href="/story.css"><div class="st-wrap">${stage}${breakers}<div class="st-two">${fix}${progress || ''}</div></div><script src="/story.js"></script>`;
+  const tm = (o) => { const d = nice(String(o).slice(0, 10)); const h = String(o).slice(11, 16); return h ? `${d} · ${h}` : d; };
+  const br = [...S.breakers].sort((a, b) => String(a.o || a.day).localeCompare(String(b.o || b.day)));
+  const brMax = Math.max(1, ...br.map((p) => -p.net));
+  const breakers = br.length ? `<section class="card st-anim"><div class="st-h"><div><span class="st-k">${br.length} trades</span><h2>The trades that broke it</h2></div>
+      <div class="st-key"><span><i class="af"></i>What it cost</span><span><i class="bf"></i>Same trade at ${steadyLbl}</span></div></div>
+    <div class="sbq-rows">${br.map((p, i) => `<div class="sbq">
+      <div class="sbq-d"><b>${esc(tm(p.o || p.day))}</b><small>${String(p.side || '').toUpperCase().startsWith('S') ? 'Sell' : 'Buy'}${p.lots ? ' · ' + p.lots + ' lots' : ''}</small></div>
+      <div class="sbq-w">${p.why.slice(0, 3).map((w) => `<span>${esc(w)}</span>`).join('')}</div>
+      <div class="sbq-b"><div class="re"><i style="--w:${((-p.net / brMax) * 100).toFixed(1)}%;--d:${i * 120}ms"></i><b>${mo(p.net)}</b></div>
+        <div class="fx"><i style="--w:${Math.max(0.5, (-p.steadyNet / brMax) * 100).toFixed(1)}%;--d:${i * 120 + 300}ms"></i><b>${mo(p.steadyNet)}</b></div></div>
+      <div class="sbq-c"><b>${mo(-p.cost)}</b><small>extra</small></div></div>`).join('')}</div>
+    <p class="sbq-sum"><b>${mo(-lost)}</b> went on these ${br.length} trades, on top of what they would have cost at ${steadyLbl}.</p></section>` : '';
+
+  return `<link rel="stylesheet" href="/story.css"><div class="st-wrap">${chartCard}<div class="st-two">${changed}${fix}</div>${breakers}${progress || ''}</div><script src="/story.js"></script>`;
 }
 
 // "Are you getting better?": one column per account (or week), steady size % + size-ups after a loss + R a trade
