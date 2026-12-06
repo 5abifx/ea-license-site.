@@ -74,7 +74,7 @@ function pair(label, a, b, fmt, worse) {
 // name / labels are HTML from acctLabel (already escaped, private-mode aware)
 // Quiet v3 (same look as the rest of Insights / Prop accounts): one plain headline, 3 tiles, the chart that draws in
 // (public/story.js), what changed before vs after, next time, then the trades that broke it as quiet rows.
-function storyHtml(S, { name, status, money, progress, planHref }) {
+function storyHtml(S, { name, status, money, progress, planHref, tradeRow, dayLabelOf }) {
   const pc = (v) => (S.pct ? `${sgn(v)}%` : money(v));
   const mo = (v) => money(v).replace('.00', '');
   const cost = S.gap;
@@ -113,17 +113,16 @@ function storyHtml(S, { name, status, money, progress, planHref }) {
   const fix = `<section class="card st-fix"><span class="st-k">Next time</span><p>${esc(S.fix.line)}</p>
     <div class="st-fix-row">${S.fix.katana ? `<span class="st-chip">${esc(S.fix.katana)}</span>` : ''}${S.fix.key && S.fix.key !== 'keep' ? `<a class="st-chip ln" href="${esc(planHref(S.fix.key))}">Add it to my plan ›</a>` : ''}</div></section>`;
 
-  const tm = (o) => { const d = nice(String(o).slice(0, 10)); const h = String(o).slice(11, 16); return h ? `${d} · ${h}` : d; };
+  // the trades that broke it: the journal's own trade rows (src/trade-rows.js, MT5 History style), grouped by day,
+  // each with why it broke the rules and what the same trade costs at the usual size
   const br = [...S.breakers].sort((a, b) => String(a.o || a.day).localeCompare(String(b.o || b.day)));
-  const brMax = Math.max(1, ...br.map((p) => -p.net));
-  const breakers = br.length ? `<section class="card st-anim"><div class="st-h"><div><span class="st-k">${br.length} trades</span><h2>The trades that broke it</h2></div>
-      <div class="st-key"><span><i class="af"></i>What it cost</span><span><i class="bf"></i>Same trade at ${steadyLbl}</span></div></div>
-    <div class="sbq-rows">${br.map((p, i) => `<div class="sbq">
-      <div class="sbq-d"><b>${esc(tm(p.o || p.day))}</b><small>${String(p.side || '').toUpperCase().startsWith('S') ? 'Sell' : 'Buy'}${p.lots ? ' · ' + p.lots + ' lots' : ''}</small></div>
-      <div class="sbq-w">${p.why.slice(0, 3).map((w) => `<span>${esc(w)}</span>`).join('')}</div>
-      <div class="sbq-b"><div class="re"><i style="--w:${((-p.net / brMax) * 100).toFixed(1)}%;--d:${i * 120}ms"></i><b>${mo(p.net)}</b></div>
-        <div class="fx"><i style="--w:${Math.max(0.5, (-p.steadyNet / brMax) * 100).toFixed(1)}%;--d:${i * 120 + 300}ms"></i><b>${mo(p.steadyNet)}</b></div></div>
-      <div class="sbq-c"><b>${mo(-p.cost)}</b><small>extra</small></div></div>`).join('')}</div>
+  const days = {};
+  br.forEach((p) => (days[p.day] ||= []).push(p));
+  const breakers = br.length && tradeRow ? `<section class="card sbt"><div class="st-h"><div><span class="st-k">${br.length} trades</span><h2>The trades that broke it</h2></div>
+      <b class="tl-pill neg big">${mo(-lost)} extra</b></div>
+    <div class="tl-list">${Object.keys(days).map((d) => `<div class="tl-day"><span>${esc(dayLabelOf ? dayLabelOf(d) : nice(d))}</span><b class="tl-pill neg">${mo(days[d].reduce((a, p) => a + p.net, 0))}</b></div>
+      ${days[d].map((p) => `<div class="sbt-t">${tradeRow(p.id, p.why.slice(0, 3))}
+        <div class="sbt-u"><span>At ${steadyLbl}: <b>${mo(p.steadyNet)}</b></span><span class="x">${mo(-p.cost)} extra</span></div></div>`).join('')}`).join('')}</div>
     <p class="sbq-sum"><b>${mo(-lost)}</b> went on these ${br.length} trades, on top of what they would have cost at ${steadyLbl}.</p></section>` : '';
 
   return `<link rel="stylesheet" href="/story.css"><div class="st-wrap">${chartCard}<div class="st-two">${changed}${fix}</div>${breakers}${progress || ''}</div><script src="/story.js"></script>`;

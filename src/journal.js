@@ -786,7 +786,9 @@ module.exports = function registerJournal(app, { db, page, flash, requireUser, i
           G = story.progress(Object.keys(wk).sort().map((k) => ({ label: new Date(k + 'T00:00:00Z').toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' }), pts: wk[k] })));
         }
         const HAB = { revenge: 'revenge', size_up: 'size_up', overtrade: 'overtrade' };
-        body = storyView.storyHtml(S, { name: platTag(one) + acctLabel(one), status: one.status, money: m, cur, progress: storyView.progressHtml(G, { by }), planHref: (k) => (HAB[k] ? `/journal/day?habit=${HAB[k]}` : '/journal/day') });
+        const byId = Object.fromEntries((byA[one.account_number] || []).map((t) => [t.id, t]));
+        const tradeRow = (id, why) => (byId[id] ? TR.row(byId[id], { money: m, extra: () => why.map((w) => `<span class="tl-tag plan">${esc(w)}</span>`).join('') }) : '');
+        body = storyView.storyHtml(S, { name: platTag(one) + acctLabel(one), status: one.status, money: m, cur, tradeRow, dayLabelOf: (d) => TR.dayLabel(d), progress: storyView.progressHtml(G, { by }), planHref: (k) => (HAB[k] ? `/journal/day?habit=${HAB[k]}` : '/journal/day') });
       } else if (one) body = `<section class="card"><p class="muted">This account needs ${story.MIN} trades for its story.</p></section>`;
       else body = storyView.pickHtml(liveAccts.map((a) => ({ a, S: storyFor(a), name: platTag(a) + acctLabel(a), status: a.status })).filter((x) => x.S), { href: (a) => `/journal/insights${qs({ account: a.account_number })}`, money: m });
     }
