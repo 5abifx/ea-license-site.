@@ -1,0 +1,129 @@
+// Insights "Account story": how ONE account really went.
+// Two lines: the real balance (in % of the start) and the SAME trades at the trader's own usual risk (R x usual risk %).
+// The gap between them is what changing the size cost (or made). We mark the trade where the size first jumped and stayed up,
+// list what changed after it, give one "next time" rule, and read across accounts (or weeks) whether the trader gets better.
+// Pure functions; HTML in src/story-view.js. Revenge = fast re-entry after a loss AND a much bigger size (src/dna.js rule).
+const dna = require('./dna');
+
+const fin = (v) => v !== null && v !== undefined && v !== '' && Number.isFinite(Number(v));
+const median = (l) => { const s = l.filter(Number.isFinite).sort((a, b) => a - b); const m = s.length >> 1; return s.length ? (s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2) : null; };
+const p75 = (l) => { const s = l.filter(Number.isFinite).sort((a, b) => a - b); return s.length ? s[Math.min(s.length - 1, Math.floor(s.length * 0.75))] : null; };
+const avg = (l) => (l.length ? l.reduce((s, x) => s + x, 0) / l.length : null);
+const day = (t) => String(t.close_time || t.open_time).slice(0, 10);
+const MIN = 8;   // fewer trades than this: no story
+
+// risk % of one trade: the EA's own number, else the money lost at the stop / the balance before, else the loss / R
+function riskOf(t, balBefore) {
+  if (fin(t.risk_pct) && t.risk_pct > 0) return Number(t.risk_pct);
+  if (fin(t.risk_money) && t.risk_money > 0 && balBefore > 0) return (t.risk_money / balBefore) * 100;
+  if (fin(t.r) && Math.abs(t.r) >= 0.2 && balBefore > 0) return (Math.abs(t.net) / Math.abs(t.r) / balBefore) * 100;
+  return null;
+}
+
+// rows: every trade of ONE account. opts.start: start balance (prop rules), opts.max / opts.target: % limits
+function storyOf(rows, opts = {}) {
+  if (!rows || rows.length < MIN) return null;
+  const P = dna.prep(rows);
+  const R = Object.fromEntries(P.trades.map((t) => [t.id, t.R]));
+  const ev = dna.behaviours(P);
+  const revIds = new Set(ev.revenge.map((e) => e.t.id));
+  const tr = [...rows].sort((a, b) => String(a.close_time).localeCompare(String(b.close_time)));
+  const first = tr.find((t) => fin(t.balance_after));
+  const start = opts.start > 0 ? opts.start : first ? first.balance_after - tr.slice(0, tr.indexOf(first) + 1).reduce((s, t) => s + t.net, 0) : null;
+  const pct = start > 0;
+
+  // per trade: balance, risk, R
+  let bal = start || 0, cumR = 0, cumNet = 0;
+  const pts = tr.map((t, i) => {
+    const before = fin(t.balance_after) ? t.balance_after - t.net : bal;
+    bal = fin(t.balance_after) ? Number(t.balance_after) : before + t.net;
+    const risk = riskOf(t, before);
+    // no stop: no real R. At a steady risk with a stop, a loser costs at most 1R; a winner is filled in below
+    const noStop = !fin(t.r) && risk === null;
+    const r = noStop ? (t.net < 0 ? -1 : null) : fin(R[t.id]) ? R[t.id] : 0;
+    cumNet += t.net;
+    return { i, id: t.id, day: day(t), net: t.net, r, real: pct ? ((bal - start) / start) * 100 : cumNet, risk, lots: Number(t.lots) || null, rev: revIds.has(t.id), noStop };
+  });
+  // lots stand in for risk when the EA sent no risk at all (manual / old trades)
+  const hasRisk = pts.filter((p) => p.risk !== null).length >= pts.length * 0.6;
+  const baseN = Math.max(5, Math.ceil(pts.length / 3));
+  const size = (p) => (hasRisk ? p.risk : p.lots);
+  // the usual size = the top of the normal range early on (traders mix a small and a full size; the full one is "usual")
+  const base = p75(pts.slice(0, baseN).map(size)) || p75(pts.map(size));
+  if (!base) return null;
+  const lotBase = p75(pts.slice(0, baseN).map((p) => p.lots)) || 1;
+  pts.forEach((p, i) => {
+    p.x = size(p) ? size(p) / base : p.lots ? p.lots / lotBase : 1;
+    p.up = p.x >= 1.5;
+    const prev = pts[i - 1];
+    p.afterLoss = !!(prev && prev.net < 0 && p.x >= 1.5 && size(p) > (size(prev) || 0) * 1.2);
+  });
+  // the same trades at the usual risk: R x usual risk %. Without % we use the usual loss in money as 1R
+  const lossUnit = median(pts.filter((p) => p.net < 0 && p.x < 1.3).map((p) => -p.net)) || median(pts.filter((p) => p.net < 0).map((p) => -p.net)) || 1;
+  // steady risk in %: the usual risk, or (no risk data) the usual loss as a % of the start
+  const unit = pct ? (hasRisk ? base : (lossUnit / start) * 100) : null;
+  const oneR = unit ? (start * unit) / 100 : lossUnit;
+  pts.forEach((p) => { if (p.r === null) p.r = p.net / oneR; cumR += p.r; p.cumR = cumR; p.fixed = unit ? p.cumR * unit : p.cumR * lossUnit; });
+
+  // where it turned: the first size jump that stayed (2 of the next 4 also big) or a revenge trade
+  let turn = -1;
+  for (let i = 3; i < pts.length; i++) {
+    const next = pts.slice(i + 1, i + 5);
+    if ((pts[i].up && next.filter((p) => p.x >= 1.3).length >= Math.min(2, next.length)) || pts[i].rev) { turn = i; break; }
+  }
+  // what led into it: losses in a row just before
+  let streak = 0;
+  if (turn > 0) for (let i = turn - 1; i >= 0 && pts[i].net < 0; i--) streak++;
+  const peak = pts.reduce((b, p) => (p.real > b.real ? p : b), pts[0]);
+
+  const part = (l) => {
+    if (!l.length) return null;
+    const days = new Set(l.map((p) => p.day)).size;
+    return { n: l.length, risk: hasRisk ? avg(l.map((p) => p.risk).filter(fin)) : null, x: avg(l.map((p) => p.x)), win: (l.filter((p) => p.net > 0).length / l.length) * 100,
+      perDay: l.length / days, ns: l.filter((p) => p.noStop).length, rev: l.filter((p) => p.rev).length, ups: l.filter((p) => p.up).length, R: l.reduce((s, p) => s + p.r, 0),
+      res: l[l.length - 1].real - (l[0].real - (pct ? (l[0].net / start) * 100 : l[0].net)) };
+  };
+  const before = turn > 0 ? part(pts.slice(0, turn)) : null, after = turn > 0 ? part(pts.slice(turn)) : null;
+  const last = pts[pts.length - 1];
+  const gap = last.fixed - last.real;   // > 0: the size changes cost this much
+
+  // one rule for next time: the biggest thing that changed
+  let fix;
+  const afterLossN = pts.filter((p) => p.afterLoss).length, revN = pts.filter((p) => p.rev).length;
+  const r2 = (v) => (v < 1 ? v.toFixed(2) : v.toFixed(1).replace(/\.0$/, ''));
+  const nsN = pts.filter((p) => p.noStop).length;
+  if (nsN >= 2 && nsN >= revN) fix = { key: 'size_up', line: `A stop on every trade, at ${hasRisk ? r2(base) + '%' : 'your usual lot'}. ${nsN} trades had no stop.`, katana: '' };
+  else if (revN >= 2 || afterLossN >= 3) fix = { key: 'revenge', line: `After a loss, wait 15 minutes and keep ${hasRisk ? r2(base) + '%' : 'the same lot'}. Never size up to win it back.`, katana: 'KATANA cooldown after a loss + max lot' };
+  else if (gap > 0 && pts.filter((p) => p.up).length >= 2) fix = { key: 'size_up', line: `Same risk on every trade: ${hasRisk ? r2(base) + '%' : 'your usual lot'}. Your edge was fine, the size was not.`, katana: 'KATANA max risk per trade' };
+  else if (after && before && after.perDay > before.perDay * 1.5) fix = { key: 'overtrade', line: `Cap it at ${Math.max(1, Math.round(before.perDay))} trades a day, like when it was going well.`, katana: 'KATANA max trades a day' };
+  else fix = gap <= 0 ? { key: 'keep', line: 'Your size stayed steady. Keep it this way.', katana: '' } : { key: 'size_up', line: `Keep ${hasRisk ? r2(base) + '%' : 'your usual lot'} on every trade.`, katana: 'KATANA max risk per trade' };
+
+  return {
+    pts, start, pct, hasRisk, base, unit, turn, streak, peak, before, after, gap, fix,
+    R: last.cumR, noStop: pts.filter((p) => p.noStop).length, noStopNet: pts.filter((p) => p.noStop).reduce((a, p) => a + p.net, 0), real: last.real, fixed: last.fixed, revN, upN: pts.filter((p) => p.up).length, afterLossN,
+    max: fin(opts.max) && opts.max > 0 ? Number(opts.max) : null, target: fin(opts.target) && opts.target > 0 ? Number(opts.target) : null,
+  };
+}
+
+// small numbers for the "getting better?" read: one row per account (oldest first) or per week of one account
+function scoreOf(pts) {
+  const n = pts.length;
+  return {
+    n,
+    steady: Math.round((pts.filter((p) => p.x < 1.3).length / n) * 100),        // % of trades at the usual size
+    rev: pts.filter((p) => p.rev || p.afterLoss).length,                          // size-ups after a loss
+    rPer: pts.reduce((s, p) => s + p.r, 0) / n,                                   // R per trade (the edge)
+  };
+}
+function progress(list) {
+  // list: [{ label, pts }] oldest first, each with >= 5 trades
+  const rows = list.filter((x) => x.pts && x.pts.length >= 5).map((x) => ({ ...x, ...scoreOf(x.pts) }));
+  if (rows.length < 2) return null;
+  const lastRow = rows[rows.length - 1], prev = rows.slice(0, -1);
+  const was = avg(prev.map((r) => r.steady)), wasRev = avg(prev.map((r) => r.rev / r.n * 10)), nowRev = (lastRow.rev / lastRow.n) * 10;
+  const d = lastRow.steady - was;
+  const verdict = d >= 8 && nowRev <= wasRev ? 'better' : d <= -8 || nowRev > wasRev + 1 ? 'worse' : 'same';
+  return { rows, verdict, was: Math.round(was), now: lastRow.steady, wasRev, nowRev };
+}
+
+module.exports = { storyOf, progress, scoreOf, MIN };

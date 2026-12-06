@@ -3,6 +3,8 @@ const crypto = require('crypto');
 const { analyze, propGuard, prep, numbers, score, MIN_TRADES } = require('./insights');
 const insightsView = require('./insights-view');
 const guide = require('./insights-guide');
+const story = require('./story');
+const storyView = require('./story-view');
 const desk = require('./desk');
 const deskView = require('./desk-view');
 const terminal = require('./terminal');
@@ -701,7 +703,7 @@ module.exports = function registerJournal(app, { db, page, flash, requireUser, i
     const cur = (sel ? sel.cur : liveAccts[0]?.cur) || '';
     const m = (v) => money(v, cur);
     const period = Object.keys(PERIODS).includes(String(req.query.days)) ? String(req.query.days) : '90';
-    const TABS = { dna: 'Trader DNA', overview: 'Overview', time: 'Time', habits: 'Habits', prop: 'Prop firm' };
+    const TABS = { dna: 'Trader DNA', overview: 'Overview', story: 'Account story', time: 'Time', habits: 'Habits', prop: 'Prop firm' };
     const tab = Object.keys(TABS).includes(String(req.query.tab)) ? String(req.query.tab) : 'dna';
     const usesPeriod = PERIOD_TABS.includes(tab);
     const latest = db.prepare(`SELECT MAX(close_time) AS t FROM journal_trades WHERE ${where}`).get(...args).t;
@@ -759,6 +761,34 @@ module.exports = function registerJournal(app, { db, page, flash, requireUser, i
         goal: onboard ? onboard.goalHtml(u) : '', itemCard: insightsView.itemCard,
         numsRow: A.locked ? '' : insightsView.numsRow(A.numbers, m, cur), whatif, charts: A.locked ? '' : insightsView.chartsHtml(A, m), extra: LT.insightsHtml(rows, m),
       });
+    }
+    else if (tab === 'story') {
+      // Account story: real balance vs the same trades at a steady risk, where it changed, next time, getting better?
+      const all = sc0.liveAccts.concat(sel && !sc0.liveAccts.includes(sel) ? [sel] : []);
+      const nums = all.map((a) => a.account_number);
+      const byA = {};
+      db.prepare(`SELECT ${INS_COLS}, risk_money FROM journal_trades WHERE user_id = ? AND account_number IN (${nums.map(() => '?').join(', ') || "''"}) ORDER BY close_time`)
+        .all(u.id, ...nums).forEach((t) => (byA[t.account_number] ||= []).push(t));
+      const lim = Object.fromEntries(db.prepare(`SELECT account_number, ${PROP_COLS} FROM accounts WHERE user_id = ?`).all(u.id).map((a) => [a.account_number, limitsOf(a)]));
+      const storyFor = (a) => { const L = lim[a.account_number] || {}; return story.storyOf(byA[a.account_number] || [], { start: L.start, max: L.max, target: L.target }); };
+      const one = sel || (liveAccts.length === 1 ? liveAccts[0] : null);
+      const S = one ? storyFor(one) : null;
+      if (one && S) {
+        // getting better: account by account (oldest first); one account only -> week by week
+        let G = null, by = 'account';
+        const older = all.filter((a) => (byA[a.account_number] || []).length >= 5).sort((a, b) => String(a.first_t).localeCompare(String(b.first_t)));
+        if (older.length >= 2) {
+          G = story.progress(older.map((a) => { const s2 = a === one ? S : storyFor(a); return { label: acctLabel(a), pts: s2 ? s2.pts : [] }; }));
+        } else {
+          by = 'week';
+          const wk = {};
+          S.pts.forEach((p) => { const d = new Date(p.day + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7)); (wk[d.toISOString().slice(0, 10)] ||= []).push(p); });
+          G = story.progress(Object.keys(wk).sort().map((k) => ({ label: new Date(k + 'T00:00:00Z').toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' }), pts: wk[k] })));
+        }
+        const HAB = { revenge: 'revenge', size_up: 'size_up', overtrade: 'overtrade' };
+        body = storyView.storyHtml(S, { name: platTag(one) + acctLabel(one), status: one.status, money: m, progress: storyView.progressHtml(G, { by }), planHref: (k) => (HAB[k] ? `/journal/day?habit=${HAB[k]}` : '/journal/day') });
+      } else if (one) body = `<section class="card"><p class="muted">This account needs ${story.MIN} trades for its story.</p></section>`;
+      else body = storyView.pickHtml(liveAccts.map((a) => ({ a, S: storyFor(a), name: platTag(a) + acctLabel(a), status: a.status })).filter((x) => x.S), { href: (a) => `/journal/insights${qs({ account: a.account_number })}`, money: m });
     }
     else if (tab === 'time' || tab === 'habits') {
       const dr = desk.prepRows(db.prepare(`SELECT ${DESK_COLS} FROM journal_trades WHERE ${where}${since ? ' AND close_time >= ?' : ''} ORDER BY close_time`).all(...args, ...(since ? [since] : [])));

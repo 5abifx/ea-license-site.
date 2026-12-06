@@ -11,6 +11,7 @@
 //   node scripts/shots.js --dayplan /journal/day /mentor/plans   + Day plan demo (plan, review, students)
 //   node scripts/shots.js --invite --public /i/DEMO2345     + invite demo (link DEMO2345 for "John", used and waiting invites)
 //   node scripts/shots.js --cot /journal/desk          + COT report demo (made-up weekly reports for gold, euro, yen, Nasdaq + drivers; EURUSD/USDJPY/NAS100 trades)
+//   node scripts/shots.js --story '/journal/insights?tab=story&account=510039871'   + FTMO 100K that breached at +7.5R (Account story)
 //   node scripts/shots.js --dna /journal/insights?tab=dna /mentor/journey   + Trader DNA demo (test, behaviour, students)
 // Starts its own server on a throwaway database (never touches real data). Needs Playwright (preinstalled in cloud sessions).
 // Prints FAIL lines when content is not centred on wide screens, a round icon is off-centre, or a phone page scrolls sideways.
@@ -25,7 +26,7 @@ const look = li >= 0 ? args[li + 1] : '';
 const dnaDemo = args.includes('--dna');
 const copierDemo = args.includes('--copier');
 const dayDemo = args.includes('--dayplan');   // + Day plan demo (today's plan and review, past days, students)   // + 5ABI Copier demo (live board, planner, copy check)
-const pages = args.filter((a, i) => a.startsWith('/') && !['--out', '--look', '--upload', '--click', '--at'].includes(args[i - 1]));
+const pages = args.filter((a, i) => a.startsWith('/') && !['--out', '--look', '--upload', '--click', '--at', '--trades'].includes(args[i - 1]));
 if (!pages.length) { console.log('usage: node scripts/shots.js [--public] [--out dir] /page [/page ...]'); process.exit(1); }
 fs.mkdirSync(out, { recursive: true });
 
@@ -116,6 +117,53 @@ if (args.includes('--ended')) {
   [['8800121', 'fee', 199, '-75 days', 'FundedNext 25k'], ['5512090', 'fee', 345, '-65 days', 'FTMO 50k'], ['5512090', 'reset', 99, '-40 days', ''],
    ['8800544', 'fee', 199, '-60 days', 'FTMO 25k'], ['8800544', 'payout', 1840, '-20 days', 'First payout'], ['8800544', 'payout', 960, '-6 days', ''],
    ['8800900', 'fee', 199, '-45 days', 'FundedNext 25k'], ['7700310', 'fee', 155, '-90 days', 'Old account, no journal']].forEach((x) => m.run(uid, ...x));
+}
+// --story: an FTMO 100K that was +7.5R but breached (risk went up after 3 losses, fast re-entries), + 2 older accounts
+if (args.includes('--story')) {
+  const insS = db.prepare(`INSERT INTO journal_trades (user_id, account_number, position_id, symbol, side, lots, entry, exit, sl, tp, digits,
+    open_time, close_time, profit, net, r, risk_pct, risk_money, balance_after, currency, broker) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`);
+  const acct = (num, broker, start, list, d0, perDay, st, lim) => {
+    db.prepare("INSERT INTO accounts (user_id, account_number, label, prop_daily, prop_max, prop_target, prop_start) VALUES (?, ?, 'Prop', ?, ?, ?, ?)").run(uid, num, ...(lim || [null, null, null, null]));
+    if (st) db.prepare('INSERT INTO journal_acct_status (user_id, account_number, status) VALUES (?, ?, ?)').run(uid, num, st);
+    let bal = start, d = d0, k = 0, prevLoss = false;
+    list.forEach(([r, risk], i) => {
+      let day = new Date(Date.now() - d * 864e5); while ([0, 6].includes(day.getUTCDay())) { d--; day = new Date(Date.now() - d * 864e5); }
+      const pd = typeof perDay === 'function' ? perDay(i) : perDay;
+      const fast = prevLoss && risk > list[Math.max(0, i - 1)][1] * 1.3;   // back in 4 minutes with a bigger size
+      const hh = 14 + Math.floor(k * 0.8), mm = fast ? 20 + k * 2 : 5 + k * 9;
+      const o = day.toISOString().slice(0, 10) + `T${String(hh).padStart(2, '0')}:${String(mm % 60).padStart(2, '0')}:00`;
+      const c = o.replace(/:(\d\d):00$/, (x, m2) => `:${String(Math.min(59, Number(m2) + (fast ? 2 : 6))).padStart(2, '0')}:30`);
+      const rm = Math.round(start * risk) / 100, net = Math.round(rm * r * 100) / 100; bal += net;
+      insS.run(uid, num, 's' + n++, 'XAUUSD', i % 3 ? 'BUY' : 'SELL', Math.round(risk * 10 * (start / 100000) * 100) / 100, 2650, 2650 + r * 5, 2645, 2660, 2,
+        o, c, net, net, r, risk, rm, Math.round(bal * 100) / 100, 'USD', broker);
+      prevLoss = net < 0; k++;
+      if (k >= pd) { k = 0; d--; }
+    });
+  };
+  const A = [2, -1, 1.5, -1, 2, 1, -1, 2, -1, 1.5, 2, -1, -1, 2, -1, 1.5, -1, 2, 0.2, -1].map((r) => [r, 0.5]);
+  const B = [[-1, .5], [-1, .5], [-1, .5], [-1, 1.2], [-1, 1.8], [2, .8], [-1, 2.0], [1.5, .7], [-1, 2.4], [2, .7], [-1, 2.2], [-1, 2.6], [2, .7], [-1, 2.5], [1.5, .6], [-1, 2.0], [2, .7], [-1, 2.4], [-1, 2.6], [1, .6]];
+  acct('510039871', 'FTMO-Server3', 100000, [...A, ...B], 30, (i) => (i < 20 ? 2 : 4), 'blown', [5, 10, 10, 100000]);
+  // older: a sloppy 25K (blown) and a better 50K (passed)
+  const old1 = [1.5, -1, -1, -1, 2, -1, -1, 1.5, -1, 2, -1, -1, 1].map((r, i) => [r, i > 2 && i % 2 ? 1.6 : 0.6]);
+  const old2 = [2, -1, 1.5, -1, 2, -1, 1, 2, -1, -1, 2, 1.5, -1, 2].map((r, i) => [r, i === 9 ? 1.2 : 0.5]);
+  acct('80021455', 'FundedNext-Server', 25000, old1, 80, 3, 'blown');
+  acct('520011877', 'FTMO-Server3', 50000, old2, 60, 2, 'passed');
+}
+// --trades file.json: load accounts from a file [{num, broker, status, lim:[daily,max,target,start], trades:[{side,lots,open,close,net,r,rm,rp}]}]
+const tfi = args.indexOf('--trades');
+if (tfi >= 0) {
+  const insT = db.prepare(`INSERT INTO journal_trades (user_id, account_number, position_id, symbol, side, lots, entry, exit, sl, tp, digits,
+    open_time, close_time, profit, net, r, risk_pct, risk_money, balance_after, currency, broker) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`);
+  JSON.parse(fs.readFileSync(args[tfi + 1], 'utf8')).forEach((a) => {
+    db.prepare("INSERT INTO accounts (user_id, account_number, label, prop_daily, prop_max, prop_target, prop_start) VALUES (?, ?, 'Prop', ?, ?, ?, ?)").run(uid, a.num, ...(a.lim || [null, null, null, null]));
+    if (a.status) db.prepare('INSERT INTO journal_acct_status (user_id, account_number, status) VALUES (?, ?, ?)').run(uid, a.num, a.status);
+    const tr = a.trades.sort((x, y) => x.close.localeCompare(y.close));
+    let pre = 0, start = a.lim ? a.lim[3] : 0;
+    if (!start) for (const t of tr) { if (t.rm && t.rp) { start = (t.rm / t.rp) * 100 - pre; break; } pre += t.net; }
+    let bal = start;
+    tr.forEach((t) => { bal += t.net;
+      insT.run(uid, a.num, 't' + n++, 'XAUUSD', t.side, t.lots, 2650, 2655, t.r === null ? null : 2645, null, 2, t.open, t.close, t.net, t.net, t.r, t.rp, t.rm, Math.round(bal * 100) / 100, 'USD', a.broker); });
+  });
 }
 if (copierDemo) require('./copier-demo')(db, uid);
 if (dayDemo) require('./dayplan-demo')(db, uid);
