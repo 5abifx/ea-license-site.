@@ -770,7 +770,7 @@ module.exports = function registerJournal(app, { db, page, flash, requireUser, i
       db.prepare(`SELECT ${INS_COLS}, risk_money FROM journal_trades WHERE user_id = ? AND account_number IN (${nums.map(() => '?').join(', ') || "''"}) ORDER BY close_time`)
         .all(u.id, ...nums).forEach((t) => (byA[t.account_number] ||= []).push(t));
       const lim = Object.fromEntries(db.prepare(`SELECT account_number, ${PROP_COLS} FROM accounts WHERE user_id = ?`).all(u.id).map((a) => [a.account_number, limitsOf(a)]));
-      const storyFor = (a) => { const L = lim[a.account_number] || {}; return story.storyOf(byA[a.account_number] || [], { start: L.start, max: L.max, target: L.target, status: a.status }); };
+      const storyFor = (a) => { const L = lim[a.account_number] || {}; return story.storyOf(byA[a.account_number] || [], { start: L.start, max: L.max, target: L.target, status: a.status, sessionOf: (t) => desk.sessionOf(t, u.ny_offset ?? desk.NY_DEFAULT) }); };
       const one = sel || (liveAccts.length === 1 ? liveAccts[0] : null);
       const S = one ? storyFor(one) : null;
       if (one && S) {
@@ -788,7 +788,7 @@ module.exports = function registerJournal(app, { db, page, flash, requireUser, i
         const HAB = { revenge: 'revenge', size_up: 'size_up', overtrade: 'overtrade' };
         const byId = Object.fromEntries((byA[one.account_number] || []).map((t) => [t.id, t]));
         const tradeRow = (id, why) => (byId[id] ? TR.row(byId[id], { money: m, extra: () => why.map((w) => `<span class="tl-tag plan">${esc(w)}</span>`).join('') }) : '');
-        body = storyView.storyHtml(S, { name: platTag(one) + acctLabel(one), status: one.status, money: m, cur, tradeRow, dayLabelOf: (d) => TR.dayLabel(d), progress: storyView.progressHtml(G, { by }), planHref: (k) => (HAB[k] ? `/journal/day?habit=${HAB[k]}` : '/journal/day') });
+        body = storyView.storyHtml(S, { name: platTag(one) + acctLabel(one), status: one.status, money: m, cur, tradeRow, dayLabelOf: (d) => TR.dayLabel(d), progress: storyView.progressHtml(G, { by, key: S.main ? S.main.key : '' }), planHref: (k) => (HAB[k] ? `/journal/day?habit=${HAB[k]}` : '/journal/day') });
       } else if (one) body = `<section class="card"><p class="muted">This account needs ${story.MIN} trades for its story.</p></section>`;
       else body = storyView.pickHtml(liveAccts.map((a) => ({ a, S: storyFor(a), name: platTag(a) + acctLabel(a), status: a.status })).filter((x) => x.S), { href: (a) => `/journal/insights${qs({ account: a.account_number })}`, money: m });
     }
