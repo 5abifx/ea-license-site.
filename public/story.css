@@ -206,3 +206,8 @@
 .st-svg circle.hit:hover { fill: #fff; }
 .st-anim .st-svg circle.hit { opacity: 0; transition: opacity .4s ease 2.4s; }
 .st-anim.go .st-svg circle.hit { opacity: 1; }
+/* shared learning line (src/patterns.js) */
+.st-crowd { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 18px; margin: -4px 0 14px; padding: 10px 14px; border-radius: 12px; background: rgba(255,255,255,.03); border: 1px solid rgba(255,255,255,.07); }
+.st-crowd .st-k { flex-basis: 100%; font-size: 10px; }
+.st-crowd p { margin: 0; font-size: 13px; color: #c9c9d0; }
+.st-crowd b { color: #ff7a3d; font-weight: 700; } .st-crowd b.ok { color: #26c6a0; }

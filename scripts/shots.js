@@ -36,6 +36,7 @@ process.env.ADMIN_EMAIL = 'admin@test.com';
 process.env.ADMIN_PASSWORD = 'adminpass123';
 process.env.RATE_LIMIT_PER_MIN = '100000';
 process.env.COT_OFF = '1';   // no CFTC download from screenshot runs
+process.env.PATTERNS_OFF = '1';   // no shared-learning refresh timer in screenshot runs
 const app = require('../src/server');
 const { db } = require('../src/db');
 
@@ -164,6 +165,17 @@ if (tfi >= 0) {
     tr.forEach((t) => { bal += t.net;
       insT.run(uid, a.num, 't' + n++, 'XAUUSD', t.side, t.lots, 2650, 2655, t.r === null ? null : 2645, null, 2, t.open, t.close, t.net, t.net, t.r, t.rp, t.rm, Math.round(bal * 100) / 100, 'USD', a.broker); });
   });
+}
+// --crowd: a made-up shared learning book (src/patterns.js) so Account story shows its "Of N accounts..." lines
+if (args.includes('--crowd')) {
+  const ins = db.prepare('INSERT INTO pattern_book (k, ended, trades, normal_day, max_day, steady, r_per, causes, main) VALUES (?,?,?,?,?,?,?,?,?)');
+  const C = ['size', 'nostop', 'revenge', 'overtrade', 'hold'];
+  for (let i = 0; i < 160; i++) {
+    const has = C.filter((c, j) => ((i * 7 + j * 13) % 10) < [4, 2, 3, 4, 2][j]);
+    const risk = has.length * 0.25 + ((i * 37) % 100) / 100;
+    const ended = risk > 0.75 ? 'blown' : (i % 3 ? 'passed' : 'payout');
+    ins.run('demo' + i, ended, 30 + (i % 40), 2 + (i % 3), 2 + (has.includes('overtrade') ? 5 + (i % 5) : i % 3), 60 + (i % 40), 0.2, has.join(','), has[0] || '');
+  }
 }
 if (copierDemo) require('./copier-demo')(db, uid);
 if (dayDemo) require('./dayplan-demo')(db, uid);

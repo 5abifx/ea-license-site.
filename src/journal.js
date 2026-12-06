@@ -4,6 +4,7 @@ const { analyze, propGuard, prep, numbers, score, MIN_TRADES } = require('./insi
 const insightsView = require('./insights-view');
 const guide = require('./insights-guide');
 const story = require('./story');
+const patterns = require('./patterns');
 const storyView = require('./story-view');
 const desk = require('./desk');
 const deskView = require('./desk-view');
@@ -46,6 +47,7 @@ module.exports = function registerJournal(app, { db, page, flash, requireUser, i
 
   // tell the layout whether to show the Journal link
   cot.init(db); cot.schedule(db);   // CFTC COT report for the Desk, refreshed every 6 hours
+  patterns.init(db); patterns.schedule(db);   // shared learning from ended accounts (anonymous), every 6 hours
   if (setJournalAccess) setJournalAccess(hasJournal);
   app.use((req, res, next) => { req.hasJournal = hasJournal(req.user); next(); });
   const requireJournal = (req, res, next) => {
@@ -788,7 +790,8 @@ module.exports = function registerJournal(app, { db, page, flash, requireUser, i
         const HAB = { revenge: 'revenge', size_up: 'size_up', overtrade: 'overtrade' };
         const byId = Object.fromEntries((byA[one.account_number] || []).map((t) => [t.id, t]));
         const tradeRow = (id, why) => (byId[id] ? TR.row(byId[id], { money: m, extra: () => why.map((w) => `<span class="tl-tag plan">${esc(w)}</span>`).join('') }) : '');
-        body = storyView.storyHtml(S, { name: platTag(one) + acctLabel(one), status: one.status, money: m, cur, tradeRow, dayLabelOf: (d) => TR.dayLabel(d), progress: storyView.progressHtml(G, { by, key: S.main ? S.main.key : '' }), planHref: (k) => (HAB[k] ? `/journal/day?habit=${HAB[k]}` : '/journal/day') });
+        const crowd = S.main ? { ...(patterns.causeStats(db, S.main.key) || {}), line: S.main.key === 'overtrade' ? patterns.dayLine(db) : null } : null;
+        body = storyView.storyHtml(S, { crowd, name: platTag(one) + acctLabel(one), status: one.status, money: m, cur, tradeRow, dayLabelOf: (d) => TR.dayLabel(d), progress: storyView.progressHtml(G, { by, key: S.main ? S.main.key : '' }), planHref: (k) => (HAB[k] ? `/journal/day?habit=${HAB[k]}` : '/journal/day') });
       } else if (one) body = `<section class="card"><p class="muted">This account needs ${story.MIN} trades for its story.</p></section>`;
       else body = storyView.pickHtml(liveAccts.map((a) => ({ a, S: storyFor(a), name: platTag(a) + acctLabel(a), status: a.status })).filter((x) => x.S), { href: (a) => `/journal/insights${qs({ account: a.account_number })}`, money: m });
     }

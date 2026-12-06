@@ -5,7 +5,7 @@ const seo = require('./seo');
 module.exports = function pages(app, { page, trialDays, PRICE_TEXT, PAID_DAYS, TRIAL_ACCOUNTS, MAX_ACCOUNTS_DEFAULT }) {
   const CONTACT_URL = process.env.CONTACT_URL || process.env.PAYMENT_URL || '';
   const contact = (text) => (CONTACT_URL ? `<a href="${esc(CONTACT_URL)}" target="_blank" rel="noopener">${esc(text)}</a>` : esc(text));
-  const updated = '28 November 2026';
+  const updated = '6 December 2026';
   const name = esc(SITE_NAME);
 
   app.get('/robots.txt', (req, res) => {
@@ -74,7 +74,7 @@ module.exports = function pages(app, { page, trialDays, PRICE_TEXT, PAID_DAYS, T
       <h2>4a. Chargebacks and disputes</h2>
       <p>You agree to contact us first about any problem and not to open a chargeback or payment dispute for a payment covered by these terms. If a dispute is opened, we may share these terms, your acceptance record (date, time, plan, IP address and device), your license checks and your journal activity with the payment provider, and we may suspend your licenses while it is open.</p>
       <h2>4b. Trade Journal</h2>
-      <p>The Trade Journal, Insights, edge score, prop firm guard and share cards are tools to review your own trading. Their numbers come from what your trading platform and the journal add-on send, or what you log or import yourself, and may be incomplete or delayed. They are not financial advice or a guarantee of prop firm rules; always check your firm's own dashboard. You are responsible for what you share publicly from your journal.</p>
+      <p>The Trade Journal, Insights, edge score, prop firm guard and share cards are tools to review your own trading. Their numbers come from what your trading platform and the journal add-on send, or what you log or import yourself, and may be incomplete or delayed. They are not financial advice or a guarantee of prop firm rules; always check your firm's own dashboard. You are responsible for what you share publicly from your journal. To make Insights more accurate over time, anonymous patterns from ended accounts are used to improve them, as described in the <a href="/privacy">Privacy policy</a>.</p>
       <h2>5. Trading risk</h2>
       <p>Trading forex, CFDs and other leveraged products carries a high level of risk and may not be suitable for you. You can lose some or all of your money. ${name} provides software, not financial advice. Past or simulated performance does not guarantee future results. You alone decide whether and how to use the EA and you are responsible for all trades on your accounts.</p>
       <h2>6. Availability</h2>
@@ -106,6 +106,7 @@ module.exports = function pages(app, { page, trialDays, PRICE_TEXT, PAID_DAYS, T
       </ul>
       <h2>Why we use it</h2>
       <p>To run your account, check your license, match payments to your account, prevent abuse of free trials and contact you about your account. We do not sell your data or use it for advertising.</p>
+      <p>To keep improving Insights, we use anonymous trading patterns from ended accounts (for example which habits an account had and whether it passed or ended early). These counts hold no names, account numbers or individual trades. You can leave them out under Settings → Your data.</p>
       <h2 id="cookies">Cookies</h2>
       <p>We use one cookie to keep you signed in. It is required for the site to work. The same cookie holds a random visitor number so we can count how many people open our pages and which link brought them (no IP address is stored and nothing is shared). We do not use advertising or third-party tracking cookies.</p>
       <p>One cookie is optional: if you came through someone's referral link and you choose <strong>Accept all</strong> in the cookie box, we remember who referred you for the referral period so they get credit. Choose <strong>Reject non-essential</strong> and it is not kept. A small cookie remembers your choice. To change it, clear this site's cookies and the box shows again.</p>

@@ -66,7 +66,7 @@ function pair(label, a, b, fmt, worse) {
 // name / labels are HTML from acctLabel (already escaped, private-mode aware)
 // Quiet v3 (same look as the rest of Insights / Prop accounts): one plain headline, 3 tiles, the chart that draws in
 // (public/story.js), what changed before vs after, next time, then the trades that broke it as quiet rows.
-function storyHtml(S, { name, status, money, progress, planHref, tradeRow, dayLabelOf }) {
+function storyHtml(S, { name, status, money, progress, planHref, tradeRow, dayLabelOf, crowd }) {
   const pc = (v) => (S.pct ? `${sgn(v)}%` : money(v));
   const mo = (v) => money(v).replace('.00', '');
   const amt = (v) => money(Math.abs(v)).replace(/^[+−-]/, '').replace('.00', '');   // a size of money, no sign
@@ -84,6 +84,10 @@ function storyHtml(S, { name, status, money, progress, planHref, tradeRow, dayLa
   const lead = M
     ? `${S.R >= 0 && S.sizeLike ? `Your trades made <b>${sgn(S.R)}R</b>. ` : ''}<em>${HEAD[K]} ${blew ? 'lost the account' : `cost you ${amt(M.dmg)}`}.</em>`
     : 'Nothing stands out. The balance follows your trades.';
+  // what other traders' ended accounts say about this mistake (src/patterns.js; only with 20+ accounts behind it)
+  const crowdHtml = crowd && (crowd.n || crowd.line) ? `<div class="st-crowd"><span class="st-k">From ${crowd.total || crowd.line.n} ended accounts on 5ABI.FX</span>
+    ${crowd.n ? `<p><b>${crowd.blew}%</b> of accounts with ${esc(NOUN[K])} blew.${crowd.without != null ? ` Without it: <b class="ok">${crowd.without}%</b>.` : ''}</p>` : ''}
+    ${crowd.line ? `<p>Past <b>${crowd.line.day} trades in a day</b>, ${crowd.line.blew}% of accounts blew.</p>` : ''}</div>` : '';
   const cap = (t) => t.charAt(0).toUpperCase() + t.slice(1);
   const also = S.causes.length > 1 ? `<p class="st-also">Also: ${S.causes.slice(1, 3).map((c) => `${esc(cap(c.key === 'session' && c.name ? c.name : NOUN[c.key] || c.key))} cost another <b>${amt(c.dmg)}</b>`).join(' · ')}.</p>` : '';
   const head = `<div class="st-h"><div><span class="st-k">Account story</span><h2>${name}${stamp ? ` <em class="st-stamp ${status}">${stamp}</em>` : ''}</h2></div>
@@ -110,7 +114,7 @@ function storyHtml(S, { name, status, money, progress, planHref, tradeRow, dayLa
   }
   const MARK = { revenge: 'Taken fast after a loss', overtrade: `Over ${S.normalDay} trades that day`, hold: 'Held past the stop', session: `In ${M && M.name ? M.name : 'that session'}`, bigday: 'On the worst day' }[K];
   const barKey = M ? `<div class="st-key st-bk"><span><i class="dt"></i>${S.sizeLike ? 'Too big or no stop' : esc(MARK || '')}</span></div>` : '';
-  const chartCard = `<section class="card st st-anim">${head}<p class="st-lead">${lead}</p>${also}${nums}<div class="st-chart">${chart(S, { money })}${chart(S, { money, W: 400, H: 230, cls: ' ph' })}</div>${barKey}${said}</section>`;
+  const chartCard = `<section class="card st st-anim">${head}<p class="st-lead">${lead}</p>${also}${crowdHtml}${nums}<div class="st-chart">${chart(S, { money })}${chart(S, { money, W: 400, H: 230, cls: ' ph' })}</div>${barKey}${said}</section>`;
 
   let changed = '';
   if (S.before && S.after) {
