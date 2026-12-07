@@ -19,15 +19,17 @@ const TOPICS = {
   gaming: { q: ['gamer playing video game', 'game controller', 'gaming setup neon', 'esports', 'retro arcade', 'neon city night', 'cyberpunk city', 'rgb keyboard'], must: ['gaming', 'gamer', 'video game', 'controller', 'gamepad', 'joystick', 'esports', 'arcade', 'console', 'neon', 'cyberpunk', 'synthwave', 'rgb'] },
   fire: { q: ['fire flames', 'explosion fire', 'lightning storm', 'sparks', 'burning'], must: ['fire', 'flame', 'explosion', 'lightning', 'spark', 'burn', 'storm'] },
 };
-const cache = new Map();   // query -> { at, list }, an hour, so a busy evening does not hit the API limit
-
-// Every member with the Journal (requireJournal). Searches are cached an hour per query, so the API limit holds.
+// query -> { at, list }. Kept 6 hours, and an old list is still served while a fresh one loads in the background,
+// so a member almost never waits on Pixabay / Pexels (one live search took ~1.5 s and showed up in the slow log).
+const cache = new Map();
+const FRESH = 6 * 3600e3;
+const inflight = new Map();   // query -> the search already running, so 12 tile thumbnails at once never search twice
 module.exports = function registerStockClips(app, { requireUser, requireJournal }) {
   const ownerOnly = requireJournal;
   const pexels = () => process.env.PEXELS_API_KEY || '', pixabay = () => process.env.PIXABAY_API_KEY || '';
   const key = () => pexels() || pixabay();
   async function fromPexels(q, portrait) {
-    const r = await fetch(`https://api.pexels.com/videos/search?query=${encodeURIComponent(q)}&orientation=${portrait ? 'portrait' : 'landscape'}&size=medium&per_page=40`, { headers: { Authorization: pexels() } });
+    const r = await fetch(`https://api.pexels.com/videos/search?query=${encodeURIComponent(q)}&orientation=${portrait ? 'portrait' : 'landscape'}&size=medium&per_page=40`, { headers: { Authorization: pexels() }, signal: AbortSignal.timeout(8000) });
     if (!r.ok) throw new Error('pexels ' + r.status);
     const j = await r.json();
     return (j.videos || []).map((v) => {
@@ -38,7 +40,7 @@ module.exports = function registerStockClips(app, { requireUser, requireJournal 
     }).filter(Boolean);
   }
   async function fromPixabay(q, portrait) {
-    const r = await fetch(`https://pixabay.com/api/videos/?key=${encodeURIComponent(pixabay())}&q=${encodeURIComponent(q)}&video_type=film&safesearch=true&per_page=80`);
+    const r = await fetch(`https://pixabay.com/api/videos/?key=${encodeURIComponent(pixabay())}&q=${encodeURIComponent(q)}&video_type=film&safesearch=true&per_page=80`, { signal: AbortSignal.timeout(8000) });
     if (!r.ok) throw new Error('pixabay ' + r.status);
     const j = await r.json();
     const list = (j.hits || []).map((h) => {
@@ -49,21 +51,56 @@ module.exports = function registerStockClips(app, { requireUser, requireJournal 
     const fit = list.filter((c) => (portrait ? c.h > c.w : c.w >= c.h));
     return fit.length >= 5 ? fit : list;
   }
+  // one search, shared by everyone who asks for it while it runs; the result lands in the cache
+  function search(use, q, portrait, T) {
+    const ck = use + '|' + q + (portrait ? '|p' : '|l');
+    if (inflight.has(ck)) return inflight.get(ck);
+    const p = (use === 'pexels' ? fromPexels(q, portrait) : fromPixabay(q, portrait)).then((all) => {
+      const list = all.filter((c) => T.must.some((w) => c.tags.includes(w))).map(({ tags, ...c }) => c);
+      cache.set(ck, { at: Date.now(), list });
+      return list;
+    }).finally(() => inflight.delete(ck));
+    inflight.set(ck, p);
+    return p;
+  }
+  const provider = () => (pexels() && pixabay() ? (Math.random() < 0.5 ? 'pexels' : 'pixabay') : pexels() ? 'pexels' : 'pixabay');
+  // every clip already found for this topic and shape (any search word, either site), newest searches first
+  function pool(topic, portrait) {
+    const T = TOPICS[topic], tail = portrait ? '|p' : '|l', seen = new Set(), out = [];
+    for (const use of ['pixabay', 'pexels']) for (const q of T.q) {
+      const hit = cache.get(use + '|' + q + tail);
+      if (hit) for (const c of hit.list) if (!seen.has(c.url)) { seen.add(c.url); out.push(c); }
+    }
+    return out;
+  }
   app.get('/journal/studio/clips', requireUser, ownerOnly, async (req, res) => {
     if (!key()) return res.status(404).json({ clips: [] });
     const topic = TOPICS[req.query.topic] ? req.query.topic : 'racing', portrait = req.query.wide !== '1', T = TOPICS[topic];
-    const q = T.q[Math.floor(Math.random() * T.q.length)];
-    const use = pexels() && pixabay() ? (Math.random() < 0.5 ? 'pexels' : 'pixabay') : pexels() ? 'pexels' : 'pixabay';
-    const ck = use + '|' + q + (portrait ? '|p' : '|l'), hit = cache.get(ck);
-    if (hit && Date.now() - hit.at < 3600e3) return res.json({ clips: hit.list });
-    try {
-      const all = use === 'pexels' ? await fromPexels(q, portrait) : await fromPixabay(q, portrait);
-      const ok = (c) => T.must.some((w) => c.tags.includes(w));
-      const list = all.filter(ok).map(({ tags, ...c }) => c);
-      cache.set(ck, { at: Date.now(), list });
-      res.json({ clips: list });
-    } catch (e) { res.status(502).json({ clips: [] }); }
+    const q = T.q[Math.floor(Math.random() * T.q.length)], use = provider();
+    const hit = cache.get(use + '|' + q + (portrait ? '|p' : '|l'));
+    const have = pool(topic, portrait);
+    // Answer at once from what is already found; the picked search word refreshes in the background when it is
+    // missing or old, so each shuffle still adds variety for the next one.
+    if (have.length) {
+      if (!hit || Date.now() - hit.at > FRESH) search(use, q, portrait, T).catch(() => {});
+      return res.json({ clips: have });
+    }
+    try { res.json({ clips: await search(use, q, portrait, T) }); } catch (e) { res.status(502).json({ clips: [] }); }
   });
+  // After a start or a deploy the cache is empty: fill one search per topic and shape in the background, slowly
+  // (one every 1.5 s, 24 in all, well inside the Pixabay and Pexels limits), so the first visitor does not wait.
+  if (key() && process.env.NODE_ENV !== 'test') {
+    const jobs = [];
+    for (const [topic, T] of Object.entries(TOPICS)) for (const portrait of [true, false]) jobs.push([topic, T, portrait]);
+    let i = 0;
+    const next = () => {
+      const j = jobs[i++]; if (!j) return;
+      const [topic, T, portrait] = j;
+      if (!pool(topic, portrait).length) search(provider(), T.q[0], portrait, T).catch(() => {});
+      setTimeout(next, 1500).unref();
+    };
+    setTimeout(next, 5000).unref();
+  }
   // same-origin copy of a Pexels / Pixabay clip, only for browsers where the direct file cannot be drawn into the video
   app.get('/journal/studio/clip', requireUser, ownerOnly, async (req, res) => {
     let u; try { u = new URL(String(req.query.u || '')); } catch { return res.status(400).end(); }
