@@ -387,3 +387,9 @@ html.has-rail .app-body .accts.ad + .pc, html.ar-closed .app-body .accts.ad + .p
   .ov-cals dd.up { color: #2ee6a6; } .ov-cals dd.dn { color: #ff5a57; }
   .ov-cals small { grid-column: 1 / -1; font-size: 11px; color: #6c6c76; margin-top: 1px; }
 }
+/* COT: the plain-words lines now sit behind an ⓘ next to the headline */
+.c2-head .pz-info { vertical-align: 2px; }
+.pz-tip.c2-why { width: 320px; font: 500 13px/1.5 Manrope, sans-serif; letter-spacing: 0; text-transform: none; }
+.pz-tip.c2-why .c2-plain { margin: 0; padding: 0 0 0 16px; border: 0; background: none; font-size: 12.5px; }
+.pz-tip.c2-why .c2-plain li + li { margin-top: 6px; }
+.pz-tip.c2-why .c2-plain b { font: inherit; font-weight: 700; letter-spacing: 0; text-transform: none; color: #fff; }

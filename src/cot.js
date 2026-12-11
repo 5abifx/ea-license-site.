@@ -261,12 +261,11 @@ function pane(c, D, i) {
       <div class="cot-tug" aria-label="${D.up} up, ${D.dn} down, ${D.flat} flat"><i class="u" style="width:${(D.up / D.rows.length) * 100}%"></i><i class="f" style="width:${(D.flat / D.rows.length) * 100}%"></i><i class="d" style="width:${(D.dn / D.rows.length) * 100}%"></i></div>
       <div class="c2-chips">${D.rows.map((r) => `<span class="c2-chip ${r.push > 0 ? 'pos' : r.push < 0 ? 'neg' : ''}" title="${esc(r.who)} ${esc(r.did)}${r.push ? ` (${sg(r.dnet)}${fmt(Math.abs(r.dnet))})` : ''}${r.why ? ' · ' + esc(r.why) : ''}">${r.push > 0 ? '▲' : r.push < 0 ? '▼' : '–'} ${esc(r.label)}</span>`).join('')}</div></div>` : '';
   return `<div class="c2-p p${i}">
-    <div class="c2-l"><span class="c2-lean ${leanCls}">${R.leanTxt}</span><h3 class="c2-head">${esc(R.head)}</h3>
+    <div class="c2-l"><span class="c2-lean ${leanCls}">${R.leanTxt}</span><h3 class="c2-head">${esc(R.head)}${plain.length ? ` <span class="pz-info" tabindex="0" role="button" aria-label="What this means"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5"/><circle cx="12" cy="7.8" r=".6"/></svg><span class="pz-tip c2-why" role="tooltip"><b>What this means</b><ul class="c2-plain">${plain.map((l, k) => `<li${k === 0 && R.forSym ? ' class="cot-for"' : ''}>${l}</li>`).join('')}</ul></span></span>` : ''}</h3>
       <div class="c2-mk">${esc(M.name)} futures · big funds sit at <b>${M.idx}%</b> of their 1-year range</div>
       <div class="cot-meter" aria-label="Big funds position in its 1-year range: ${M.idx}%"><div class="cot-mt"><i style="left:${M.idx}%"></i></div><div class="cot-ml"><span>Most short</span><span>Most long</span></div></div>
       <div class="c2-sp"><span>Big funds' net position, last year</span>${spark(M.hist)}</div></div>
     <div class="c2-r"><b class="c2-k">Who holds what</b><div class="cot-bars">${bar('Big funds', 'trend followers', M.funds)}${bar('Hedgers', 'producers, banks', M.comm)}${bar('Small traders', 'retail', M.small)}</div>${drv}</div>
-    <ul class="c2-plain">${plain.map((l, k) => `<li${k === 0 && R.forSym ? ' class="cot-for"' : ''}>${l}</li>`).join('')}</ul>
   </div>`;
 }
 function html(T) {
