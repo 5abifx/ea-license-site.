@@ -321,6 +321,7 @@ require('./gallery')(app, { db, requireUser });   // My gallery: small pictures 
 require('./side')(app, { db, page, requireUser, requireAdmin, esc });   // wide-PC side columns: Focus, sessions, watch out, garage, feature requests (public/side.js)   // Appearance: members pick their own background (public/look.js)
 require('./avatar')(app, { db, requireUser });   // profile picture in the top bar (public/avatar.js)
 require('./inbox')(app, { requireUser });   // notifications bell: recap, trades to tag, draft, replays (public/inbox.js)
+require('./demo')(app, { db, page, flash, requireAdmin, grantAllActiveEas, grantEaCodes });   // Owner > Demo account: made-up member for walkthrough videos
 require('./whatsnew')(app, { db, page, flash, requireUser, requireAdmin });   // What's new popup + Admin > What's new (public/whatsnew.js)      // "How should we show you around?" guided tour (public/tour.js)
 
 // ---------- auth ----------

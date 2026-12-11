@@ -98,7 +98,7 @@ async function section(bg, { q, from, days, srcLabel, TRACKED }) {
   // campaigns: visitors, sign-ups and paid per source + campaign
   const camp = await bg.all(`SELECT v.src AS s, v.cmp AS c, COUNT(DISTINCT v.vid) AS n FROM visits v WHERE ${W} GROUP BY v.src, v.cmp ORDER BY n DESC LIMIT 30`, args);
   const signRows = await bg.all(`SELECT source AS s, campaign AS c, COUNT(*) AS n, SUM(CASE WHEN plan != '' OR mentor_plan != '' THEN 1 ELSE 0 END) AS paid
-    FROM users WHERE is_admin = 0 AND created_at >= ? GROUP BY source, campaign`, [days ? from : '0000']);
+    FROM users WHERE is_admin = 0 AND source != 'demo' AND created_at >= ? GROUP BY source, campaign`, [days ? from : '0000']);
   const sk = (s, c) => `${s}|${c}`, signs = Object.fromEntries(signRows.map((r) => [sk(r.s, r.c), r]));
   const opt = (name, cur, list, all) => `<select name="${name}" aria-label="${all}" onchange="this.form.requestSubmit ? this.form.requestSubmit() : this.form.submit()"><option value="">${all}</option>${list.map(([v, l]) => `<option value="${esc(v)}"${String(cur ?? '') === String(v) ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>`;
   const allSrc = (await bg.all('SELECT DISTINCT src FROM visits')).map((r) => r.src);

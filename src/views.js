@@ -144,6 +144,7 @@ ${opts.wide
 ${u ? '' : '<link rel="stylesheet" href="/consent.css"><script src="/consent.js" defer></script>'}
 ${u && !opts.wide ? '<script src="/ignite.js"></script><script src="/topbar.js"></script>' : ''}
 ${require('./support').supportWidget(req)}
+${require('./demo').pill(req)}
 </body></html>`;
 }
 
@@ -190,13 +191,14 @@ function appShell(req, u, flashHtml, body, title) {
   const ownerTiles = u.is_admin ? `${tile('/admin/sales', 'insights', 'Sales', 'Revenue and sign-ups', on('/admin/sales'))}
       ${tile('/admin/usage', 'pulse', 'Feature usage', 'What members use', on('/admin/usage'))}
       ${tile('/admin/storage', 'desk', 'Storage', 'Disk used per member', on('/admin/storage'))}
-      ${tile('/admin', 'shield', 'Admin', 'Members and licences', adminPage && !on('/admin/eas') && !on('/admin/sales') && !on('/admin/affiliates') && !on('/admin/invites') && !on('/admin/usage') && !on('/admin/storage') && !on('/admin/whatsnew') && !on('/admin/requests') && !on('/admin/bugs'))}
+      ${tile('/admin', 'shield', 'Admin', 'Members and licences', adminPage && !on('/admin/eas') && !on('/admin/sales') && !on('/admin/affiliates') && !on('/admin/invites') && !on('/admin/usage') && !on('/admin/storage') && !on('/admin/whatsnew') && !on('/admin/requests') && !on('/admin/bugs') && !on('/admin/demo'))}
       ${tile('/admin/eas', 'upload', 'EAs', 'Upload builds', on('/admin/eas'))}
       ${tile('/admin/whatsnew', 'news', "What's new", 'Automatic, add extras', on('/admin/whatsnew'))}
       ${tile('/admin/requests', 'chat', 'Requests', 'Features members asked for', on('/admin/requests'))}
       ${tile('/admin/bugs', 'bug', 'Bug reports', 'Problems members reported', on('/admin/bugs'), req.bugsNew)}
       ${tile('/admin/affiliates', 'gift', 'Affiliates', 'Partners and payouts', on('/admin/affiliates'))}
       ${tile('/admin/invites', 'gift', 'Invites', req.invitesLate ? 'Someone joined after a link ended' : 'Pro trial links for influencers', on('/admin/invites'), req.invitesLate)}
+      ${tile('/admin/demo', 'studio', 'Demo account', 'Sample journal for videos', on('/admin/demo'))}
       ${tile('/mentor', 'cap', 'Mentor', 'Student questions', on('/mentor') && !on('/mentor/plans'), req.mentorWaiting)}
       ${tile('/mentor/plans', 'day', 'Day plans', "Students' plans and reviews", on('/mentor/plans'))}` : '';
 
