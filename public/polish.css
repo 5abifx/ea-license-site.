@@ -504,6 +504,7 @@ html.ar-dragging .ar-g .ar-gl { min-height: 24px; }
   html.sc-one.sc-one-r body .app-main { padding-left: max(0px, calc(var(--sc1x) - 16px)); padding-right: calc(var(--sc1x) + var(--sc1w) + 4px); }
   html.sc-acc .app-body .acct-rail, html.sc-acc .ar-open { display: none !important; }
   html.sc-acc.has-rail body .app-main > main.app-body { padding-left: clamp(20px, 2.6vw, 40px); }
+  html.sc-acc.sc-wide body .app-main > main.app-body { max-width: min(1680px, calc(100vw - 2 * var(--scw) - 64px)); }   /* has-rail's wide cap must not run under the side columns */
   html.sc-acc.ar-closed .app-body .page-head { padding-left: 0; }
   .sc-l a { text-decoration: none; }
 }
