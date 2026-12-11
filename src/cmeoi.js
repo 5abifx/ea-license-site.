@@ -1,0 +1,229 @@
+// "Where big money stepped in": CME futures daily volume and open interest on the Desk (owner idea, 2026-12-11).
+// Days when volume AND open interest both rose = new money opened positions; the owner reads a low made on such a day
+// as a likely low of the week. Students and admins only (owner's choice: CME's free site data, not for every member).
+// Source: CME's own settlements page data (cmegroup.com, the JSON its "Settlements" tab loads): per trade date the
+// open/high/low/settle of each contract month plus the day's total volume and open interest. Refreshed every 2 hours
+// into cme_days; CME posts final numbers about 7 AM Chicago the next morning, so the newest day may update once.
+// If CME ever blocks the server, an admin can paste days by hand on the Desk (POST /journal/desk/cme-paste).
+const { esc } = require('./views');
+
+// CME product ids (the number in cmegroup.com's own data calls) and the broker symbols that map to each
+const PRODUCTS = {
+  GC: { id: 437, name: 'Gold', full: 'Gold futures', re: /XAU|GOLD|^GC/ },
+  SI: { id: 458, name: 'Silver', full: 'Silver futures', re: /XAG|SILVER|^SI/ },
+  NQ: { id: 146, name: 'Nasdaq', full: 'E-mini Nasdaq-100', re: /NAS|NDX|USTEC|US100|^NQ|^MNQ/ },
+  ES: { id: 133, name: 'S&P 500', full: 'E-mini S&P 500', re: /SPX|US500|SP500|^ES|^MES/ },
+  CL: { id: 425, name: 'Crude oil', full: 'WTI crude oil', re: /WTI|USOIL|CRUDE|XTI|^CL|^MCL/ },
+  BTC: { id: 8478, name: 'Bitcoin', full: 'Bitcoin futures', re: /BTC|BITCOIN|^MBT/ },
+};
+const KEYS = () => {
+  const want = String(process.env.CME_OI_PRODUCTS || '').toUpperCase().split(/[\s,]+/).filter((k) => PRODUCTS[k]);
+  return want.length ? want : Object.keys(PRODUCTS);
+};
+
+function init(db) {
+  db.exec(`CREATE TABLE IF NOT EXISTS cme_days (
+    prod TEXT NOT NULL, d TEXT NOT NULL,     -- GC, YYYY-MM-DD trade date
+    o REAL, h REAL, l REAL, c REAL,          -- most active month: open, high, low, settle
+    vol INTEGER, oi INTEGER,                  -- all months: total volume, open interest at close
+    final INTEGER NOT NULL DEFAULT 0,         -- 1 once CME marks the day final
+    src TEXT NOT NULL DEFAULT 'cme',
+    PRIMARY KEY (prod, d))`);
+}
+
+// ---------- reading CME's JSON ----------
+const num = (v) => { const x = Number(String(v ?? '').replace(/[,\s']/g, '').replace(/[AB]$/, '')); return String(v ?? '').trim() && Number.isFinite(x) ? x : null; };
+// one settlements answer -> { o, h, l, c, vol, oi, final } or null
+function parseSettlements(j) {
+  const rows = Array.isArray(j && j.settlements) ? j.settlements : [];
+  if (!rows.length) return null;
+  const tot = rows.find((r) => /total/i.test(String(r.month || '')));
+  const months = rows.filter((r) => r !== tot && num(r.volume) !== null);
+  const vol = tot ? num(tot.volume) : months.reduce((s, r) => s + (num(r.volume) || 0), 0);
+  const oi = tot ? num(tot.openInterest) : months.reduce((s, r) => s + (num(r.openInterest) || 0), 0);
+  const act = months.filter((r) => num(r.high) !== null && num(r.low) !== null).sort((a, b) => (num(b.volume) || 0) - (num(a.volume) || 0))[0];
+  if (!vol || !oi) return null;
+  return { o: act ? num(act.open) ?? num(act.settle) : null, h: act ? num(act.high) : null, l: act ? num(act.low) : null,
+    c: act ? num(act.settle) ?? num(act.last) : null, vol: Math.round(vol), oi: Math.round(oi), final: /final/i.test(String(j.settlementType || j.updateTime || '')) || !/prelim/i.test(String(j.settlementType || '')) ? 1 : 0 };
+}
+
+const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36';
+const mdY = (d) => `${d.slice(5, 7)}/${d.slice(8, 10)}/${d.slice(0, 4)}`;
+const SETTLE = (id, d) => `https://www.cmegroup.com/CmeWS/mvc/Settlements/Futures/Settlements/${id}/FUT?strategy=DEFAULT&tradeDate=${encodeURIComponent(mdY(d))}&pageSize=500&isProtected&_t=${Date.now()}`;
+
+// weekdays back from today (UTC), newest first
+function weekdays(n, from = new Date()) {
+  const out = []; const t = new Date(Date.UTC(from.getUTCFullYear(), from.getUTCMonth(), from.getUTCDate()));
+  while (out.length < n) { t.setUTCDate(t.getUTCDate() - 1); const w = t.getUTCDay(); if (w && w < 6) out.push(t.toISOString().slice(0, 10)); }
+  return out;
+}
+
+function store(db, prod, d, v, src = 'cme') {
+  db.prepare(`INSERT INTO cme_days (prod, d, o, h, l, c, vol, oi, final, src) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT(prod, d) DO UPDATE SET o = COALESCE(excluded.o, o), h = COALESCE(excluded.h, h), l = COALESCE(excluded.l, l), c = COALESCE(excluded.c, c),
+      vol = excluded.vol, oi = excluded.oi, final = MAX(final, excluded.final), src = excluded.src`)
+    .run(prod, d, v.o ?? null, v.h ?? null, v.l ?? null, v.c ?? null, v.vol, v.oi, v.final ? 1 : 0, src);
+}
+
+let busy = false, lastErr = '', lastOk = '';
+// fills the last `days` weekdays that are missing or not final yet; one request at a time, spaced out
+async function refresh(db, { fetchFn = globalThis.fetch, days = 45, gap = 1500, keys = KEYS() } = {}) {
+  if (busy) return 0; busy = true;
+  let got = 0;
+  try {
+    for (const k of keys) {
+      const have = new Map(db.prepare('SELECT d, final FROM cme_days WHERE prod = ?').all(k).map((r) => [r.d, r.final]));
+      const todo = weekdays(days).filter((d, i) => !have.has(d) || (!have.get(d) && i < 5));
+      let miss = 0;
+      for (const d of todo) {
+        const ctl = new AbortController(); const tm = setTimeout(() => ctl.abort(), 20000);
+        try {
+          const r = await fetchFn(SETTLE(PRODUCTS[k].id, d), { signal: ctl.signal, headers: { 'user-agent': UA, accept: 'application/json, text/plain, */*', referer: 'https://www.cmegroup.com/markets/metals/precious/gold.settlements.html' } });
+          if (!r.ok) throw new Error('HTTP ' + r.status);
+          const v = parseSettlements(await r.json());
+          if (v) { store(db, k, d, v); got++; lastOk = new Date().toISOString(); } else if (++miss > 12) break;   // holidays give no rows
+        } catch (e) { lastErr = `${k} ${d}: ${e.message}`; if (/HTTP 4\d\d/.test(e.message)) { console.error('CME volume/OI blocked:', lastErr); return got; } }
+        finally { clearTimeout(tm); }
+        if (gap) await new Promise((res) => setTimeout(res, gap));
+      }
+    }
+    db.prepare("DELETE FROM cme_days WHERE d < date('now', '-400 days')").run();
+  } finally { busy = false; }
+  return got;
+}
+function schedule(db) {
+  if (process.env.CME_OI_OFF === '1' || process.env.NODE_ENV === 'test') return;
+  const run = () => refresh(db).catch((e) => console.error('CME volume/OI refresh failed:', e.message));
+  setTimeout(run, 45000).unref();
+  setInterval(run, 2 * 3600e3).unref();
+}
+
+// admin fallback: lines "2026-12-08 113094 352525" (optionally o h l c after), tabs/commas fine
+function paste(db, prod, text) {
+  if (!PRODUCTS[prod]) return 0;
+  let n = 0;
+  String(text || '').split(/\r?\n/).forEach((line) => {
+    const c = line.trim().split(/[\s,;]+/);
+    let d = c[0] || '';
+    const m = d.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/); if (m) d = `${m[3]}-${m[1].padStart(2, '0')}-${m[2].padStart(2, '0')}`;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return;
+    const [vol, oi, o, h, l, cl] = c.slice(1).map(num);
+    if (!vol || !oi) return;
+    store(db, prod, d, { vol, oi, o, h, l, c: cl, final: 1 }, 'paste'); n++;
+  });
+  return n;
+}
+
+// ---------- reading it ----------
+// what price + open interest say about one day (the four boxes of "How to read it", per candle)
+function readDay(pu, ou) {
+  return pu && ou ? { k: 'Price up, open interest up', t: 'New buyers coming in', s: 'Strong move, trust it more.', tone: 'pos' }
+    : !pu && ou ? { k: 'Price down, open interest up', t: 'New sellers coming in', s: 'Strong selling. Watch for a low that holds.', tone: 'neg' }
+      : pu ? { k: 'Price up, open interest down', t: 'Sellers closing out', s: 'Short covering. Can fade fast.', tone: 'pos' }
+        : { k: 'Price down, open interest down', t: 'Buyers giving up', s: 'Long exit. Often ends a drop.', tone: 'neg' };
+}
+function series(db, prod, n = 60) {
+  const rows = db.prepare('SELECT d, o, h, l, c, vol, oi, final FROM cme_days WHERE prod = ? ORDER BY d DESC LIMIT ?').all(prod, n + 1).reverse();
+  return rows.map((r, i) => {
+    const p = rows[i - 1];
+    const dv = p ? r.vol - p.vol : 0, doi = p ? r.oi - p.oi : 0;
+    const pc = p && p.c !== null ? p.c : r.o;
+    const pu = r.c !== null && pc !== null ? r.c >= pc : doi >= 0;
+    return { ...r, dv, doi, both: !!p && dv > 0 && doi > 0, pu, chg: r.c !== null && pc !== null ? +(r.c - pc).toFixed(2) : null };
+  }).slice(rows.length > n ? 1 : 0);
+}
+function snapshot(db, prod) {
+  const D = series(db, prod, 60);
+  if (D.length < 3) return null;
+  const last = D[D.length - 1], avg20 = D.slice(-20).reduce((s, x) => s + x.vol, 0) / Math.min(20, D.length);
+  // every "both up" day and whether its low held for the next 5 trading days
+  const both = D.map((x, i) => {
+    if (!x.both) return null;
+    const after = D.slice(i + 1, i + 6);
+    const held = x.l === null ? null : after.every((y) => y.l === null || y.l >= x.l);
+    return { d: x.d, vol: x.vol, doi: x.doi, l: x.l, held, n: after.length };
+  }).filter(Boolean);
+  const done = both.filter((b) => b.n >= 5 && b.held !== null);
+  const lb = both[both.length - 1];
+  return { prod, name: PRODUCTS[prod].name, full: PRODUCTS[prod].full, last, avg20, read: readDay(last.pu, last.doi >= 0), both: both.reverse(),
+    hit: done.filter((b) => b.held).length, tested: done.length, lastBoth: lb || null,
+    chart: D.slice(-30).map((x) => [x.d, x.o, x.h, x.l, x.c, x.vol, x.oi, x.dv, x.doi, x.both ? 1 : 0, x.pu ? 1 : 0]) };
+}
+// markets for this trader: the ones they trade first, gold always in
+function marketsFor(db, symbols) {
+  const have = new Set(db.prepare('SELECT DISTINCT prod FROM cme_days').all().map((r) => r.prod));
+  const out = [];
+  [...(symbols || []), 'XAUUSD'].forEach((s) => {
+    const k = Object.keys(PRODUCTS).find((key) => PRODUCTS[key].re.test(String(s).toUpperCase().replace(/[^A-Z0-9]/g, '')));
+    if (k && !out.includes(k)) out.push(k);
+  });
+  Object.keys(PRODUCTS).forEach((k) => { if (!out.includes(k)) out.push(k); });
+  return out.filter((k) => have.has(k));
+}
+
+// ---------- HTML ----------
+const f = (n) => (n === null || n === undefined ? '–' : Math.round(n).toLocaleString('en-US'));
+const sg = (n) => `${n > 0 ? '+' : n < 0 ? '−' : ''}${f(Math.abs(n))}`;
+const day = (d) => new Date(d + 'T00:00:00Z').toLocaleDateString('en-GB', { day: '2-digit', month: 'short', timeZone: 'UTC' });
+const INFO = (label, body) => `<span class="pz-info" tabindex="0" role="button" aria-label="${esc(label)}"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5"/><circle cx="12" cy="7.8" r=".6"/></svg><span class="pz-tip c2-tip" role="tooltip">${body}</span></span>`;
+
+function panel(S) {
+  const L = S.last, vs = Math.round((L.vol / S.avg20 - 1) * 100), lb = S.lastBoth;
+  const lbHeld = lb && lb.held !== false;
+  return `<div class="bm-p" data-prod="${esc(S.prod)}">
+  <div class="bm-tiles">
+    <div class="bm-t"><div class="k">Volume, ${day(L.d)}</div><div class="v">${f(L.vol)}</div><div class="s"><span class="${vs >= 0 ? 'pos' : 'neg'}">${vs >= 0 ? '+' : '−'}${Math.abs(vs)}%</span> vs 20-day average</div></div>
+    <div class="bm-t"><div class="k">Open interest</div><div class="v">${f(L.oi)}</div><div class="s"><span class="${L.doi >= 0 ? 'pos' : 'neg'}">${sg(L.doi)}</span> contracts vs day before</div></div>
+    <div class="bm-t"><div class="k">Last "both up" day</div><div class="v">${lb ? day(lb.d) : 'None yet'}</div><div class="s">${lb && lb.l !== null ? `Low ${f(lb.l)} ${lbHeld ? 'still holding' : 'was broken'}` : 'Shows once volume and OI rise together'}</div></div>
+    <div class="bm-t bm-read"><div class="k">${day(L.d)} in one line</div><div class="v">${esc(S.read.t)}</div><div class="s">${esc(S.read.k)}</div></div>
+  </div>
+  <div class="bm-card bm-chart"><div class="bm-ch-h"><h3>${esc(S.full)}, last ${S.chart.length} trading days ${INFO('What the colours mean', `<b>What you see</b>
+      <span><i class="bm-sw" style="background:#4a4a52"></i>Grey bars: volume, how many contracts traded.</span>
+      <span><i class="bm-sw" style="background:#ff5a1f;box-shadow:0 0 8px #ff5a1f"></i>Glowing candle (in its own colour) and orange bar: volume and open interest both rose that day.</span>
+      <span><i class="bm-sw" style="background:#26c6a0;height:3px"></i>Teal line: open interest, how many positions are still open.</span>
+      <span>Hover or tap any candle to see what that day means.</span>`)}</h3>${L.c !== null ? `<span class="bm-last">Settle ${f(L.c)}</span>` : ''}</div>
+    <svg class="bm-svg" height="300" role="img" aria-label="${esc(S.full)} daily candles with volume and open interest"></svg><div class="bm-tip" hidden></div>
+    <script type="application/json" class="bm-data">${JSON.stringify(S.chart).replace(/</g, '\\u003c')}</script></div>
+  <div class="bm-row2">
+    <div class="bm-card"><h3>Days both rose ${INFO('About this list', `<b>Days both rose</b>
+      <span>Every day volume and open interest both went up, newest first.</span>
+      <span><em>Low held</em> = price did not trade below that day's low for the next 5 trading days.</span>
+      <span>Price up + OI up = new buyers. Price down + OI up = new sellers. Price up + OI down = shorts covering. Price down + OI down = longs exiting.</span>`)}</h3>
+      ${S.tested ? `<div class="bm-big"><b>${S.hit} of ${S.tested}</b><span>lows held for the next 5 days</span></div>` : ''}
+      ${S.both.length ? `<div class="bm-tw"><table class="bm-tb"><thead><tr><th>Day</th><th class="n hm">Volume</th><th class="n">OI change</th><th class="n">Low</th><th>After</th></tr></thead><tbody>
+        ${S.both.slice(0, 12).map((b) => `<tr><td>${day(b.d)}</td><td class="n hm">${f(b.vol)}</td><td class="n pos">${sg(b.doi)}</td><td class="n">${f(b.l)}</td><td><span class="bm-pill ${b.held === null || b.n < 5 ? '' : b.held ? 'ok' : 'no'}">${b.held === false ? 'Broken' : b.n === 0 ? 'New' : b.n < 5 ? `Holding, ${b.n} day${b.n === 1 ? '' : 's'}` : 'Low held'}</span></td></tr>`).join('')}
+      </tbody></table></div>` : '<p class="muted small">No day with both rising in this window yet.</p>'}
+    </div>
+  </div></div>`;
+}
+function html(snaps, { admin = false } = {}) {
+  const list = (snaps || []).filter(Boolean);
+  const head = `<link rel="stylesheet" href="/cmeoi.css"><section class="cot bm" id="bigmoney"><h2 class="c2-t">Where big money stepped in${INFO('About this panel', `<b>Volume and open interest</b>
+      <span>Each day after the close, CME publishes how many futures traded (<em>volume</em>) and how many positions are still open (<em>open interest</em>).</span>
+      <span>When <em>both rise together</em>, new money committed that day, so that day's low or high often holds as the low or high of the week.</span>
+      <span>Final numbers arrive the next morning, about 7 AM Chicago. Students only.</span>`)}<span class="bm-tag">Students</span></h2>`;
+  if (!list.length) {
+    return `${head}<p class="cot-wait">CME volume and open interest load in the background. Check back in a few minutes.</p>${admin ? pasteForm() : ''}</section>`;
+  }
+  return `${head}
+    ${list.length > 1 ? `<div class="bm-chips" role="tablist">${list.map((S, i) => `<button type="button" role="tab" data-prod="${esc(S.prod)}" aria-selected="${i ? 'false' : 'true'}"${i ? '' : ' class="on"'}>${esc(S.name)}</button>`).join('')}</div>` : ''}
+    ${list.map((S, i) => (i ? panel(S).replace('<div class="bm-p"', '<div class="bm-p" hidden') : panel(S))).join('')}
+    ${admin ? pasteForm() : ''}
+  </section><script src="/cmeoi.js"></script>`;
+}
+function pasteForm() {
+  return `<details class="cot-help bm-paste"><summary>Owner: add days by hand</summary>
+    <form method="post" action="/journal/desk/cme-paste"><p class="small muted">Only needed if CME stops answering the server. One day per line: date, total volume, open interest, then open high low settle if you have them. Example: <code>2026-12-08 113094 352525</code></p>
+    <select name="prod">${Object.entries(PRODUCTS).map(([k, p]) => `<option value="${k}">${esc(p.name)}</option>`).join('')}</select>
+    <textarea name="rows" rows="4" placeholder="2026-12-08 113094 352525"></textarea><button class="small">Save days</button></form></details>`;
+}
+// small version for the side card widget (public/side.js)
+function widget(S) {
+  if (!S) return null;
+  const L = S.last;
+  return { prod: S.prod, name: S.name, read: S.read.t, tone: S.read.tone, vol: L.vol, oi: L.oi, doi: L.doi,
+    vs: Math.round((L.vol / S.avg20 - 1) * 100), bars: S.chart.slice(-20).map((x) => [x[5], x[9]]),
+    lastBoth: S.lastBoth ? { d: day(S.lastBoth.d), l: S.lastBoth.l, held: S.lastBoth.held !== false } : null };
+}
+
+module.exports = { PRODUCTS, init, refresh, schedule, store, paste, parseSettlements, weekdays, series, snapshot, marketsFor, readDay, html, widget, status: () => ({ lastOk, lastErr }) };

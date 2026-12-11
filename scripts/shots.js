@@ -11,6 +11,7 @@
 //   node scripts/shots.js --dayplan /journal/day /mentor/plans   + Day plan demo (plan, review, students)
 //   node scripts/shots.js --invite --public /i/DEMO2345     + invite demo (link DEMO2345 for "John", used and waiting invites)
 //   node scripts/shots.js --cot /journal/desk          + COT report demo (made-up weekly reports for gold, euro, yen, Nasdaq + drivers; EURUSD/USDJPY/NAS100 trades)
+//   node scripts/shots.js --cme /journal/desk          + CME volume/open interest demo (45 made-up days for gold, Nasdaq; Big money panel + side card)
 //   node scripts/shots.js --story '/journal/insights?tab=story&account=510039871'   + FTMO 100K that breached at +7.5R (Account story)
 //   node scripts/shots.js --dna /journal/insights?tab=dna /mentor/journey   + Trader DNA demo (test, behaviour, students)
 // Starts its own server on a throwaway database (never touches real data). Needs Playwright (preinstalled in cloud sessions).
@@ -134,6 +135,16 @@ if (args.includes('--cot')) {
   db.prepare("INSERT INTO cot_meta (k, v) VALUES ('fetched', ?)").run(new Date().toISOString());
   ['EURUSD', 'USDJPY', 'NAS100'].forEach((sym, j) => { for (let k = 0; k < 6 - j; k++) { const t = new Date(Date.now() - (k + 1) * 864e5).toISOString().slice(0, 10) + 'T14:00:00';
     ins.run(uid, '1234567', 'c' + n++, sym, 'BUY', 0.5, 1.1, 1.101, 1.099, 1.103, 5, t, t.replace(':00:00', ':20:00'), 50, 50, 0.5, 'USD', 'Demo'); } });
+}
+
+if (args.includes('--cme')) {   // made-up CME daily volume + open interest (gold, Nasdaq), last 45 weekdays
+  const cm = require('../src/cmeoi'); cm.init(db); let sd = 11; const rn = () => (sd = (sd * 16807) % 2147483647) / 2147483647;
+  [['GC', 3700, 200000, 400000, 30], ['NQ', 21000, 450000, 260000, 160]].forEach(([k, p0, v0, oi0, mv]) => {
+    let c = p0, oi = oi0; cm.weekdays(45).reverse().forEach((d) => {
+      const o = c; c = +(o + (rn() - 0.48) * mv * 2).toFixed(1); const h = Math.max(o, c) + rn() * mv, l = Math.min(o, c) - rn() * mv;
+      oi = Math.round(oi * (0.985 + rn() * 0.03)); cm.store(db, k, d, { o, h: +h.toFixed(1), l: +l.toFixed(1), c, vol: Math.round(v0 * (0.5 + rn() * 1.3)), oi, final: 1 });
+    });
+  });
 }
 
 if (args.includes('--longnames')) {   // real-looking long MT5 server names: the account dial must cut them, never overlap
