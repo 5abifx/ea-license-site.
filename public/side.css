@@ -85,6 +85,9 @@
   /* the car's canvas sits on top of the page around the card, so a zoomed-in car comes out of it; clicks go through */
   .sc-car3d { position: fixed; z-index: 41; pointer-events: none; opacity: 0; transition: opacity .6s ease; }
   .sc-car3d.on { opacity: 1; }
+  .sc-carhalo { position: fixed; z-index: 41; pointer-events: none; opacity: 0; transition: opacity .25s ease;
+    -webkit-backdrop-filter: blur(14px) saturate(140%); backdrop-filter: blur(14px) saturate(140%); background: radial-gradient(closest-side, rgba(10,10,14,.35), rgba(10,10,14,0));
+    -webkit-mask-image: radial-gradient(closest-side, #000 45%, transparent 100%); mask-image: radial-gradient(closest-side, #000 45%, transparent 100%); }
   .sc-mute { position: absolute; right: 12px; top: 12px; z-index: 3; width: 30px; height: 30px; padding: 0 !important; border-radius: 50%; border: 1px solid rgba(255,255,255,.12);
     background: rgba(255,255,255,.06); font-size: 13px; line-height: 1; display: grid; place-items: center; cursor: pointer; }
   .sc-mute:hover { background: rgba(255,255,255,.12); }

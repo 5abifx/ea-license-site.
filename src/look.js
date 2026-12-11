@@ -31,6 +31,7 @@ function clean(raw) {
     paint: PAINT.has(o.paint) ? o.paint : 'original',   // 3D garage car colour (wide PC side column)
     car: CAR.has(o.car) ? o.car : 'hyper',               // which garage car
     side: SIDE.has(o.side) ? o.side : '',
+    dial: o.dial === true,                                // sliding account strip above the page (off: only the button beside the P&L)
     oneR: o.oneR === true,                                // One column on the right instead of the left                 // PC side cards: 'pin' on screen, 'slide' hidden at the edges; '' = by screen size (public/side.js)
     calm: o.calm === true,
     pos: HEX.test(o.pos) ? o.pos : '',                   // own profit colour (Appearance > Colours), '' = site default / accessibility choice
@@ -43,7 +44,7 @@ function clean(raw) {
 function tags(u) {
   const look = clean(u && u.look);
   const json = JSON.stringify(look).replace(/</g, '\\u003c');
-  return `<script>window.__LOOK=${json}${look.calm ? ";document.documentElement.classList.add('calm')" : ''}</script><script src="/look.js"></script>`;
+  return `<script>window.__LOOK=${json}${look.calm ? ";document.documentElement.classList.add('calm')" : ''}${look.dial ? ";document.documentElement.classList.add('ad-on')" : ''}</script><script src="/look.js"></script>`;
 }
 
 module.exports = function setup(app, { db, page, requireUser }) {
@@ -178,6 +179,11 @@ module.exports = function setup(app, { db, page, requireUser }) {
       <div id="apWslot"><section class="card ap-wbox" id="apWbox" aria-label="Your widgets"><div class="ap-sub">Your widgets <small>This is your layout. Drag a widget to another column, × takes it off, + adds one. Saved on this device</small></div>
       <div class="ap-wmap" id="apWmap" aria-label="Where your widgets sit"></div>
       <div class="ap-wbtns"><button type="button" class="btn small" id="apWedit">Edit on the page</button><button type="button" class="btn small secondary" id="apWreset">Reset widgets</button></div></section></div>
+      <div class="ap-sub">Account switcher <small>How you change account on the Desk and Journal</small></div>
+      <div class="ap-opts" id="apDial">
+        <button type="button" class="ap-opt" data-v="0"><b>Button beside the P&amp;L</b><small>Tap the small arrow next to the big number to pick an account</small></button>
+        <button type="button" class="ap-opt" data-v="1"><b>Button + sliding strip</b><small>Also the strip of account names above the page you slide left and right</small></button>
+      </div>
       <div class="ap-sub">Page bar <small>The floating Desk · Journal · Insights · My tools bar at the bottom, computer only, on this device</small></div>
       <div class="ap-opts" id="apPcDock">
         <button type="button" class="ap-opt" data-v="1"><b>Show</b><small>Jump between your main pages from the bottom</small></button>

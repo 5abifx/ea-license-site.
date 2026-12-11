@@ -28,7 +28,7 @@ const sideL = sdi >= 0 ? args[sdi + 1] : '';
 const dnaDemo = args.includes('--dna');
 const copierDemo = args.includes('--copier');
 const dayDemo = args.includes('--dayplan');   // + Day plan demo (today's plan and review, past days, students)   // + 5ABI Copier demo (live board, planner, copy check)
-const pages = args.filter((a, i) => a.startsWith('/') && !['--out', '--look', '--side', '--upload', '--click', '--at', '--trades', '--video', '--js'].includes(args[i - 1]));
+const pages = args.filter((a, i) => a.startsWith('/') && !['--out', '--look', '--side', '--upload', '--click', '--at', '--trades', '--video', '--js', '--prof'].includes(args[i - 1]));
 if (!pages.length) { console.log('usage: node scripts/shots.js [--public] [--out dir] /page [/page ...]'); process.exit(1); }
 fs.mkdirSync(out, { recursive: true });
 
@@ -342,7 +342,16 @@ const server = app.listen(0, async () => {
         // --click <css selector>: click it before the shot (give it more than once to click in order); --js <code>: run it in the page after
         for (let i = 0; i < args.length; i++) {
           if (args[i] === '--click') { await p.click(args[i + 1], { force: true }).catch((e) => console.log('click failed', args[i + 1], e.message.split('\n')[0])); await p.waitForTimeout(900); }
-          if (args[i] === '--js') { const r = await p.evaluate(args[i + 1]).catch((e) => 'js error ' + e.message); if (r != null) console.log('js:', JSON.stringify(r)); await p.waitForTimeout(700); }
+          if (args[i] === '--js' && args.includes('--prof')) {   // --prof: CPU profile of the --js step, top functions by own time
+            const cdp = await p.context().newCDPSession(p); await cdp.send('Profiler.enable'); await cdp.send('Profiler.setSamplingInterval', { interval: 500 }); await cdp.send('Profiler.start'); await cdp.send('Performance.enable'); const pm = (x) => Object.fromEntries(x.metrics.map((m) => [m.name, m.value])); const m0 = pm(await cdp.send('Performance.getMetrics'));
+            const r = await p.evaluate(args[i + 1]).catch((e) => 'js error ' + e.message); console.log('js:', JSON.stringify(r));
+            const m1 = pm(await cdp.send('Performance.getMetrics')); console.log('metrics:', ['TaskDuration', 'ScriptDuration', 'LayoutDuration', 'RecalcStyleDuration', 'LayoutCount', 'RecalcStyleCount', 'Nodes'].map((k) => k + ' ' + (k.endsWith('Duration') ? Math.round((m1[k] - m0[k]) * 1000) + 'ms' : Math.round(m1[k] - (k === 'Nodes' ? 0 : m0[k])))).join(', '));
+            const { profile } = await cdp.send('Profiler.stop'); const self = {}, dt = profile.timeDeltas, byId = {}; profile.nodes.forEach((n) => { byId[n.id] = n; });
+            profile.samples.forEach((s, k) => { const n = byId[s], f = n.callFrame, key = (f.functionName || '(anon)') + ' ' + f.url.replace(/^.*\//, '') + ':' + f.lineNumber; self[key] = (self[key] || 0) + (dt[k] || 0) / 1000; });
+            console.log('prof:', Object.entries(self).sort((a, b) => b[1] - a[1]).slice(0, 25).map(([k, v]) => Math.round(v) + 'ms ' + k).join('\n  '));
+            continue;
+          }
+          if (args[i] === '--js') { const r = await Promise.race([p.evaluate(args[i + 1]), new Promise((ok) => setTimeout(() => ok('js timeout'), 30000))]).catch((e) => 'js error ' + e.message); if (r != null) console.log('js:', JSON.stringify(r)); await p.waitForTimeout(700); }
         }
         const m = await p.evaluate(() => {
           const res = {};
