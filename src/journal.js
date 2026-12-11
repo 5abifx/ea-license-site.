@@ -228,12 +228,21 @@ module.exports = function registerJournal(app, { db, page, flash, requireUser, i
     const abs = (v, c) => short(Math.abs(v), c).replace(/^[+−-]/, '');
     const pct = (x) => Math.round(Math.max(0, Math.min(1, x)) * 100);
     // equity line of the account's last 60 trades (no prop rules): area under it, the end dot
+    // under 15 trades: one small bar per trade (green up / red down from a middle line), so a short history
+    // doesn't draw as a few straight strokes; from 15 trades: smooth equity line of the last 60 with soft fill
     const spark = (nets) => {
-      if (nets.length < 2) return '<span class="ar-sp none"></span>';
+      if (!nets.length) return '<span class="ar-sp none"></span>';
+      if (nets.length < 15) {
+        const mx = Math.max(...nets.map(Math.abs)) || 1, n = nets.length, w = 200 / Math.max(n, 9), bw = Math.min(w * 0.5, 12);
+        const x0 = 200 - n * w;   // right-aligned: newest trade at the right edge, like the line
+        return `<svg class="ar-sp bars" viewBox="0 0 200 34" preserveAspectRatio="none" aria-hidden="true"><line x1="0" x2="200" y1="17" y2="17" class="z"/>${nets.map((v, i) => {
+          const h = Math.max(2, (Math.abs(v) / mx) * 15), x = x0 + i * w + (w - bw) / 2;
+          return `<rect class="${v >= 0 ? 'u' : 'd'}" x="${x.toFixed(1)}" y="${(v >= 0 ? 17 - h : 17).toFixed(1)}" width="${bw.toFixed(1)}" height="${h.toFixed(1)}" rx="1.2"/>`; }).join('')}</svg>`;
+      }
       let run = 0; const eq = [0, ...nets.slice(-60).map((v) => (run += v))];
       const mn = Math.min(...eq), mx = Math.max(...eq), sp = mx - mn || 1;
       const pts = eq.map((v, i) => [(i / (eq.length - 1)) * 200, 4 + (1 - (v - mn) / sp) * 26]);
-      const d = pts.map((q, i) => (i ? 'L' : 'M') + q[0].toFixed(1) + ' ' + q[1].toFixed(1)).join('');
+      const d = require('./overview').smooth(pts);
       const last = pts[pts.length - 1], up = eq[eq.length - 1] >= 0, z = (4 + (1 - (0 - mn) / sp) * 26).toFixed(1);
       return `<svg class="ar-sp ${up ? 'up' : 'dn'}" viewBox="0 0 200 34" preserveAspectRatio="none" aria-hidden="true">
         <line x1="0" x2="200" y1="${z}" y2="${z}" class="z"/><path class="f" d="${d}L200 34L0 34Z"/><path class="l" d="${d}"/><circle cx="${last[0].toFixed(1)}" cy="${last[1].toFixed(1)}" r="2.6"/></svg>`;

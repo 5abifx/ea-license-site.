@@ -212,3 +212,5 @@ html.ar-closed .app-body .page-head { padding-left: 110px; }
 .are-b { display: flex; justify-content: flex-end; gap: 8px; }
 .are-b button { height: 38px; padding: 0 18px; border-radius: 999px; }
 @media (max-width: 520px) { .are-rules { grid-template-columns: 1fr; } }
+.ar-sp.bars rect.u { fill: #26c6a0; } .ar-sp.bars rect.d { fill: #f0464b; }
+.ar-sp.bars rect { opacity: .9; }
