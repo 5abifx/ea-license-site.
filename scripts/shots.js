@@ -6,6 +6,7 @@
 //   node scripts/shots.js --upload clip.webm --click '[data-tq=end]' --at '#soTrim' /journal/studio   picks a file in Share Studio's own-background upload, then clicks
 //   add --full for whole-page shots instead of the first screen, --at '.css-selector' to scroll to a part first
 //   node scripts/shots.js --longnames /journal/desk           + 4 prop accounts with long broker names (account dial overlap check)
+//   node scripts/shots.js --markets /journal                   + demo trades in gold, NAS100 and BTCUSD (By market card, day market chips)
 //   node scripts/shots.js --ended /journal                     + ended prop accounts (blown, paid out, removed) with trades
 //   node scripts/shots.js --copier /copier                     + 5ABI Copier demo (Master, 2 Followers, copies)
 //   node scripts/shots.js --dayplan /journal/day /mentor/plans   + Day plan demo (plan, review, students)
@@ -59,7 +60,11 @@ for (let d = 40; d >= 0; d--) {
   const day = new Date(Date.now() - d * 864e5); if ([0, 6].includes(day.getDay())) continue;
   for (let k = 0; k < 3; k++) {
     const r = rnd() < 0.55 ? 1 + rnd() * 1.5 : -1, t = day.toISOString().slice(0, 10) + `T1${k}:00:00`;
-    ins.run(uid, '1234567', 'p' + n++, 'XAUUSD', k % 2 ? 'BUY' : 'SELL', 0.5, 2650, 2655, 2645, 2660, 2, t, t.replace(':00:00', ':30:00'), r * 100, r * 100, r, 'USD', 'Demo');
+    // --markets: gold, NQ and BTC trades (gold wins most, NQ loses) for the journal "By market" view
+    const mk = args.includes('--markets') ? [['XAUUSD', 0.62, 9], ['NAS100', 0.3, 16], ['BTCUSD', 0.45, 2]][k] : null;
+    const rr = mk ? (rnd() < mk[1] ? 1 + rnd() * 1.5 : -1) : r;
+    const tm = mk ? day.toISOString().slice(0, 10) + `T${String(mk[2] + Math.floor(rnd() * 5)).padStart(2, '0')}:00:00` : t;
+    ins.run(uid, '1234567', 'p' + n++, mk ? mk[0] : 'XAUUSD', (mk ? rnd() < 0.5 : k % 2) ? 'BUY' : 'SELL', 0.5, 2650, 2655, 2645, 2660, 2, tm, tm.replace(':00:00', ':30:00'), rr * 100, rr * 100, rr, 'USD', 'Demo');
   }
 }
 

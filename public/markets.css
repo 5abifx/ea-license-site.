@@ -1,0 +1,70 @@
+/* Insights > Markets (src/markets-view.js, public/markets.js) */
+.mkx-head p { margin: 0; font-size: 14px; line-height: 1.55; color: #d4d4da; }
+.mkx-head .pos, .mkx-only .pos, .mkx-card .pos, .mkx-days .pos, .mkx-tbl .pos { color: #26c6a0; }
+.mkx-head .neg, .mkx-only .neg, .mkx-card .neg, .mkx-days .neg, .mkx-tbl .neg { color: #f0464b; }
+.mkx-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0; }
+.mkx-chip { all: unset; box-sizing: border-box; cursor: pointer; display: inline-flex; align-items: center; gap: 8px; padding: 7px 12px; border-radius: 999px;
+  border: 1px solid rgba(255,255,255,.14); background: rgba(255,255,255,.04); font-size: 12.5px; transition: opacity .2s, border-color .2s, background .2s; }
+.mkx-chip b { font-family: var(--sora, Sora, sans-serif); }
+.mkx-chip span { font-family: var(--mono); font-weight: 700; font-size: 12px; }
+.mkx-chip[aria-pressed="true"] { border-color: rgba(255,90,31,.6); background: rgba(255,90,31,.10); }
+.mkx-chip[aria-pressed="false"] { opacity: .4; text-decoration: line-through; }
+.mkx-chip:hover { border-color: rgba(255,90,31,.8); }
+.mkx-chart { height: 220px; border-radius: 12px; background: rgba(0,0,0,.25); border: 1px solid rgba(255,255,255,.05); }
+.mkx-chart svg { width: 100%; height: 100%; display: block; }
+.mkx-chart .z { stroke: rgba(255,255,255,.15); stroke-dasharray: 4 4; }
+.mkx-chart .al { fill: none; stroke: rgba(200,200,210,.55); stroke-width: 1.6; vector-effect: non-scaling-stroke; }
+.mkx-chart .kl { fill: none; stroke: #ff5a1f; stroke-width: 2.4; vector-effect: non-scaling-stroke; filter: drop-shadow(0 0 6px rgba(255,90,31,.5)); animation: mkxIn .5s ease-out; }
+.mkx-chart .ka { fill: rgba(255,90,31,.08); }
+.mkx-chart .kd { fill: #ff5a1f; }
+@keyframes mkxIn { from { opacity: 0; } }
+.mkx-ax { display: flex; justify-content: space-between; font-size: 10.5px; color: #8a8a93; margin: 4px 2px 0; font-family: var(--mono); }
+.mkx-nums { display: grid; grid-template-columns: repeat(auto-fit, minmax(118px, 1fr)); gap: 8px; margin-top: 10px; }
+.mkx-nums > div { padding: 9px 11px; border-radius: 12px; background: rgba(255,255,255,.03); border: 1px solid rgba(255,255,255,.06); display: flex; flex-direction: column; gap: 2px; }
+.mkx-nums small { font-size: 10.5px; letter-spacing: .08em; text-transform: uppercase; color: #9a9aa3; }
+.mkx-nums b { font-family: var(--mono); font-size: 16px; }
+.mkx-nums em { font-style: normal; }
+.mkx-nums span { font-size: 11px; color: #9a9aa3; }
+.mkx-nums em.pos { color: #26c6a0; } .mkx-nums em.neg { color: #f0464b; }
+
+.mkx-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 12px; margin: 14px 0; }
+.mkx-card { padding: 14px; border-radius: 16px; border: 1px solid rgba(255,255,255,.08); background: rgba(14,14,18,.72); backdrop-filter: blur(10px); display: flex; flex-direction: column; gap: 6px; }
+.mkx-card.edge { border-color: rgba(38,198,160,.35); }
+.mkx-card.leak { border-color: rgba(240,70,75,.35); }
+.mkx-card h3 { margin: 0; font-family: var(--sora, Sora, sans-serif); font-size: 17px; }
+.mkx-v { font-size: 10.5px; padding: 3px 8px; border-radius: 999px; border: 1px solid rgba(255,255,255,.15); color: #b5b5bd; }
+.mkx-v.edge { color: #26c6a0; border-color: rgba(38,198,160,.45); background: rgba(38,198,160,.08); }
+.mkx-v.leak { color: #f0464b; border-color: rgba(240,70,75,.45); background: rgba(240,70,75,.08); }
+.mkx-big { display: flex; align-items: baseline; gap: 10px; }
+.mkx-big b { font-family: var(--mono); font-size: 22px; }
+.mkx-big span { font-family: var(--mono); font-size: 13px; color: #9a9aa3; }
+.mkx-spark { width: 100%; height: 46px; }
+.mkx-spark .z { stroke: rgba(255,255,255,.12); stroke-dasharray: 3 3; vector-effect: non-scaling-stroke; }
+.mkx-spark .l { fill: none; stroke-width: 1.8; vector-effect: non-scaling-stroke; stroke: #9a9aa3; }
+.mkx-spark .a { fill: rgba(255,255,255,.04); }
+.mkx-spark.pos .l { stroke: #26c6a0; } .mkx-spark.pos .a { fill: rgba(38,198,160,.08); }
+.mkx-spark.neg .l { stroke: #f0464b; } .mkx-spark.neg .a { fill: rgba(240,70,75,.08); }
+.mkx-dl { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 10px; margin: 2px 0 0; }
+.mkx-dl dt { font-size: 10.5px; color: #9a9aa3; } .mkx-dl dd { margin: 0; font-family: var(--mono); font-size: 13px; }
+.mkx-side { display: flex; justify-content: space-between; font-size: 11.5px; color: #9a9aa3; padding-top: 6px; border-top: 1px solid rgba(255,255,255,.06); }
+.mkx-side b { font-family: var(--mono); }
+
+.mkx-tbl { display: grid; grid-template-columns: minmax(70px, auto) repeat(var(--cols), minmax(0, 1fr)); gap: 4px; margin-top: 8px; }
+.mkx-tbl .h { font-size: 10.5px; color: #9a9aa3; text-align: center; letter-spacing: .06em; text-transform: uppercase; }
+.mkx-tbl .rl { font-family: var(--sora, Sora, sans-serif); font-size: 13px; align-self: center; }
+.mkx-tbl .c { display: flex; flex-direction: column; align-items: center; padding: 7px 4px; border-radius: 9px; background: rgba(255,255,255,.03); }
+.mkx-tbl .c.pos { background: rgba(38,198,160,var(--a)); color: #e9fff8; } .mkx-tbl .c.neg { background: rgba(240,70,75,var(--a)); color: #fff0f0; }
+.mkx-tbl .c b { font-family: var(--mono); font-size: 12px; } .mkx-tbl .c small { font-size: 10px; opacity: .7; }
+.mkx-tbl .c.none { color: #55555c; justify-content: center; }
+.mkx-days { display: grid; gap: 4px; margin-top: 8px; }
+.mkx-day { display: grid; grid-template-columns: 110px 1fr auto; gap: 10px; align-items: center; padding: 7px 10px; border-radius: 10px; background: rgba(255,255,255,.03); font-size: 12px; }
+.mkx-day .d { color: #b5b5bd; }
+.mkx-day .g { display: flex; flex-wrap: wrap; gap: 6px; }
+.mkx-day .g i { font-style: normal; font-family: var(--mono); font-size: 11.5px; padding: 2px 7px; border-radius: 999px; background: rgba(255,255,255,.05); }
+.mkx-day b { font-family: var(--mono); }
+@media (max-width: 640px) {
+  .mkx-chart { height: 170px; }
+  .mkx-tbl .c b { font-size: 10.5px; }
+  .mkx-day { grid-template-columns: 1fr auto; } .mkx-day .g { grid-column: 1 / -1; grid-row: 2; }
+}
+.mkx-head b, .mkx-only b, .mk-foot b { white-space: nowrap; }
