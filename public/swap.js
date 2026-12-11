@@ -115,9 +115,9 @@
         + '#swap-bar.on{opacity:1;transform:scaleX(.8)}#swap-bar.done{opacity:0;transform:scaleX(1);transition:transform .2s,opacity .35s .15s}'
         // no dim while the next page loads (the dim, then a fade, then each block rising read as stop-and-go): the old page
         // stays put, then the new one fades in quickly in one piece, no slide (2026-12-11)
-        + '.app-main.swap-in{animation:swapIn .14s ease-out}.app-main.swapped::before{content:none}'
+        + '.app-main.swapped::before{content:none}'
         + '.app-main h1[tabindex="-1"]:focus{outline:none}'
-        + '@keyframes swapIn{from{opacity:.25}to{opacity:1}}';
+        + '';
       D.head.appendChild(st);
       void b.offsetWidth;
     }
@@ -212,9 +212,17 @@
         // the middle
         var fresh = D.importNode(nMain, true);
         fresh.classList.add('swapped');   // the page's own loading line (style.css .app-main::before) is for full loads only: #swap-bar already ran
-        if (!inPlace) fresh.classList.add('swap-in');
+        // the new page's rise-in waits, hidden, until its scripts have run: started at once it played on the busy
+        // frames of the switch and stuttered (owner 2026-12-11)
+        var vis = false, show = function () {
+          if (vis) return; vis = true;
+          requestAnimationFrame(function () { requestAnimationFrame(function () {
+            fresh.classList.remove('swap-hold');
+            try { W.dispatchEvent(new CustomEvent('swap:shown')); } catch (e) { /* ignore */ }
+          }); });
+        };
+        if (!inPlace) { fresh.classList.add('swap-hold'); nST.call(W, show, 700); } else vis = true;
         main.replaceWith(fresh);
-        nST.call(W, function () { fresh.classList.remove('swap-in'); }, 400);
         if (inPlace && !url.hash) W.scrollTo(0, keepY);
         else if (push) {
           if (url.hash) { var t = D.getElementById(decodeURIComponent(url.hash.slice(1))); if (t) t.scrollIntoView(); else W.scrollTo(0, 0); }
@@ -240,6 +248,7 @@
         return runScripts(pageScripts, true).then(function () { return runScripts(shell, false); }).then(function () {
           // a script that waits for DOMContentLoaded/load without checking readyState gets its event again
           try { W.dispatchEvent(new CustomEvent('swap:load', { detail: { url: finalUrl } })); } catch (e) { /* ignore */ }
+          show();
           if (me === busy) { busy = null; bar(false); }
           // keyboard and screen reader users land on the new content
           var h = !inPlace && fresh.querySelector('h1'); if (h && !h.hasAttribute('tabindex')) { h.setAttribute('tabindex', '-1'); h.focus({ preventScroll: true }); }
