@@ -352,3 +352,22 @@ html.ar-closed .app-body .page-head { padding-left: 110px; }
 .ov-accs.ov-n2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .ov-accs.ov-n3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 @media (max-width: 860px) { .ov-accs.ov-n2, .ov-accs.ov-n3 { grid-template-columns: minmax(0, 1fr); } }
+
+/* 14. Scrollbars: hidden until used, and kept inside their cards.
+   Thumb is invisible at rest; it shows while the mouse is over a scroll box or while it scrolls (.is-scr from scrolly.js).
+   Boxes that hide their bar (scrollbar-width: none) are not touched: only the colour changes here. */
+html, html .app-body, html .app-body * { scrollbar-color: transparent transparent; }
+html.is-scr { scrollbar-color: rgba(255,255,255,.22) transparent; }
+html .app-body *:hover, html .app-body .is-scr { scrollbar-color: rgba(255,255,255,.2) transparent; }
+html .app-body .is-scr:hover { scrollbar-color: rgba(255,255,255,.3) transparent; }
+html { scrollbar-width: thin; }
+/* Accounts column: the card itself no longer scrolls (its bar ran over the rounded corners).
+   Header and "Prop accounts" stay put; only the list scrolls, inside the card's padding. */
+.acct-rail .ar-in { overflow: hidden; }
+.acct-rail .ar-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin;
+  margin-right: -6px; padding-right: 4px; }
+.acct-rail .ar-manage { flex: none; }
+.acct-rail .ar-list > * { flex: none; }
+/* Safari still uses the -webkit- bar: same rule there */
+html .app-body ::-webkit-scrollbar-thumb { background: transparent; }
+html .app-body *:hover::-webkit-scrollbar-thumb, html .app-body .is-scr::-webkit-scrollbar-thumb { background: rgba(255,255,255,.2); }
