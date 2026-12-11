@@ -479,10 +479,10 @@ html.ar-dragging .ar-g .ar-gl { min-height: 24px; }
   html.sc-one .sc-pgr .sc-col { position: static; display: flex; flex-direction: column; gap: 10px; width: auto; transform: none; opacity: 1; pointer-events: auto; overflow: visible; flex: none; -webkit-mask-image: none; mask-image: none; }
   html.sc-one .sc-pgr .sc-col > .sc-card:last-of-type { flex-grow: 0; }
   .sc-dbar { position: relative; display: flex; justify-content: center; align-items: center; padding: 10px 0 0; flex: none; }
-  .sc-dots { display: flex; gap: 9px; padding: 7px 12px; border-radius: 999px; background: rgba(20,20,24,.6); border: 1px solid rgba(255,255,255,.07); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
-  .sc-dots button { all: unset; width: 7px; height: 7px; border-radius: 50%; background: rgba(255,255,255,.3); cursor: pointer; transition: background .2s, transform .2s; }
-  .sc-dots button:hover { background: rgba(255,255,255,.6); }
-  .sc-dots button.on { background: #fff; transform: scale(1.15); }
+  .sc-dbar .sc-dots { display: flex; gap: 9px; padding: 7px 12px; border-radius: 999px; background: rgba(20,20,24,.6); border: 1px solid rgba(255,255,255,.07); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
+  .sc-dbar .sc-dots button { all: unset; width: 7px; height: 7px; border-radius: 50%; background: rgba(255,255,255,.3); cursor: pointer; transition: background .2s, transform .2s; }
+  .sc-dbar .sc-dots button:hover { background: rgba(255,255,255,.6); }
+  .sc-dbar .sc-dots button.on { background: #fff; transform: scale(1.15); }
   .sc-wed { all: unset; position: absolute; right: 0; top: 10px; height: 23px; padding: 0 10px; border-radius: 999px; cursor: pointer; font: 600 11px Manrope, sans-serif; color: #b8b8c0;
     background: linear-gradient(180deg, #26262b, #151518); border: 1px solid rgba(255,255,255,.08); box-shadow: inset 0 1px 0 rgba(255,255,255,.1), 0 4px 10px rgba(0,0,0,.4); }
   .sc-wed:hover, .sc-wed[aria-pressed="true"] { color: #fff; }

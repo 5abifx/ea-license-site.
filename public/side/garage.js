@@ -74,7 +74,7 @@ export default function garage(card) {
 
   // drag/zoom on the card itself (the canvas lets clicks through to the page)
   const ctl = new OrbitControls(cam, card);
-  Object.assign(ctl, { enableDamping: true, autoRotate: true, autoRotateSpeed: 0.8, enablePan: false, minPolarAngle: 0.6, maxPolarAngle: 1.45, minDistance: 2.2, maxDistance: 9 });
+  Object.assign(ctl, { enableDamping: true, autoRotate: false, enablePan: false, minPolarAngle: 0.6, maxPolarAngle: 1.45, minDistance: 2.2, maxDistance: 9 });
   ctl.target.set(0, 0.45, 0);
   card.style.touchAction = 'none'; card.style.cursor = 'grab';
 
@@ -145,7 +145,7 @@ export default function garage(card) {
     idleHint();
     // compile the shaders before the first frame (off the main thread where the browser can): the first render used to
     // freeze the page for up to a second right after it loaded
-    const show = () => { ready = true; requestAnimationFrame(() => { card.classList.add('on'); cv.classList.add('on'); }); };
+    const show = () => { ready = true; settle = 45; requestAnimationFrame(() => { card.classList.add('on'); cv.classList.add('on'); }); };
     (r.compileAsync ? r.compileAsync(sc, cam) : Promise.resolve(r.compile(sc, cam))).then(show, show);
   });
 
@@ -176,6 +176,7 @@ export default function garage(card) {
     } catch (e) { return tex; }
   }
   function setPaint(name) {
+    settle = 45;
     const [hex, fin] = PAINTS[name] || PAINTS.original;
     mats.forEach((m) => {
       m.map = name === 'original' ? m.userData.photo : m.userData.grey;
@@ -383,7 +384,8 @@ export default function garage(card) {
     cam.updateProjectionMatrix();
     return true;
   }
-  let last = performance.now(), lastR = 0, ready = false, busyCtl = false;
+  let last = performance.now(), lastR = 0, ready = false, busyCtl = false, settle = 45;
+  ctl.addEventListener('change', () => { settle = Math.max(settle, 20); });
   ctl.addEventListener('start', () => (busyCtl = true)); ctl.addEventListener('end', () => (busyCtl = false));
   (function loop(t) {
     if (dead) return;
@@ -391,8 +393,12 @@ export default function garage(card) {
     if (document.hidden || !place()) return;
     // just turning slowly on its own: 30 frames a second is enough and halves the work; full rate while you drag,
     // zoom, rev or burn out
+    // the car stands still (owner 2026-12-11): draw only while something moves (drag, zoom, rev, burnout, the card
+    // moving on screen) and for a moment after, so the drag eases out; a still car costs nothing
     const active = busyCtl || rev > 0 || burn > 0 || puffs.length;
-    if (!ready || (!active && !moved && t - lastR < 40)) return;
+    if (active) settle = 45;
+    if (!ready || (!active && !moved && (settle <= 0 || t - lastR < 33))) return;
+    if (!active && !moved) settle--;
     moved = false;   // keeps turning while the page scrolls (owner, 2026-11-22)
     lastR = t;
     const dt = Math.min(0.05, (t - last) / 1000); last = t;

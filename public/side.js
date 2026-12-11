@@ -560,7 +560,7 @@
     if (window.IntersectionObserver) new IntersectionObserver(function (e) { seen = e[0].isIntersecting; }).observe(cv);
     function frame(now) {
       requestAnimationFrame(frame);
-      if (!seen || document.hidden || (now && now - lastF < 50) || !calm(now)) return;
+      if (!seen || document.hidden || (now && now - lastF < 50)) return;   // keeps turning while you scroll (owner 2026-12-11: it froze then jumped)
       lastF = now || 0;
       if (!acc) acc = getComputedStyle(root).getPropertyValue('--accent').trim() || '#ff5a1f';
       x.clearRect(0, 0, 250, 250);

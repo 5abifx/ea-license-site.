@@ -348,6 +348,9 @@ const server = app.listen(0, async () => {
             const m1 = pm(await cdp.send('Performance.getMetrics')); console.log('metrics:', ['TaskDuration', 'ScriptDuration', 'LayoutDuration', 'RecalcStyleDuration', 'LayoutCount', 'RecalcStyleCount', 'Nodes'].map((k) => k + ' ' + (k.endsWith('Duration') ? Math.round((m1[k] - m0[k]) * 1000) + 'ms' : Math.round(m1[k] - (k === 'Nodes' ? 0 : m0[k])))).join(', '));
             const { profile } = await cdp.send('Profiler.stop'); const self = {}, dt = profile.timeDeltas, byId = {}; profile.nodes.forEach((n) => { byId[n.id] = n; });
             profile.samples.forEach((s, k) => { const n = byId[s], f = n.callFrame, key = (f.functionName || '(anon)') + ' ' + f.url.replace(/^.*\//, '') + ':' + f.lineNumber; self[key] = (self[key] || 0) + (dt[k] || 0) / 1000; });
+            const par = {}; profile.nodes.forEach((n) => (n.children || []).forEach((c) => { par[c] = n; }));
+            const callers = {}; profile.samples.forEach((s, k) => { const n = byId[s]; if (!/^(get |getBoundingClientRect|getComputedStyle|focus)/.test(n.callFrame.functionName)) return; const q = par[s]; const f = q && q.callFrame; const key = n.callFrame.functionName + ' <- ' + (f ? (f.functionName || '(anon)') + ' ' + f.url.replace(/^.*\//, '') + ':' + f.lineNumber : '?'); callers[key] = (callers[key] || 0) + (dt[k] || 0) / 1000; });
+            console.log('layout reads:', Object.entries(callers).sort((a, b) => b[1] - a[1]).slice(0, 12).map(([k, v]) => Math.round(v) + 'ms ' + k).join('\n  '));
             console.log('prof:', Object.entries(self).sort((a, b) => b[1] - a[1]).slice(0, 25).map(([k, v]) => Math.round(v) + 'ms ' + k).join('\n  '));
             continue;
           }
