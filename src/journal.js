@@ -31,6 +31,7 @@ const JOURNAL_CODE = process.env.JOURNAL_EA_CODE || 'JOURNAL';
 const PLATFORMS = ['MT5', 'NinjaTrader', 'Quantower'];   // what the journal plugins send as "platform"
 const KEEP_IF_EDITED = ['sl', 'r', 'risk_money', 'risk_pct'];   // columns the trader can correct
 
+const CARD_MEMO = new Map();   // accounts column card visuals, see card() in railHtml
 module.exports = function registerJournal(app, { db, page, flash, requireUser, isExpired, cleanAccount, mentorBox, setJournalAccess, onboard, free, dna }) {
   TP.init(db);
   // the journal pages: also on the Free plan (expired, src/free.js limits it); auto-sync only with a plan or trial running
@@ -266,8 +267,17 @@ module.exports = function registerJournal(app, { db, page, flash, requireUser, i
         const row = db.prepare(`SELECT ${PROP_COLS} FROM accounts WHERE user_id = ? AND account_number = ?`).get(u.id, a.account_number);
         isLive = !!row; L = limitsOf(row || {});
       }
-      const rows = desk.prepRows(db.prepare(`SELECT ${DESK_COLS} FROM journal_trades WHERE user_id = ? AND account_number = ? ORDER BY close_time`).all(u.id, a.account_number));
-      if (L.daily || L.max || L.target) D = desk.desk(rows, L, today);
+      // the card only needs a sparkline or the prop state, but that read every trade of every account on every page
+      // (a 3,000-trade account: most of the Desk's build time). Remembered until a trade changes (count / last close / sum)
+      const ver = db.prepare('SELECT COUNT(*) n, MAX(close_time) c, ROUND(SUM(net), 2) s, MAX(id) i FROM journal_trades WHERE user_id = ? AND account_number = ?').get(u.id, a.account_number);
+      const ck = [u.id, a.account_number, ver.n, ver.c, ver.s, ver.i, JSON.stringify(L), today].join('|');
+      let hit = CARD_MEMO.get(ck);
+      if (!hit) {
+        const rows = desk.prepRows(db.prepare(`SELECT ${DESK_COLS} FROM journal_trades WHERE user_id = ? AND account_number = ? ORDER BY close_time`).all(u.id, a.account_number));
+        hit = { D: L.daily || L.max || L.target ? desk.desk(rows, L, today) : null, sp: spark(rows.map((t) => Number(t.net) || 0)) };
+        CARD_MEMO.set(ck, hit); while (CARD_MEMO.size > 300) CARD_MEMO.delete(CARD_MEMO.keys().next().value);
+      }
+      D = hit.D;
       const firmName = desk.FIRMS[L.firm]?.name.replace(/\s*\(.*\)$/, '') || AI.FIRM[a.icon]?.[1] || '';
       const plat = a.platform ? (a.platform === 'NinjaTrader' ? 'NT8' : a.platform === 'Quantower' ? 'QT' : a.platform) : a.account_number === LT.MANUAL ? '✎' : '';
       const icon = AI.html(a.icon || AI.auto(a, L.firm), plat);
@@ -285,7 +295,7 @@ module.exports = function registerJournal(app, { db, page, flash, requireUser, i
         body = `<span class="ar-k"><em>${bad ? 'Breached' : hit ? 'Target hit' : esc(firmName || 'Prop')}</em>${D.days ? `<em class="ar-d">${D.days} day${D.days === 1 ? '' : 's'}</em>` : ''}</span>${tgt}${day}${mx}${con}`;
       } else {
         const wr = a.n ? a.w / a.n : 0;
-        body = `${spark(rows.map((t) => Number(t.net) || 0))}<span class="ar-r"><small>${firmName ? esc(firmName) + ' · ' : ''}${Math.round(wr * 100)}% win · ${a.n} trades</small><small>${railDay(a.last_t)}</small></span>`;
+        body = `${hit.sp}<span class="ar-r"><small>${firmName ? esc(firmName) + ' · ' : ''}${Math.round(wr * 100)}% win · ${a.n} trades</small><small>${railDay(a.last_t)}</small></span>`;
       }
       const on = sel === a || (!sel && liveAccts.length === 1);
       const ed = { acct: a.account_number, nick: a.nick, icon: a.icon, grp: a.grp, live: isLive ? 1 : 0, firm: L.firm || '', start: L.start || '', target: L.target || '', daily: L.daily || '', max: L.max || '', cons: L.consistency || '',
