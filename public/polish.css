@@ -299,3 +299,45 @@ html.ar-closed .app-body .page-head { padding-left: 110px; }
 .tm-gbt i { display: block; height: 100%; border-radius: 6px; } .tm-gbt i.neg { background: linear-gradient(90deg, #9c2a2e, #f0464b); } .tm-gbt i.pos { background: linear-gradient(90deg, #1d8f75, #26c6a0); }
 .tm-gbr em { font-style: normal; color: #8e8e98; font-size: 12px; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .tm-gh .tm-facts > div { border-radius: 12px; background: rgba(255,255,255,.03); border: 1px solid rgba(255,255,255,.06); padding: 10px 12px; }
+
+/* 12. COT report as one card with a tab per market (src/cot.js html, CSS radio tabs) */
+.cot.cot2 { margin: 26px 0 10px; padding: 20px 22px; border-radius: 20px; background: linear-gradient(180deg, #19191c, #0f0f11); border: 1px solid rgba(255,255,255,.07);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.06), 0 18px 36px rgba(0,0,0,.38); }
+.c2-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 14px; }
+.c2-t { font: 700 18px Sora, sans-serif; margin: 0 0 2px; display: flex; align-items: center; }
+.cot2 .cot-sub { margin: 0; }
+.c2-when { font-size: 12px; color: #6c6c76; white-space: nowrap; padding-top: 4px; }
+.c2-tip { width: 300px; } .c2-tip em { font-style: normal; font-weight: 700; color: #fff; }
+.c2-in { position: absolute; opacity: 0; pointer-events: none; }
+.c2-tabs { display: flex; flex-wrap: wrap; gap: 4px; margin: 16px 0 16px; padding: 4px; border-radius: 999px; width: fit-content; max-width: 100%;
+  background: linear-gradient(180deg, rgba(30,30,35,.9), rgba(14,14,17,.9)); border: 1px solid rgba(255,255,255,.07); }
+.c2-tabs label { display: inline-flex; align-items: center; gap: 7px; height: 32px; padding: 0 14px; border-radius: 999px; cursor: pointer; font: 600 13px Manrope, sans-serif; color: #a8a8b2; border: 1px solid transparent; }
+.c2-tabs label:hover { color: #fff; }
+.c2-tabs label i { width: 7px; height: 7px; border-radius: 50%; background: #6c6c76; } .c2-tabs label i.pos { background: #26c6a0; } .c2-tabs label i.neg { background: #f0464b; }
+.c2-p { display: none; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 16px 28px; }
+#c2t0:checked ~ .c2-panes .p0, #c2t1:checked ~ .c2-panes .p1, #c2t2:checked ~ .c2-panes .p2, #c2t3:checked ~ .c2-panes .p3, #c2t4:checked ~ .c2-panes .p4, #c2t5:checked ~ .c2-panes .p5 { display: grid; animation: arIn .2s ease-out; }
+#c2t0:checked ~ .c2-tabs label[for=c2t0], #c2t1:checked ~ .c2-tabs label[for=c2t1], #c2t2:checked ~ .c2-tabs label[for=c2t2], #c2t3:checked ~ .c2-tabs label[for=c2t3], #c2t4:checked ~ .c2-tabs label[for=c2t4], #c2t5:checked ~ .c2-tabs label[for=c2t5] {
+  color: #fff; background: linear-gradient(180deg, #2b2b31, #17171b); border-color: rgba(255,255,255,.09); box-shadow: inset 0 1px 0 rgba(255,255,255,.13), 0 6px 14px rgba(0,0,0,.45); }
+.c2-in:focus-visible + * { outline: none; }
+.c2-l, .c2-r { min-width: 0; display: flex; flex-direction: column; gap: 10px; }
+.c2-lean { align-self: flex-start; font: 700 12px Manrope, sans-serif; padding: 5px 11px; border-radius: 999px; background: rgba(255,255,255,.07); color: #d6d6dc; }
+.c2-lean.pos { background: rgba(38,198,160,.14); color: #3fe0b8; } .c2-lean.neg { background: rgba(240,70,75,.14); color: #ff7a7e; }
+.c2-head { font: 700 22px/1.25 Sora, sans-serif; margin: 0; color: #fff; letter-spacing: -.01em; }
+.c2-mk { font-size: 12.5px; color: #8e8e98; } .c2-mk b { color: #ececf0; }
+.cot2 .cot-meter { margin: 4px 0 0; } .cot2 .cot-mt { height: 10px; }
+.c2-sp { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; border-radius: 12px; background: rgba(255,255,255,.025); border: 1px solid rgba(255,255,255,.06); font-size: 11px; color: #8e8e98; }
+.c2-sp .cot-sp { height: 46px; width: 100%; }
+.c2-k { font: 600 11px Manrope, sans-serif; letter-spacing: .08em; text-transform: uppercase; color: #8e8e98; }
+.c2-drv { margin-top: 6px; padding: 12px 14px; border-radius: 14px; background: rgba(255,255,255,.025); border: 1px solid rgba(255,255,255,.06); }
+.c2-dh { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 13px; }
+.cot2 .cot-tug { margin: 10px 0 10px; height: 6px; }
+.c2-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.c2-chip { cursor: help; font: 600 12px Manrope, sans-serif; padding: 5px 10px; border-radius: 999px; background: rgba(255,255,255,.05); color: #c9c9d1; border: 1px solid rgba(255,255,255,.06); }
+.c2-chip.pos { background: rgba(38,198,160,.1); color: #3fe0b8; border-color: rgba(38,198,160,.2); } .c2-chip.neg { background: rgba(240,70,75,.1); color: #ff7a7e; border-color: rgba(240,70,75,.2); }
+.c2-plain { grid-column: 1 / -1; margin: 4px 0 0; padding: 12px 14px 12px 30px; border-radius: 14px; background: rgba(255,255,255,.02); border: 1px solid rgba(255,255,255,.05); font-size: 13px; line-height: 1.55; color: #cfcfd3; }
+.c2-plain b { color: #fff; } .c2-plain .cot-for { color: #ffb08f; }
+@media (max-width: 900px) { .c2-p { grid-template-columns: minmax(0, 1fr); } .c2-top { flex-direction: column; gap: 4px; } .c2-when { padding: 0; } }
+.cot2 .c2-sp .cot-sp { flex: none; height: 46px !important; max-height: 46px; }
+.cot2 .c2-sp { flex: none; }
+.cot.cot2 h3.c2-head { font: 700 21px/1.25 Sora, sans-serif; }
+@media (max-width: 700px) { .c2-tabs { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; width: auto; } .c2-tabs::-webkit-scrollbar { display: none; } .c2-tabs label { flex: none; padding: 0 12px; } .cot.cot2 { padding: 16px 14px; } }
