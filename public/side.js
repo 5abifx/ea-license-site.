@@ -46,8 +46,7 @@
   addEventListener('sup:show', function () { setTimeout(corner, 0); });
   document.addEventListener('click', function (e) { if (e.target.closest && e.target.closest('.sup-hide')) setTimeout(corner, 0); }, true);
   root.classList.toggle('sc-one-r', !!(window.__LOOK && window.__LOOK.oneR));
-  function mode() { root.classList.toggle('sc-wide', wide.matches && sidePref === 'pin'); oneSync(); pinSync(); fit(); }
-  var pinSync = function () {};
+  function mode() { root.classList.toggle('sc-wide', wide.matches && sidePref === 'pin'); oneSync(); fit(); }
   var oneSync = function () {};
   mode(); wide.addEventListener && wide.addEventListener('change', mode);
   // Customize > Layout / Car: applies at once (public/look.js sends 'look:change' on every change)
@@ -132,138 +131,246 @@
     if (x < w - 460) R.classList.remove('open');
   }, { passive: true });
 
-  // ---------- one column (Customize > Layout > One column) ----------
-  // a single column on the left with pages you swipe, dots under it like an iPhone home screen:
-  // 1 accounts (the accounts column of the journal pages), 2 today (focus goal, notes, sessions), 3 quote, share cards, garage
-  var ONE = null, PKEY = 'scPage';
-  function onePages() { return ONE ? [].slice.call(ONE.querySelectorAll('.sc-pg')).filter(function (p) { return !p.hidden; }) : []; }
-  function oneAdopt() {
-    if (!ONE) return;
-    var slot = ONE.querySelector('.sc-pg[data-pg="0"]'), r = document.querySelector('.app-body aside.acct-rail');
-    if (r) { [].slice.call(slot.children).forEach(function (x) { if (x !== r) x.remove(); }); slot.appendChild(r); }
-    else if (!document.querySelector('.app-body') || !slot.querySelector('aside.acct-rail') || !document.body.contains(slot)) { /* keep */ }
-    var has = !!slot.querySelector('aside.acct-rail') && !!document.querySelector('.app-body .accts, .app-body .ov, .app-body [data-ov]');
-    slot.hidden = !slot.querySelector('aside.acct-rail');
-    oneDots();
+  // ---------- widgets (owner 2026-12-11): every side card is a widget, the accounts too ----------
+  // Cards on sides: two columns, left and right. One column: pages you swipe, dots under them like an iPhone home screen.
+  // "Edit" lets the member drag any widget into any column or page, × takes one off, "+ Add widget" puts one back
+  // (or moves one here), "+" next to the dots adds a page. A column can be left empty. Saved per device (localStorage scLayout).
+  var WIDGETS = [
+    ['accounts', 'Accounts', 'Your accounts, groups and prop rules'],
+    ['focus', 'Today’s goal & notes', 'Daily goal, fixes to work on, notes'],
+    ['sessions', 'Sessions', 'Which market is open right now'],
+    ['quote', 'Today’s thought', 'One line to trade by'],
+    ['gallery', 'My gallery', 'Cards you saved in Share Studio'],
+    ['garage', 'Garage', 'Your 3D car'],
+    ['last', 'Last session', 'How your last trading day went'],
+    ['watch', 'Watch out today', 'Your repeat mistakes']
+  ];
+  var WN = {}; WIDGETS.forEach(function (w) { WN[w[0]] = w; });
+  var LKEY = 'scLayout', DEFP = { L: ['accounts', 'focus', 'gallery', 'sessions'], R: ['quote', 'garage', 'last', 'watch'] },
+    DEF1 = [['accounts'], ['focus', 'sessions'], ['quote', 'gallery', 'garage', 'last', 'watch']];
+  function wLoad() {
+    var x = null; try { x = JSON.parse(localStorage.getItem(LKEY) || 'null'); } catch (e) {}
+    x = x || {};
+    if (!x.one) { try { var o = JSON.parse(localStorage.getItem('scWidgets') || 'null'); if (o && Array.isArray(o.L) && Array.isArray(o.R)) x.one = [['accounts'], o.L, o.R]; } catch (e) {} }
+    var seen = {}, ded = function (a) { return (Array.isArray(a) ? a : []).filter(function (id) { if (!WN[id] || seen[id]) return false; seen[id] = 1; return true; }); };
+    var pin = x.pin && Array.isArray(x.pin.L) ? { L: ded(x.pin.L), R: ded(x.pin.R) } : { L: DEFP.L.slice(), R: DEFP.R.slice() };
+    seen = {};
+    var one = Array.isArray(x.one) && x.one.length ? x.one.slice(0, 6).map(ded) : DEF1.map(function (p) { return p.slice(); });
+    return { pin: pin, one: one };
   }
+  var LAY = wLoad();
+  var PARK = el('div', 'sc-park'); PARK.hidden = true; document.body.appendChild(PARK);   // widgets taken off the screen
+  var ACW = el('div', 'sc-acw'); ACW.setAttribute('data-w', 'accounts'); PARK.appendChild(ACW);   // holds the page's accounts card
+  var ONE = null, PG = [], PKEY = 'scPage';
+  function wNode(id) { return id === 'accounts' ? ACW : document.querySelector('.sc-col > [data-w="' + id + '"], .sc-park > [data-w="' + id + '"]'); }
+  function sidesOn() { return root.classList.contains('sc-wide') || root.classList.contains('sc-one'); }
+  function cols() { return ONE ? PG : [L, R]; }
+  function addSlot() { var b = el('button', 'sc-wadd', '<span aria-hidden="true">+</span> Add widget'); b.type = 'button'; return b; }
+  [L, R].forEach(function (c) { c.appendChild(addSlot()); });
+  var edPin = el('button', 'sc-wed sc-wed-pin', 'Edit'); edPin.type = 'button'; edPin.title = 'Move, add or remove widgets'; L.appendChild(edPin);
+  function wIds(c) { return [].slice.call(c.querySelectorAll(':scope > [data-w]')).map(function (x) { return x.getAttribute('data-w'); }); }
+  function arrange() {
+    var c = cols(), plan = ONE ? LAY.one : [LAY.pin.L, LAY.pin.R], used = {};
+    c.forEach(function (col, i) {
+      (plan[i] || []).forEach(function (id) { var n = wNode(id); if (n) { col.insertBefore(n, col.querySelector(':scope > .sc-wadd')); used[id] = 1; } });
+    });
+    WIDGETS.forEach(function (w) { if (!used[w[0]]) { var n = wNode(w[0]); if (n && n.parentNode !== PARK) PARK.appendChild(n); } });
+    adopt(); wMark();
+  }
+  function wSave() {
+    var plan = ONE ? LAY.one : [LAY.pin.L, LAY.pin.R];
+    var now = cols().map(function (c, i) {
+      var ids = wIds(c);
+      // a widget with nothing to show yet (no last session) keeps its place
+      (plan[i] || []).forEach(function (id, k) { if (!wNode(id) && ids.indexOf(id) < 0) ids.splice(Math.min(k, ids.length), 0, id); });
+      return ids;
+    });
+    if (ONE) LAY.one = now; else LAY.pin = { L: now[0], R: now[1] };
+    try { localStorage.setItem(LKEY, JSON.stringify(LAY)); } catch (e) {}
+  }
+  // the accounts card of the page sits in the accounts widget while the side columns are on screen
+  function adopt() {
+    var on = sidesOn(), main = document.querySelector('.app-body'), r = main && main.querySelector('aside.acct-rail'), inA = ACW.querySelector('aside.acct-rail');
+    root.classList.toggle('sc-acc', on);
+    if (on) {
+      if (r) { [].slice.call(ACW.children).forEach(function (x) { if (x !== r && !x.classList.contains('sc-wx')) x.remove(); }); ACW.insertBefore(r, ACW.firstChild); ACW._pg = main; }
+      ACW.hidden = !ACW.querySelector('aside.acct-rail');
+    } else if (inA) {
+      if (ACW._pg === main && main && !r) main.insertBefore(inA, main.firstElementChild); else inA.remove();
+      ACW.hidden = true;
+    }
+  }
+  function wMark() {
+    cols().forEach(function (c) {
+      var n = [].slice.call(c.querySelectorAll(':scope > [data-w]')).filter(function (x) { return !x.hidden; }).length;
+      c.classList.toggle('sc-empty', !n);
+    });
+    if (ONE) oneDots();
+    window.dispatchEvent(new Event('sc:layout'));
+  }
+  // Customize > Layout draws the same layout as a map and can change it (public/look-picker.js)
+  window.scWidgets = {
+    list: WIDGETS,
+    state: function () { return { mode: ONE ? 'one' : root.classList.contains('sc-wide') ? 'pin' : 'slide', pin: LAY.pin, one: LAY.one, have: WIDGETS.filter(function (w) { var n = wNode(w[0]); return n && !(n === ACW && n.hidden); }).map(function (w) { return w[0]; }) }; },
+    set: function (mode, v) {
+      if (mode === 'one') LAY.one = v.length ? v : [[]]; else LAY.pin = { L: v[0] || [], R: v[1] || [] };
+      try { localStorage.setItem(LKEY, JSON.stringify(LAY)); } catch (e) {}
+      if (mode === 'one' && ONE) pagesBuild(); else if (mode !== 'one' && !ONE) arrange(); else window.dispatchEvent(new Event('sc:layout'));
+    },
+    reset: function () { this.set('pin', [DEFP.L.slice(), DEFP.R.slice()]); this.set('one', DEF1.map(function (p) { return p.slice(); })); },
+    edit: function () { wEdit(true); }
+  };
+
+  // one column: the pages
+  function pgName(i) { var p = LAY.one[i] || [], w = p[0] && WN[p[0]]; return 'Page ' + (i + 1) + (w ? ' · ' + w[1] + (p.length > 1 ? ' and more' : '') : ' · empty'); }
+  function onePages() { return ONE ? [].slice.call(ONE.querySelectorAll('.sc-pg')) : []; }
   function oneDots() {
     if (!ONE) return;
-    var ps = onePages(), d = ONE.querySelector('.sc-dots'), pages = ONE.querySelector('.sc-pages');
-    d.innerHTML = ps.map(function (p, i) { return '<button type="button" role="tab" aria-label="' + p.getAttribute('aria-label') + '" title="' + p.getAttribute('aria-label') + '" data-i="' + i + '"></button>'; }).join('');
+    var d = ONE.querySelector('.sc-dots');
+    d.innerHTML = onePages().map(function (p, i) { return '<button type="button" role="tab" aria-label="' + esc(pgName(i)) + '" title="' + esc(pgName(i)) + '" data-i="' + i + '"></button>'; }).join('')
+      + (root.classList.contains('sc-edit') && PG.length < 6 ? '<button type="button" class="sc-padd" title="Add a page" aria-label="Add a page">+</button>' : '');
     oneMark();
   }
   function oneMark() {
     if (!ONE) return;
     var pages = ONE.querySelector('.sc-pages'), i = Math.round(pages.scrollLeft / Math.max(1, pages.clientWidth));
-    ONE.querySelectorAll('.sc-dots button').forEach(function (b, k) { b.classList.toggle('on', k === i); b.setAttribute('aria-selected', String(k === i)); });
-    var p = onePages()[i]; if (p) try { localStorage.setItem(PKEY, p.getAttribute('data-pg')); } catch (e) {}
+    ONE.querySelectorAll('.sc-dots button[data-i]').forEach(function (b, k) { b.classList.toggle('on', k === i); b.setAttribute('aria-selected', String(k === i)); });
+    try { localStorage.setItem(PKEY, String(i)); } catch (e) {}
+  }
+  function goPage(i, smooth) { var pages = ONE.querySelector('.sc-pages'); pages.scrollTo({ left: i * pages.clientWidth, behavior: smooth ? 'smooth' : 'auto' }); setTimeout(oneMark, smooth ? 400 : 0); }
+  function pagesBuild() {
+    var pages = ONE.querySelector('.sc-pages');
+    PG.forEach(function (c) { [].slice.call(c.querySelectorAll(':scope > [data-w]')).forEach(function (n) { PARK.appendChild(n); }); });
+    pages.innerHTML = '';
+    PG = LAY.one.map(function () {
+      var pg = el('section', 'sc-pg'), col = el('aside', 'sc-col sc-pc');
+      col.appendChild(addSlot()); pg.appendChild(col); pages.appendChild(pg); return col;
+    });
+    arrange();
   }
   function oneBuild() {
-    ONE = el('div', 'sc-pgr', '<div class="sc-pages"><section class="sc-pg" data-pg="0" aria-label="Accounts"></section><section class="sc-pg" data-pg="1" aria-label="Today"></section><section class="sc-pg" data-pg="2" aria-label="Quote, cards and garage"></section></div><div class="sc-dbar"><div class="sc-dots" role="tablist" aria-label="Side pages"></div></div>');
-    var pg = ONE.querySelectorAll('.sc-pg'), pages = ONE.querySelector('.sc-pages');
-    pg[1].appendChild(L); pg[2].appendChild(R);
+    ONE = el('div', 'sc-pgr', '<div class="sc-pages"></div><div class="sc-dbar"><div class="sc-dots" role="tablist" aria-label="Side pages"></div></div>');
     document.body.appendChild(ONE);
-    wArrange(); wWire();
-    oneAdopt();
-    var want = null; try { want = localStorage.getItem(PKEY); } catch (e) {}
-    var idx = Math.max(0, onePages().findIndex(function (p) { return p.getAttribute('data-pg') === want; }));
-    pages.scrollLeft = idx * pages.clientWidth; oneMark();
-    var t = 0; pages.addEventListener('scroll', function () { clearTimeout(t); t = setTimeout(oneMark, 60); }, { passive: true });
+    var ed = el('button', 'sc-wed', 'Edit'); ed.type = 'button'; ed.title = 'Move, add or remove widgets'; ed.setAttribute('aria-pressed', 'false');
+    ONE.querySelector('.sc-dbar').appendChild(ed);
+    pagesBuild();
+    var want = 0; try { want = +localStorage.getItem(PKEY) || 0; } catch (e) {}
+    goPage(Math.min(Math.max(0, want), PG.length - 1));
+    var t = 0, pages = ONE.querySelector('.sc-pages');
+    pages.addEventListener('scroll', function () { clearTimeout(t); t = setTimeout(oneMark, 60); }, { passive: true });
     ONE.querySelector('.sc-dots').addEventListener('click', function (e) {
       var b = e.target.closest('button'); if (!b) return;
-      pages.scrollTo({ left: +b.getAttribute('data-i') * pages.clientWidth, behavior: 'smooth' });
+      if (b.classList.contains('sc-padd')) { wSave(); LAY.one.push([]); pagesBuild(); goPage(PG.length - 1, true); try { localStorage.setItem(LKEY, JSON.stringify(LAY)); } catch (x) {} return; }
+      goPage(+b.getAttribute('data-i'), true);
     });
   }
   function oneDrop() {
     if (!ONE) return;
-    var r = ONE.querySelector('aside.acct-rail'), main = document.querySelector('.app-body');
-    if (r && main) main.insertBefore(r, main.firstElementChild);
     wEdit(false);
-    [['L', L], ['R', R]].forEach(function (p) { DEF[p[0]].forEach(function (id) { var c = document.querySelector('.sc-card[data-w="' + id + '"]'); if (c) p[1].appendChild(c); }); });
-    var g = L.querySelector('.sc-gal'); if (g) L.insertBefore(g, L.children[1] || null);
-    var gr = R.querySelector('.sc-garage'), q = R.querySelector('[data-w="quote"]'); if (gr && q) R.insertBefore(gr, q.nextSibling);
-    document.body.appendChild(L); document.body.appendChild(R);
-    ONE.remove(); ONE = null;
+    PG.forEach(function (c) { [].slice.call(c.querySelectorAll(':scope > [data-w]')).forEach(function (n) { PARK.appendChild(n); }); });
+    ONE.remove(); ONE = null; PG = [];
+    arrange();
     window.dispatchEvent(new Event('resize'));
   }
   oneSync = function () {
     var on = sidePref === 'one' && wide.matches;
     root.classList.toggle('sc-one', on);
-    if (on && !ONE) oneBuild(); else if (!on && ONE) oneDrop();
+    if (on && !ONE) oneBuild(); else if (!on && ONE) oneDrop(); else arrange();
   };
-  // cards on both sides: the accounts sit at the top of the left column, never as a column of their own
-  pinSync = function () {
-    var on = root.classList.contains('sc-wide');
-    root.classList.toggle('sc-pinrail', on);
-    var inL = L.querySelector(':scope > aside.acct-rail'), main = document.querySelector('.app-body'), r = main && main.querySelector('aside.acct-rail');
-    if (on) { if (r) { if (inL && inL !== r) inL.remove(); L.insertBefore(r, L.firstChild); } }
-    else if (inL && main && !main.querySelector('aside.acct-rail')) main.insertBefore(inL, main.firstElementChild);
-  };
-  addEventListener('swap:load', function () { setTimeout(function () { oneAdopt(); pinSync(); }, 0); });
-  addEventListener('side:ready', function () { pinSync(); });
-  // ---------- widgets (one column): the cards on the Today and Quote pages are widgets. "Edit" makes them wiggle like an
-  // iPhone home screen: drag to re-order, drag onto a dot to move one to that page. Saved per device (localStorage scWidgets).
-  var WKEY = 'scWidgets', DEF = { L: ['focus', 'sessions'], R: ['quote', 'gallery', 'garage', 'last', 'watch'] };
-  function wLoad() { try { var x = JSON.parse(localStorage.getItem(WKEY) || 'null'); if (x && Array.isArray(x.L) && Array.isArray(x.R)) return x; } catch (e) {} return DEF; }
-  function wSave() {
-    var ids = function (c) { return [].slice.call(c.querySelectorAll(':scope > .sc-card[data-w]')).map(function (x) { return x.getAttribute('data-w'); }); };
-    try { localStorage.setItem(WKEY, JSON.stringify({ L: ids(L), R: ids(R) })); } catch (e) {}
-  }
-  function wArrange() {
-    if (!ONE) return;
-    var lay = wLoad();
-    [['L', L], ['R', R]].forEach(function (p) { lay[p[0]].forEach(function (id) { var c = document.querySelector('.sc-card[data-w="' + id + '"]'); if (c) p[1].appendChild(c); }); });
-  }
-  var wDrag = null, wPh = null, flipT = 0;
+  addEventListener('swap:load', function () { setTimeout(arrange, 0); });
+  addEventListener('side:ready', function () { arrange(); if (root.classList.contains('sc-edit')) wEdit(true); });
+
+  // edit mode
+  var wDrag = null, wPh = null, flipT = 0, wPop = null;
   function wEdit(on) {
+    if (!on && root.classList.contains('sc-edit') && ONE) {   // Done: empty pages go away (one page always stays)
+      wSave();
+      var keep = LAY.one.filter(function (p) { return p.length; });
+      if (keep.length !== LAY.one.length) { LAY.one = keep.length ? keep : [[]]; try { localStorage.setItem(LKEY, JSON.stringify(LAY)); } catch (e) {} root.classList.remove('sc-edit'); pagesBuild(); }
+    }
     root.classList.toggle('sc-edit', on);
-    document.querySelectorAll('.sc-pgr .sc-card[data-w]').forEach(function (c) { if (on) c.setAttribute('draggable', 'true'); else c.removeAttribute('draggable'); });
-    var b = ONE && ONE.querySelector('.sc-wed'); if (b) { b.textContent = on ? 'Done' : 'Edit'; b.setAttribute('aria-pressed', String(on)); }
-  }
-  function wWire() {
-    var bar = ONE.querySelector('.sc-dots');
-    var ed = el('button', 'sc-wed', 'Edit'); ed.type = 'button'; ed.title = 'Move your widgets'; ed.setAttribute('aria-pressed', 'false');
-    ONE.querySelector('.sc-dbar').appendChild(ed);
-    ed.addEventListener('click', function () { wEdit(!root.classList.contains('sc-edit')); });
-    ONE.addEventListener('dragstart', function (e) {
-      var c = e.target.closest && e.target.closest('.sc-card[data-w]'); if (!c || !root.classList.contains('sc-edit')) return;
-      wDrag = c; try { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', c.getAttribute('data-w')); } catch (x) {}
-      wPh = el('div', 'sc-wph'); wPh.style.height = c.offsetHeight + 'px';
-      setTimeout(function () { if (wDrag) c.classList.add('sc-wdrag'); }, 0);
+    wClose();
+    document.querySelectorAll('.sc-col > [data-w], .sc-park > [data-w]').forEach(function (c) {
+      var x = c.querySelector(':scope > .sc-wx');
+      if (on) { c.setAttribute('draggable', 'true'); if (!x) { x = el('button', 'sc-wx', '×'); x.type = 'button'; x.title = 'Remove ' + WN[c.getAttribute('data-w')][1]; x.setAttribute('aria-label', x.title); c.appendChild(x); } }
+      else { c.removeAttribute('draggable'); if (x) x.remove(); }
     });
-    ONE.addEventListener('dragover', function (e) {
-      if (!wDrag) return;
-      var dot = e.target.closest && e.target.closest('.sc-dots button');
-      if (dot) {
-        e.preventDefault();
-        if (!flipT) flipT = setTimeout(function () { flipT = 0; var pages = ONE.querySelector('.sc-pages'); pages.scrollTo({ left: +dot.getAttribute('data-i') * pages.clientWidth, behavior: 'smooth' }); }, 350);
-        return;
-      }
-      var col = e.target.closest && e.target.closest('.sc-pgr .sc-col'); if (!col) return;
+    document.querySelectorAll('.sc-wed').forEach(function (b) { b.textContent = on ? 'Done' : 'Edit'; b.setAttribute('aria-pressed', String(on)); });
+    wMark();
+  }
+  function wClose() { if (wPop) { wPop.remove(); wPop = null; } }
+  function wPick(col, btn) {
+    wClose();
+    var h = WIDGETS.map(function (w) {
+      var n = wNode(w[0]); if (!n || (w[0] === 'accounts' && n.hidden && n.parentNode === PARK)) return '';
+      var here = n.parentNode === col, off = n.parentNode === PARK;
+      return '<button type="button" data-id="' + w[0] + '"' + (here ? ' disabled' : '') + '><b>' + esc(w[1]) + '</b><small>' + esc(w[2]) + '</small><em>' + (here ? 'Here' : off ? 'Add' : 'Move here') + '</em></button>';
+    }).join('');
+    wPop = el('div', 'sc-wpick', '<div class="sc-wpt">Add a widget</div>' + h);
+    document.body.appendChild(wPop);
+    var r = btn.getBoundingClientRect(), ph = wPop.offsetHeight, top = r.bottom + 6 + ph > innerHeight - 8 ? Math.max(8, r.top - 6 - ph) : r.bottom + 6;
+    wPop.style.left = Math.max(8, Math.min(innerWidth - wPop.offsetWidth - 8, r.left)) + 'px'; wPop.style.top = top + 'px';
+    wPop.addEventListener('click', function (e) {
+      e.stopPropagation();
+      var b = e.target.closest('button[data-id]'); if (!b || b.disabled) return;
+      var n = wNode(b.getAttribute('data-id')); col.insertBefore(n, col.querySelector(':scope > .sc-wadd'));
+      if (n === ACW) adopt();
+      wClose(); wEdit(true); wSave(); wMark();
+    });
+  }
+  document.addEventListener('click', function (e) {
+    var t = e.target.closest ? e.target : null; if (!t) return;
+    if (t.closest('.sc-wed')) { wEdit(!root.classList.contains('sc-edit')); return; }
+    if (t.closest('.sc-wx')) { e.preventDefault(); e.stopPropagation(); return; }
+    var a = t.closest('.sc-wadd');
+    if (a) { e.stopPropagation(); if (wPop) wClose(); else wPick(a.parentNode, a); return; }
+    if (wPop && !t.closest('.sc-wpick')) wClose();
+  }, true);
+  // × on pointerdown: some widgets (the garage) capture the pointer, so the click never reaches the button
+  document.addEventListener('pointerdown', function (e) {
+    var x = e.target.closest && e.target.closest('.sc-wx'); if (!x) return;
+    e.preventDefault(); e.stopPropagation();
+    var w = x.parentNode; x.remove(); w.removeAttribute('draggable'); PARK.appendChild(w); wSave(); wMark();
+  }, true);
+  // Customize > Layout "Edit widgets"
+  addEventListener('sc:edit', function () { wEdit(true); });
+  document.addEventListener('dragstart', function (e) {
+    var c = e.target.closest && e.target.closest('.sc-col > [data-w]'); if (!c || !root.classList.contains('sc-edit')) return;
+    wDrag = c; try { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', c.getAttribute('data-w')); } catch (x) {}
+    wPh = el('div', 'sc-wph'); wPh.style.height = Math.min(c.offsetHeight, 220) + 'px';
+    setTimeout(function () { if (wDrag) c.classList.add('sc-wdrag'); }, 0);
+  });
+  document.addEventListener('dragover', function (e) {
+    if (!wDrag) return;
+    var dot = e.target.closest && e.target.closest('.sc-dots button[data-i]');
+    if (dot) {
       e.preventDefault();
-      var cards = [].slice.call(col.querySelectorAll(':scope > .sc-card[data-w]')).filter(function (c) { return c !== wDrag && !c.hidden; }), before = null;
-      for (var i = 0; i < cards.length; i++) { var r = cards[i].getBoundingClientRect(); if (e.clientY < r.top + r.height / 2) { before = cards[i]; break; } }
-      col.insertBefore(wPh, before);
-    });
-    ONE.addEventListener('drop', function (e) {
-      if (!wDrag) return; e.preventDefault();
-      var dot = e.target.closest && e.target.closest('.sc-dots button');
-      if (dot) { var p = onePages()[+dot.getAttribute('data-i')], col = p && p.querySelector('.sc-col'); if (col) col.appendChild(wDrag); }
-      else if (wPh.parentNode) wPh.parentNode.insertBefore(wDrag, wPh);
-      wEnd(true);
-    });
-    document.addEventListener('dragend', function () { wEnd(false); });
-  }
+      if (!flipT) flipT = setTimeout(function () { flipT = 0; goPage(+dot.getAttribute('data-i'), true); }, 350);
+      return;
+    }
+    var col = e.target.closest && e.target.closest('.sc-col'); if (!col || cols().indexOf(col) < 0) return;
+    e.preventDefault();
+    var cards = [].slice.call(col.querySelectorAll(':scope > [data-w]')).filter(function (c) { return c !== wDrag && !c.hidden; }), before = col.querySelector(':scope > .sc-wadd');
+    for (var i = 0; i < cards.length; i++) { var r = cards[i].getBoundingClientRect(); if (e.clientY < r.top + r.height / 2) { before = cards[i]; break; } }
+    col.insertBefore(wPh, before);
+  });
+  document.addEventListener('drop', function (e) {
+    if (!wDrag) return; e.preventDefault();
+    var dot = e.target.closest && e.target.closest('.sc-dots button[data-i]');
+    if (dot) { var col = PG[+dot.getAttribute('data-i')]; if (col) col.insertBefore(wDrag, col.querySelector(':scope > .sc-wadd')); }
+    else if (wPh && wPh.parentNode) wPh.parentNode.insertBefore(wDrag, wPh);
+    wEnd(true);
+  });
+  document.addEventListener('dragend', function () { wEnd(false); });
   function wEnd(saved) {
     clearTimeout(flipT); flipT = 0;
     if (!wDrag) return;
     if (wPh && wPh.parentNode) wPh.parentNode.removeChild(wPh);
     wDrag.classList.remove('sc-wdrag'); wDrag = null; wPh = null;
-    if (saved) wSave();
+    if (saved) { wSave(); wMark(); }
   }
-  addEventListener('side:ready', function () { if (ONE) { wArrange(); if (root.classList.contains('sc-edit')) wEdit(true); } });
-  document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && root.classList.contains('sc-edit')) wEdit(false); });
-  oneSync(); pinSync();
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') { if (wPop) wClose(); else if (root.classList.contains('sc-edit')) wEdit(false); } });
+  oneSync();
 
   var D = null, F = null;
   var pad = function (n) { return String(n).padStart(2, '0'); };
@@ -282,7 +389,7 @@
         .then(function (r) { return r.json(); }).then(function (j) {
           j.fixes.forEach(function (f, i) { if (F.fixes[i]) F.fixes[i].id = f.id; });
           if (goalDirty && j.goalAuto) { goalDirty = false; D.goalAuto = j.goalAuto; drawFocus(); }
-          var b = L.querySelector('.sc-save'); if (b && now) { b.classList.add('ok'); b.textContent = 'Saved'; setTimeout(function () { b.classList.remove('ok'); b.textContent = 'Save today'; }, 1600); }
+          var b = document.querySelector('.sc-save'); if (b && now) { b.classList.add('ok'); b.textContent = 'Saved'; setTimeout(function () { b.classList.remove('ok'); b.textContent = 'Save today'; }, 1600); }
         }).catch(function () {});
     }, now ? 0 : 900);
   }
@@ -314,7 +421,7 @@
   function drawFocus() {
     var s = stats(), acc = 'var(--accent, #ff5a1f)', days5 = last5();
     var mon = new Date(); mon.setDate(mon.getDate() - (mon.getDay() + 6) % 7);
-    var c = L.querySelector('.sc-focus');
+    var c = document.querySelector('.sc-focus');
     c.innerHTML = '<div class="sc-lbl">Focus · week of ' + mon.getDate() + ' ' + mon.toLocaleString('en', { month: 'short' }) + '</div>'
       + '<div class="sc-h">' + (F.fixes.length ? 'Fix ' + F.fixes.length + ' thing' + (F.fixes.length > 1 ? 's' : '') + ' this week' : 'What will you fix this week?') + '</div>'
       + '<div class="sc-rings"><svg viewBox="0 0 132 132" aria-hidden="true"><g fill="none" stroke-linecap="round" transform="rotate(-90 66 66)">'
@@ -366,7 +473,7 @@
       + '<div class="b"><button type="button" data-egx="1">Cancel</button><button type="submit">Save goal</button></div></form>';
   }
   function focusEvents() {
-    var c = L.querySelector('.sc-focus');
+    var c = document.querySelector('.sc-focus');
     c.addEventListener('click', function (e) {
       var t = e.target.closest('[data-ck],[data-rm],[data-rmg],[data-g],[data-gv],[data-edg],[data-egx],.sc-save'); if (!t) return;
       if (t.dataset.edg != null) { EG = +t.dataset.edg; drawFocus(); var nm = c.querySelector('.sc-ged input'); if (nm) nm.focus(); return; }
@@ -416,7 +523,7 @@
   }
   function hm(ms) { var m = Math.max(0, Math.ceil(ms / 6e4)); return pad(Math.floor(m / 60)) + ':' + pad(m % 60); }
   function sessions() {
-    var c = L.querySelector('.sc-ses'), S = sesNow(), on = S.filter(function (s) { return s.on; }), lb = L.querySelector('.sc-seslbl');
+    var c = document.querySelector('.sc-ses'), S = sesNow(), on = S.filter(function (s) { return s.on; }), lb = document.querySelector('.sc-seslbl');
     if (on.length) {   // only the session(s) open now; two at once = an overlap
       if (lb) lb.textContent = on.length > 1 ? 'Sessions · live overlap' : 'Sessions · live';
       c.innerHTML = on.map(function (s) {
@@ -430,7 +537,7 @@
     return S;
   }
   function globe() {
-    var cv = L.querySelector('.sc-globe'), x = cv.getContext('2d'), R0 = 118, C = 125, dots = null, rot = -40, tilt = 25, drag = null, S = sessions();
+    var cv = document.querySelector('.sc-globe'), x = cv.getContext('2d'), R0 = 118, C = 125, dots = null, rot = -40, tilt = 25, drag = null, S = sessions();
     cv.width = cv.height = 500; x.scale(2, 2);
     fetch('/side/globe-dots.json').then(function (r) { return r.json(); }).then(function (a) { dots = a; });
     // center on the open session(s)
@@ -508,8 +615,8 @@
       ? '<div class="sc-wt"><div class="sc-lbl" style="color:#ffb08a">Your #1 repeat mistake</div><div class="sc-wt-h">' + esc(w[0].title) + '</div><p>' + esc(w[0].text) + '</p>' + (w[0].fix ? '<p class="sc-wt-fix">Today: ' + esc(w[0].fix) + '</p>' : '') + '</div>'
         + w.slice(1).map(function (m) { return '<div class="sc-mis"><span>' + esc(m.title) + (m.tag ? '<small>' + esc(m.tag) + '</small>' : '') + '</span>' + (m.cost ? '<b>' + esc(m.cost) + '</b>' : '') + '</div>'; }).join('')
       : '<p class="sc-sub" style="margin:10px 0 0">' + (D.watchNeed ? 'Log ' + D.watchNeed + ' more trades and your repeat mistakes show here.' : D.last ? 'No repeat mistakes in your last 90 days. Keep it that way.' : 'Connect your MT5 account and your repeat mistakes show here.') + '</p>') + '</div>';
-    R.innerHTML = h;
-    var g = R.querySelector('.sc-garage canvas');
+    PARK.insertAdjacentHTML('beforeend', h);
+    var g = document.querySelector('.sc-garage canvas');
     // the 3D car is the heaviest thing on the page: start it only after the page has loaded and gone quiet,
     // so switching pages stays smooth, then fade it in
     // wait while the journal P&L intro is on screen so it stays smooth
@@ -548,9 +655,7 @@
 
   fetch('/api/side', { credentials: 'same-origin' }).then(function (r) { return r.json(); }).then(function (d) {
     D = d; F = d.focus || { fixes: [], goals: [], notes: '' };
-    var keepRail = L.querySelector(':scope > aside.acct-rail');
-    L.innerHTML = '<div class="sc-card sc-focus" data-w="focus"></div><div class="sc-card sc-gal" data-w="gallery" hidden></div><div class="sc-card" data-w="sessions"><div class="sc-lbl sc-seslbl">Sessions · live</div><canvas class="sc-globe" aria-label="World map of the market sessions"></canvas><div class="sc-ses"></div></div>';
-    if (keepRail) L.insertBefore(keepRail, L.firstChild);
+    PARK.insertAdjacentHTML('beforeend', '<div class="sc-card sc-focus" data-w="focus"></div><div class="sc-card sc-gal" data-w="gallery" hidden></div><div class="sc-card" data-w="sessions"><div class="sc-lbl sc-seslbl">Sessions · live</div><canvas class="sc-globe" aria-label="World map of the market sessions"></canvas><div class="sc-ses"></div></div>');
     gallery(); addEventListener('gallery:change', gallery); drawFocus(); focusEvents(); (function g() { if (document.querySelector('.plx')) setTimeout(g, 400); else globe(); })(); right();
     window.dispatchEvent(new CustomEvent('side:ready'));
   }).catch(function () {});

@@ -462,8 +462,12 @@ html.ar-dragging .ar-g .ar-gl { min-height: 24px; }
   :root { --sc1w: 296px; }
   html.sc-one .sc-pgr { display: flex; flex-direction: column; position: fixed; left: 16px; top: 76px; bottom: var(--scb, 14px); width: var(--sc1w); z-index: 40; }
   html.sc-one .sc-tab { display: none; }
-  html.sc-one body .app-main { padding-left: calc(var(--sc1w) + 16px); }
+  /* the column hugs the page: on a wide screen the column + page sit together in the middle, no gap between them */
+  html.sc-one { --sc1x: max(16px, calc((100vw - 1680px - var(--sc1w) - 20px) / 2)); }
+  html.sc-one .sc-pgr { left: var(--sc1x); }
+  html.sc-one body .app-main { padding-left: calc(var(--sc1x) + var(--sc1w) + 4px); padding-right: max(0px, calc(var(--sc1x) - 16px)); }
   html.sc-one body .app-main > .app-body { max-width: min(1680px, calc(100vw - var(--sc1w) - 48px)); margin-left: auto; margin-right: auto; }
+  html.sc-one body > .sc-l, html.sc-one body > .sc-r { display: none; }
   html.sc-one.has-rail body .app-main > main.app-body { padding-left: clamp(20px, 2.6vw, 40px); }
   html.sc-one.ar-closed .app-body .page-head { padding-left: 0; }
   html.sc-one .ar-open { display: none !important; }
@@ -474,10 +478,6 @@ html.ar-dragging .ar-g .ar-gl { min-height: 24px; }
   .sc-pg[hidden] { display: none; }
   html.sc-one .sc-pgr .sc-col { position: static; display: flex; flex-direction: column; gap: 10px; width: auto; transform: none; opacity: 1; pointer-events: auto; overflow: visible; flex: none; -webkit-mask-image: none; mask-image: none; }
   html.sc-one .sc-pgr .sc-col > .sc-card:last-of-type { flex-grow: 0; }
-  html.sc-one .sc-pgr .acct-rail, html.sc-one .sc-pgr .acct-rail[hidden] { display: block !important; position: static; width: auto; }
-  html.sc-one .sc-pgr .acct-rail .ar-in { position: static; max-height: none; overflow: visible; }
-  html.sc-one .sc-pgr .acct-rail .ar-list { overflow: visible; margin-right: 0; padding-right: 0; }
-  html.sc-one .sc-pgr .ar-x { display: none; }
   .sc-dbar { position: relative; display: flex; justify-content: center; align-items: center; padding: 10px 0 0; flex: none; }
   .sc-dots { display: flex; gap: 9px; padding: 7px 12px; border-radius: 999px; background: rgba(20,20,24,.6); border: 1px solid rgba(255,255,255,.07); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
   .sc-dots button { all: unset; width: 7px; height: 7px; border-radius: 50%; background: rgba(255,255,255,.3); cursor: pointer; transition: background .2s, transform .2s; }
@@ -487,11 +487,11 @@ html.ar-dragging .ar-g .ar-gl { min-height: 24px; }
     background: linear-gradient(180deg, #26262b, #151518); border: 1px solid rgba(255,255,255,.08); box-shadow: inset 0 1px 0 rgba(255,255,255,.1), 0 4px 10px rgba(0,0,0,.4); }
   .sc-wed:hover, .sc-wed[aria-pressed="true"] { color: #fff; }
   .sc-wed[aria-pressed="true"] { background: linear-gradient(180deg, var(--accent, #ff5a1f), color-mix(in srgb, var(--accent, #ff5a1f) 70%, #000)); }
-  html.sc-edit .sc-pgr .sc-card[data-w] { cursor: grab; position: relative; animation: sc-wig .32s ease-in-out infinite alternate; }
-  html.sc-edit .sc-pgr .sc-card[data-w]:nth-child(2n) { animation-delay: -.16s; animation-direction: alternate-reverse; }
-  html.sc-edit.calm .sc-pgr .sc-card[data-w] { animation: none; }
-  html.sc-edit .sc-pgr .sc-card[data-w]::after { content: ""; position: absolute; inset: 0; border-radius: inherit; border: 1.5px dashed rgba(255,255,255,.22); pointer-events: auto; z-index: 3; }
-  html.sc-edit .sc-pgr .sc-card[data-w] > * { pointer-events: none; }
+  html.sc-edit .sc-col > [data-w] { cursor: grab; position: relative; animation: sc-wig .32s ease-in-out infinite alternate; }
+  html.sc-edit .sc-col > [data-w]:nth-child(2n) { animation-delay: -.16s; animation-direction: alternate-reverse; }
+  html.sc-edit.calm .sc-col > [data-w] { animation: none; }
+  html.sc-edit .sc-col > [data-w]::after { content: ""; position: absolute; inset: 0; border-radius: inherit; border: 1.5px dashed rgba(255,255,255,.22); pointer-events: auto; z-index: 3; }
+  html.sc-edit .sc-col > [data-w] > :not(.sc-wx) { pointer-events: none; }
   .sc-wdrag { opacity: .35; }
   .sc-wph { flex: none; border-radius: 18px; border: 1.5px dashed var(--accent, #ff5a1f); background: rgba(255,90,31,.06); }
   @keyframes sc-wig { from { transform: rotate(-.5deg); } to { transform: rotate(.5deg); } }
@@ -500,14 +500,59 @@ html.ar-dragging .ar-g .ar-gl { min-height: 24px; }
 
 /* 20. One column on the right (Customize > Layout), and the accounts inside the left column when cards sit on both sides */
 @media (min-width: 1200px) and (pointer: fine) {
-  html.sc-one.sc-one-r .sc-pgr { left: auto; right: 16px; }
-  html.sc-one.sc-one-r body .app-main { padding-left: 0; padding-right: calc(var(--sc1w) + 16px); }
-  html.sc-pinrail .app-body .acct-rail, html.sc-pinrail .ar-open { display: none !important; }
-  html.sc-pinrail .sc-l > .acct-rail, html.sc-pinrail .sc-l > .acct-rail[hidden] { display: block !important; position: static; width: auto; flex: none; }
-  html.sc-pinrail .sc-l > .acct-rail .ar-in { position: static; max-height: none; overflow: visible; }
-  html.sc-pinrail .sc-l > .acct-rail .ar-list { overflow: visible; margin-right: 0; padding-right: 0; }
-  html.sc-pinrail .sc-l > .acct-rail .ar-x { display: none; }
-  html.sc-pinrail.has-rail body .app-main > main.app-body { padding-left: clamp(20px, 2.6vw, 40px); }
-  html.sc-pinrail.ar-closed .app-body .page-head { padding-left: 0; }
+  html.sc-one.sc-one-r .sc-pgr { left: auto; right: var(--sc1x); }
+  html.sc-one.sc-one-r body .app-main { padding-left: max(0px, calc(var(--sc1x) - 16px)); padding-right: calc(var(--sc1x) + var(--sc1w) + 4px); }
+  html.sc-acc .app-body .acct-rail, html.sc-acc .ar-open { display: none !important; }
+  html.sc-acc.has-rail body .app-main > main.app-body { padding-left: clamp(20px, 2.6vw, 40px); }
+  html.sc-acc.ar-closed .app-body .page-head { padding-left: 0; }
   .sc-l a { text-decoration: none; }
 }
+
+/* 21. Widgets everywhere (owner 2026-12-11): the accounts card is a widget, "Edit" on both side columns, × takes a widget off,
+   "+ Add widget" puts one back or moves one here, "+" next to the dots adds a page. */
+.sc-park { display: none !important; }
+.sc-acw { flex: none; position: relative; }
+.sc-acw[hidden] { display: none; }
+.sc-acw > .acct-rail, .sc-acw > .acct-rail[hidden] { display: block !important; position: static; width: auto; flex: none; }
+.sc-acw > .acct-rail .ar-in { position: static; max-height: none; overflow: visible; }
+.sc-acw > .acct-rail .ar-list { overflow: visible; margin-right: 0; padding-right: 0; }
+.sc-acw > .acct-rail .ar-x { display: none; }
+.sc-acw a, .sc-col a { text-decoration: none; }
+.sc-wadd { all: unset; box-sizing: border-box; display: none; flex: none; align-items: center; justify-content: center; gap: 8px; min-height: 52px; border-radius: 18px; cursor: pointer;
+  font: 600 12.5px Manrope, sans-serif; color: #9a9aa3; border: 1.5px dashed rgba(255,255,255,.14); background: rgba(255,255,255,.015); transition: color .15s, border-color .15s, background .15s; }
+.sc-wadd span { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; font-size: 15px; line-height: 1; color: #fff;
+  background: linear-gradient(180deg, #2a2a30, #151518); border: 1px solid rgba(255,255,255,.1); box-shadow: inset 0 1px 0 rgba(255,255,255,.12), 0 3px 8px rgba(0,0,0,.45); }
+.sc-wadd:hover, .sc-wadd:focus-visible { color: #fff; border-color: color-mix(in srgb, var(--accent, #ff5a1f) 60%, transparent); background: color-mix(in srgb, var(--accent, #ff5a1f) 6%, transparent); }
+html.sc-edit .sc-col > .sc-wadd, .sc-col.sc-empty > .sc-wadd { display: flex; }
+.sc-col.sc-empty:not(.sc-pc) > .sc-wadd { opacity: .55; }
+.sc-col.sc-empty:not(.sc-pc) > .sc-wadd:hover { opacity: 1; }
+.sc-wed-pin { display: none; }
+@media (min-width: 1200px) and (pointer: fine) {
+  html:not(.sc-one) .sc-wed-pin { all: unset; display: block; position: sticky; bottom: 0; align-self: center; flex: none; margin-top: auto; height: 23px; line-height: 23px; padding: 0 12px; border-radius: 999px; cursor: pointer;
+    font: 600 11px Manrope, sans-serif; color: #b8b8c0; z-index: 5; opacity: .55; transition: opacity .15s;
+    background: linear-gradient(180deg, #26262b, #151518); border: 1px solid rgba(255,255,255,.08); box-shadow: inset 0 1px 0 rgba(255,255,255,.1), 0 4px 10px rgba(0,0,0,.4); }
+  html:not(.sc-one) .sc-l:hover .sc-wed-pin, html:not(.sc-one) .sc-wed-pin:focus-visible, html.sc-edit .sc-wed-pin { opacity: 1; color: #fff; }
+  html.sc-edit .sc-wed-pin { background: linear-gradient(180deg, var(--accent, #ff5a1f), color-mix(in srgb, var(--accent, #ff5a1f) 70%, #000)); }
+  /* both columns show while editing, so a widget can be dragged across */
+  html.sc-edit:not(.sc-wide):not(.sc-one) .sc-col { transform: none; opacity: 1; pointer-events: auto; }
+}
+.sc-wx { all: unset; position: absolute; top: 8px; right: 8px; z-index: 6; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; cursor: pointer;
+  font: 700 14px/1 Manrope, sans-serif; color: #fff; background: linear-gradient(180deg, #3a3a42, #1a1a1e); border: 1px solid rgba(255,255,255,.16);
+  box-shadow: 0 4px 10px rgba(0,0,0,.55), inset 0 1px 0 rgba(255,255,255,.18); pointer-events: auto !important; animation: none !important; }
+.sc-wx:hover { background: linear-gradient(180deg, #ff6a3a, #c2410c); }
+html.sc-edit .sc-col > [data-w]::after { pointer-events: none !important; }
+.sc-dots .sc-padd { all: unset; width: 14px; height: 14px; margin-left: 2px; border-radius: 50%; display: grid; place-items: center; cursor: pointer; font: 700 12px/1 Manrope, sans-serif; color: #fff; background: rgba(255,255,255,.18); }
+.sc-dots .sc-padd:hover { background: var(--accent, #ff5a1f); }
+.sc-wpick { position: fixed; z-index: 400; width: 280px; max-height: min(460px, calc(100vh - 16px)); overflow-y: auto; scrollbar-width: none; padding: 8px; border-radius: 18px;
+  background: rgba(18,18,22,.92); -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px); border: 1px solid rgba(255,255,255,.09);
+  box-shadow: 0 24px 60px rgba(0,0,0,.6), inset 0 1px 0 rgba(255,255,255,.06); }
+.sc-wpick::-webkit-scrollbar { display: none; }
+.sc-wpt { padding: 6px 10px 8px; font: 600 10.5px 'JetBrains Mono', ui-monospace, monospace; letter-spacing: .12em; text-transform: uppercase; color: #8a8a93; }
+.sc-wpick button { all: unset; box-sizing: border-box; display: grid; grid-template-columns: 1fr auto; column-gap: 10px; width: 100%; padding: 9px 10px; border-radius: 12px; cursor: pointer; }
+.sc-wpick button b { font: 600 13px Manrope, sans-serif; color: #f4f4f5; }
+.sc-wpick button small { grid-column: 1; font: 500 11.5px Manrope, sans-serif; color: #8a8a93; }
+.sc-wpick button em { grid-column: 2; grid-row: 1 / span 2; align-self: center; font: 600 11px Manrope, sans-serif; font-style: normal; color: var(--accent-2, #ff8a5c);
+  padding: 4px 9px; border-radius: 999px; background: color-mix(in srgb, var(--accent, #ff5a1f) 12%, transparent); }
+.sc-wpick button:hover:not([disabled]), .sc-wpick button:focus-visible { background: rgba(255,255,255,.06); }
+.sc-wpick button[disabled] { cursor: default; opacity: .45; }
+.sc-wpick button[disabled] em { background: none; color: #8a8a93; }
