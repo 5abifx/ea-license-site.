@@ -179,10 +179,10 @@ function panel(S) {
   </div>
   <div class="bm-card bm-chart"><div class="bm-ch-h"><h3>${esc(S.full)}, last ${S.chart.length} trading days ${INFO('What the colours mean', `<b>What you see</b>
       <span><i class="bm-sw" style="background:#4a4a52"></i>Grey bars: volume, how many contracts traded.</span>
-      <span><i class="bm-sw" style="background:#ff5a1f;box-shadow:0 0 8px #ff5a1f"></i>Glowing candle and bar: volume and open interest both rose that day.</span>
+      <span><i class="bm-sw" style="background:#ff5a1f;box-shadow:0 0 8px #ff5a1f"></i>Glowing candle (in its own colour) and orange bar: volume and open interest both rose that day.</span>
       <span><i class="bm-sw" style="background:#26c6a0;height:3px"></i>Teal line: open interest, how many positions are still open.</span>
       <span>Hover or tap any candle to see what that day means.</span>`)}</h3>${L.c !== null ? `<span class="bm-last">Settle ${f(L.c)}</span>` : ''}</div>
-    <svg class="bm-svg" height="440" role="img" aria-label="${esc(S.full)} daily candles with volume and open interest"></svg><div class="bm-tip" hidden></div>
+    <svg class="bm-svg" height="300" role="img" aria-label="${esc(S.full)} daily candles with volume and open interest"></svg><div class="bm-tip" hidden></div>
     <script type="application/json" class="bm-data">${JSON.stringify(S.chart).replace(/</g, '\\u003c')}</script></div>
   <div class="bm-row2">
     <div class="bm-card"><h3>Days both rose ${INFO('About this list', `<b>Days both rose</b>
