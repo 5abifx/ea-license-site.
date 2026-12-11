@@ -365,7 +365,7 @@ html { scrollbar-width: thin; }
 .acct-rail .ar-in { overflow: hidden; }
 .acct-rail .ar-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin;
   margin-right: -6px; padding-right: 4px; }
-.acct-rail .ar-manage { flex: none; }
+.acct-rail .ar-manage { flex: none; margin-top: 4px; }
 .acct-rail .ar-list > * { flex: none; }
 /* Safari still uses the -webkit- bar: same rule there */
 html .app-body ::-webkit-scrollbar-thumb { background: transparent; }

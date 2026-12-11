@@ -289,8 +289,8 @@ module.exports = function registerJournal(app, { db, page, flash, requireUser, i
     return `<aside class="acct-rail" aria-label="Your accounts" hidden><div class="ar-in">
       <div class="ar-h"><span>Accounts</span><small>${activeAccts.length} open${removedAccts.length ? ` · ${removedAccts.length} ended` : ''}</small><button type="button" class="ar-x" aria-label="Hide the accounts column" title="Hide this column">«</button></div>
       <div class="ar-list">${all}${activeAccts.map(card).join('')}
-      ${removedAccts.length ? `<details class="ar-ended"${sel && sel.ended ? ' open' : ''}><summary>Ended accounts <small>${removedAccts.length}</small></summary>${removedAccts.map(card).join('')}</details>` : ''}</div>
-      <a class="ar-manage" href="/journal/accounts"><span class="ai" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="13" rx="3"/><path d="M3 10h18M16 14.5h2"/></svg></span><span class="am-t"><b>Prop accounts</b><small>Fees, payouts and results</small></span><svg class="am-c" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></a></div>
+      ${removedAccts.length ? `<details class="ar-ended"${sel && sel.ended ? ' open' : ''}><summary>Ended accounts <small>${removedAccts.length}</small></summary>${removedAccts.map(card).join('')}</details>` : ''}
+      <a class="ar-manage" href="/journal/accounts"><span class="ai" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="13" rx="3"/><path d="M3 10h18M16 14.5h2"/></svg></span><span class="am-t"><b>Prop accounts</b><small>Fees, payouts and results</small></span><svg class="am-c" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></a></div></div>
       <template class="ar-edit-t"><form class="ar-edit" role="dialog" aria-label="Edit account">
         <div class="are-h"><b>Edit account</b><small class="are-sub"></small><button type="button" class="are-x" aria-label="Close">×</button></div>
         <label class="are-f"><span>Name</span><input name="nick" maxlength="40" placeholder="e.g. FTMO 100K #2" autocomplete="off"></label>
