@@ -74,3 +74,65 @@ html body .app-main > main.app-body { max-width: 1320px; }
 /* header buttons: one height and one text size (Planner / Share report were smaller) */
 html body .app-body .page-head .head-btns > .btn, html body .app-body .page-head .head-btns > button {
   height: 36px; padding: 0 16px; font-size: 13.5px; font-weight: 600; line-height: 1; border-radius: 999px; display: inline-flex; align-items: center; gap: 6px; }
+
+/* ---------- 7. Accounts rail (src/journal.js railHtml, public/acct-rail.js) ----------
+   PC: a left column of the accounts inside the page card, each with P&L, a thin line and two small rows.
+   The dial strip above the page hides while the rail shows (it still does the in-place switch). */
+.acct-rail[hidden], .ar-open[hidden] { display: none !important; }
+html.has-rail body .app-main > main.app-body { max-width: min(1640px, calc(100vw - 48px)); padding-left: 300px; }
+html.has-rail .app-body .accts.ad { display: none; }
+.acct-rail { position: absolute; top: 16px; bottom: 36px; left: 18px; width: 252px; z-index: 2; }
+.acct-rail .ar-in { position: sticky; top: 76px; max-height: calc(100vh - 96px); overflow-y: auto; overscroll-behavior: contain;
+  display: flex; flex-direction: column; gap: 8px; padding: 14px 10px 12px; border-radius: 20px;
+  background: linear-gradient(180deg, rgba(255,255,255,.028), rgba(255,255,255,.012)); border: 1px solid rgba(255,255,255,.06);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.05); scrollbar-width: thin; scrollbar-color: #2a2a30 transparent; }
+.ar-h { display: flex; align-items: center; gap: 8px; padding: 0 6px 4px; }
+.ar-h span { font: 600 11px Manrope, sans-serif; letter-spacing: .08em; text-transform: uppercase; color: var(--pz-mute, #8e8e98); }
+.ar-h small { margin-left: auto; color: #6c6c76; font-size: 11.5px; }
+.ar-x { all: unset; cursor: pointer; width: 24px; height: 24px; display: grid; place-items: center; border-radius: 8px; color: #8e8e98; font-size: 14px; }
+.ar-x:hover { background: rgba(255,255,255,.06); color: #fff; }
+.ar-list { display: flex; flex-direction: column; gap: 7px; }
+.ar-c { display: flex; flex-direction: column; gap: 5px; padding: 11px 12px 10px; border-radius: 14px; text-decoration: none; color: #ececf0;
+  background: linear-gradient(180deg, #19191c, #111113); border: 1px solid rgba(255,255,255,.06);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.06), 0 6px 14px rgba(0,0,0,.28); transition: transform .15s, border-color .15s; }
+.ar-c:hover { transform: translateY(-1px); border-color: rgba(255,255,255,.12); text-decoration: none; }
+.ar-c.on { border-color: rgba(255,90,31,.55); box-shadow: inset 0 1px 0 rgba(255,255,255,.08), 0 0 0 1px rgba(255,90,31,.18), 0 8px 18px rgba(0,0,0,.35); }
+.ar-c.ended { opacity: .78; }
+.ar-t { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.ar-n { font: 600 13px Manrope, sans-serif; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ar-v { font: 700 13px Manrope, sans-serif; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ar-bar { position: relative; height: 3px; border-radius: 3px; background: rgba(255,255,255,.08); margin: 3px 0 1px; }
+.ar-bar i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 3px; background: rgba(255,255,255,.55); }
+.ar-bar i::after { content: ""; position: absolute; right: -4px; top: 50%; width: 8px; height: 8px; margin-top: -4px; border-radius: 50%; background: inherit; box-shadow: 0 0 0 2px #121214; }
+.ar-bar.acc i { background: #ff5a1f; } .ar-bar.ok i { background: #26c6a0; } .ar-bar.bad i { background: #f0464b; }
+.ar-k em { font: 600 10px Manrope, sans-serif; font-style: normal; letter-spacing: .08em; text-transform: uppercase; color: #8e8e98; }
+.ar-k .tag { font-size: 10px; }
+.ar-r { display: flex; justify-content: space-between; gap: 8px; }
+.ar-r small { font-size: 11.5px; color: #8e8e98; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ar-r small + small { color: #c9c9d1; }
+.ar-all .ar-n { font-weight: 700; }
+.ar-ended summary { cursor: pointer; list-style: none; padding: 6px 6px 4px; font: 600 11px Manrope, sans-serif; letter-spacing: .08em; text-transform: uppercase; color: #8e8e98; }
+.ar-ended summary::-webkit-details-marker { display: none; }
+.ar-ended summary small { color: #6c6c76; margin-left: 4px; }
+.ar-ended[open] { display: flex; flex-direction: column; gap: 7px; }
+.ar-manage { padding: 4px 6px 0; font-size: 12px; color: #8e8e98; }
+.ar-manage:hover { color: #fff; }
+.ar-open { position: absolute; top: 22px; left: 18px; z-index: 2; height: 30px; padding: 0 12px; border-radius: 999px; font: 600 12px Manrope, sans-serif; color: #c9c9d1;
+  background: linear-gradient(180deg, #2b2b31, #17171b); border: 1px solid rgba(255,255,255,.09); box-shadow: inset 0 1px 0 rgba(255,255,255,.13), 0 6px 14px rgba(0,0,0,.4); cursor: pointer; }
+html.ar-closed .app-body .page-head { padding-left: 110px; }
+/* the small ⌄ beside the big P&L label */
+.ar-pick { all: unset; cursor: pointer; display: inline-flex; align-items: center; gap: 5px; margin-left: 8px; padding: 3px 8px 3px 10px; border-radius: 999px;
+  font: 600 11px Manrope, sans-serif; letter-spacing: .02em; text-transform: none; color: #d6d6dc;
+  background: linear-gradient(180deg, #26262b, #161619); border: 1px solid rgba(255,255,255,.08); box-shadow: inset 0 1px 0 rgba(255,255,255,.1), 0 4px 10px rgba(0,0,0,.35); vertical-align: 1px; }
+.ar-pick:hover { color: #fff; border-color: rgba(255,255,255,.16); }
+.ar-pick svg { width: 12px; height: 12px; transition: transform .15s; }
+.ar-pick[aria-expanded="true"] svg { transform: rotate(180deg); }
+.ar-pick .ar-pn { max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ar-menu { position: fixed; z-index: 1000; width: 280px; max-height: 60vh; overflow-y: auto; padding: 6px; border-radius: 16px;
+  background: linear-gradient(180deg, rgba(30,30,35,.97), rgba(14,14,17,.97)); border: 1px solid rgba(255,255,255,.09);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.08), 0 20px 44px rgba(0,0,0,.6); backdrop-filter: blur(14px); animation: arIn .14s ease-out; }
+.ar-menu a { display: flex; justify-content: space-between; gap: 10px; padding: 9px 11px; border-radius: 10px; color: #d6d6dc; text-decoration: none; font: 600 13px Manrope, sans-serif; }
+.ar-menu a:hover { background: rgba(255,255,255,.06); color: #fff; text-decoration: none; }
+.ar-menu a.on { background: linear-gradient(180deg, #2b2b31, #1b1b20); color: #fff; box-shadow: inset 0 1px 0 rgba(255,255,255,.1); }
+.ar-menu .ar-n { font-weight: 600; } .ar-menu .ar-v { font-weight: 700; }
+@keyframes arIn { from { opacity: 0; transform: translateY(-4px); } }

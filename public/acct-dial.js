@@ -115,6 +115,7 @@
         items.forEach(function (x) { x.classList.remove('on'); }); a.classList.add('on'); on = cur; lay();
         applyMore();
         try { history.replaceState(history.state, '', href); } catch (e) {}
+        try { document.dispatchEvent(new CustomEvent('acct:switch', { detail: { href: href } })); } catch (e) {}
       }).catch(function () { if (want === href) { if (window.swapGo) window.swapGo(href); else location.href = href; } });
     }
     function go(i) {
@@ -129,6 +130,8 @@
       a.addEventListener('click', function (e) { if (i !== cur || (findEnd() && i === on)) { e.preventDefault(); go(i); } });   // a side one turns the dial first
     });
     prev.onclick = function () { go(cur - 1); }; next.onclick = function () { go(cur + 1); };
+    // the accounts rail and the hero's ⌄ menu (public/acct-rail.js) switch through the dial, so the page swaps in place
+    bar.__go = function (href) { var i = items.findIndex(function (a) { return a.getAttribute('href') === href; }); if (i < 0 || !findEnd()) return false; if (i !== on) { cur = i; lay(); page(href); load(); } return true; };
     var lock = 0;
     drum.addEventListener('wheel', function (e) {
       var d = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY; if (!d) return;
