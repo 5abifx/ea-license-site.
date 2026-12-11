@@ -874,7 +874,7 @@ module.exports = function registerJournal(app, { db, page, flash, requireUser, i
   // Trader DNA opens first. The period chip shows only where numbers depend on dates (Overview, Time, Habits).
   // With "All accounts", the account type picker (Challenge / Funded / Live / All) narrows every tab to one kind of account.
   const PERIODS = { 30: 'Last 30 days', 90: 'Last 90 days', 365: 'Last 12 months', all: 'All time' };
-  const PERIOD_TABS = ['overview', 'time', 'habits'];
+  const PERIOD_TABS = ['overview', 'markets', 'time', 'habits'];
   app.post('/journal/insights/types', requireUser, requireJournal, (req, res) => {
     const nums = new Set(db.prepare('SELECT DISTINCT account_number FROM journal_trades WHERE user_id = ?').all(req.user.id).map((r) => r.account_number));
     let n = 0;
@@ -906,7 +906,7 @@ module.exports = function registerJournal(app, { db, page, flash, requireUser, i
     const cur = (sel ? sel.cur : liveAccts[0]?.cur) || '';
     const m = (v) => money(v, cur);
     const period = Object.keys(PERIODS).includes(String(req.query.days)) ? String(req.query.days) : '90';
-    const TABS = { dna: 'Trader DNA', overview: 'Overview', story: 'Account story', time: 'Time', habits: 'Habits', prop: 'Prop firm' };
+    const TABS = { dna: 'Trader DNA', overview: 'Overview', markets: 'Markets', story: 'Account story', time: 'Time', habits: 'Habits', prop: 'Prop firm' };
     const tab = Object.keys(TABS).includes(String(req.query.tab)) ? String(req.query.tab) : 'dna';
     const usesPeriod = PERIOD_TABS.includes(tab);
     const latest = db.prepare(`SELECT MAX(close_time) AS t FROM journal_trades WHERE ${where}`).get(...args).t;
@@ -964,6 +964,11 @@ module.exports = function registerJournal(app, { db, page, flash, requireUser, i
         goal: onboard ? onboard.goalHtml(u) : '', itemCard: insightsView.itemCard,
         numsRow: A.locked ? '' : insightsView.numsRow(A.numbers, m, cur), whatif, charts: A.locked ? '' : insightsView.chartsHtml(A, m), extra: LT.insightsHtml(rows, m),
       });
+    }
+    else if (tab === 'markets') {
+      const rows = db.prepare(`SELECT id, symbol, side, net, r, open_time, close_time FROM journal_trades WHERE ${where}${since ? ' AND close_time >= ?' : ''} ORDER BY close_time`).all(...args, ...(since ? [since] : []));
+      const off = u.ny_offset ?? desk.NY_DEFAULT;
+      body = require('./markets-view').marketsHtml(desk.prepRows(rows), { money: m, cur, periodLabel: PERIODS[period], sessionOf: (t) => desk.sessionOf(t, off) });
     }
     else if (tab === 'story') {
       // Account story: real balance vs the same trades at a steady risk, where it changed, next time, getting better?

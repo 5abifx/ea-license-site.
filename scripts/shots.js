@@ -60,9 +60,10 @@ for (let d = 40; d >= 0; d--) {
   for (let k = 0; k < 3; k++) {
     const r = rnd() < 0.55 ? 1 + rnd() * 1.5 : -1, t = day.toISOString().slice(0, 10) + `T1${k}:00:00`;
     // --markets: gold, NQ and BTC trades (gold wins most, NQ loses) for the journal "By market" view
-    const mk = args.includes('--markets') ? [['XAUUSD', 0.6], ['NAS100', 0.38], ['BTCUSD', 0.5]][k] : null;
+    const mk = args.includes('--markets') ? [['XAUUSD', 0.62, 9], ['NAS100', 0.3, 16], ['BTCUSD', 0.45, 2]][k] : null;
     const rr = mk ? (rnd() < mk[1] ? 1 + rnd() * 1.5 : -1) : r;
-    ins.run(uid, '1234567', 'p' + n++, mk ? mk[0] : 'XAUUSD', k % 2 ? 'BUY' : 'SELL', 0.5, 2650, 2655, 2645, 2660, 2, t, t.replace(':00:00', ':30:00'), rr * 100, rr * 100, rr, 'USD', 'Demo');
+    const tm = mk ? day.toISOString().slice(0, 10) + `T${String(mk[2] + Math.floor(rnd() * 5)).padStart(2, '0')}:00:00` : t;
+    ins.run(uid, '1234567', 'p' + n++, mk ? mk[0] : 'XAUUSD', (mk ? rnd() < 0.5 : k % 2) ? 'BUY' : 'SELL', 0.5, 2650, 2655, 2645, 2660, 2, tm, tm.replace(':00:00', ':30:00'), rr * 100, rr * 100, rr, 'USD', 'Demo');
   }
 }
 
