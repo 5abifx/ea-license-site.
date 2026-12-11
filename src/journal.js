@@ -24,6 +24,7 @@ const AI = require('./acct-icons');
 const ACCT_GROUPS = { live: 'Live', evals: 'Evals', funded: 'Funded', futures: 'Futures', cfd: 'CFD', tester: 'Strategy tester (demo)' };
 const express = require('express');
 const { esc, fmtDate } = require('./views');
+const { rFromStop } = require('./rcalc');
 // setup tag chips (members-only): one shape and one target, any number of levels and confluences
 const tagForm = (cur) => { const have = new Set(TP.setupTags(cur)); return `<div class="tp-tags">${TP.TAGS.map(([k, l, opts, one]) => `<div class="tp-tg"><span>${l}</span><div class="tp-seg"${one ? ' data-one' : ''}>${opts.map((o) => `<label><input type="${one ? 'radio' : 'checkbox'}" name="${k}" value="${esc(o)}"${have.has(o) ? ' checked' : ''}><span>${esc(o)}</span></label>`).join('')}</div></div>`).join('')}</div>`; };
 
@@ -1233,7 +1234,7 @@ module.exports = function registerJournal(app, { db, page, flash, requireUser, i
           <div><dt>Lots</dt><dd>${t.lots ?? '-'}</dd></div>
         </dl>
       </div>
-      <script type="application/json" id="tv-data">${JSON.stringify({ candles: card.candles, entry: t.entry, exit: t.exit, sl: t.sl, tp: t.tp, side: t.side, open: t.open_time, close: t.close_time, digits: d, partials: card.partials }).replace(/</g, '\\u003c')}</script>
+      <script type="application/json" id="tv-data">${JSON.stringify({ candles: card.candles, r: t.r, entry: t.entry, exit: t.exit, sl: t.sl, tp: t.tp, side: t.side, open: t.open_time, close: t.close_time, digits: d, partials: card.partials }).replace(/</g, '\\u003c')}</script>
       <script src="/vendor/lightweight-charts.js"></script>
       <script src="/replay.js"></script>
     </section>`}
@@ -1292,7 +1293,7 @@ module.exports = function registerJournal(app, { db, page, flash, requireUser, i
   });
 
   // The trader corrects the stop-loss (e.g. moved to break-even before the EA saw it).
-  // R comes from prices: average exit vs entry, over the entry-to-stop distance.
+  // R = net result / money lost at the typed stop (src/rcalc.js), like the EA sends it.
   app.post('/journal/:id/sl', requireUser, requireJournal, (req, res) => {
     const t = getTrade(req);
     if (!t) return res.status(404).send('Not found');
@@ -1302,16 +1303,9 @@ module.exports = function registerJournal(app, { db, page, flash, requireUser, i
       flash(req, 'error', `The original stop must be ${buy ? 'below' : 'above'} the entry price ${t.entry}.`);
       return res.redirect(`/journal/${t.id}`);
     }
-    const parts = JSON.parse(t.partials || '[]').filter((p) => Number.isFinite(p.price) && Number.isFinite(p.lots));
-    const lots = Number(t.lots) || 0;
-    const partLots = parts.reduce((a, p) => a + p.lots, 0);
-    const restLots = Math.max(0, lots - partLots);
-    const avgExit = lots > 0 && t.exit !== null
-      ? (parts.reduce((a, p) => a + p.price * p.lots, 0) + t.exit * restLots) / (partLots + restLots || 1)
-      : t.exit;
-    const move = (buy ? 1 : -1) * (avgExit - t.entry);
-    const r = avgExit === null ? null : move / Math.abs(t.entry - sl);
-    const riskMoney = r && t.net !== null ? Math.abs(t.net / r) : null;
+    // same R as the Journal EA: net result (after commission and swap) / money lost at this stop
+    const R0 = rFromStop(t, sl);
+    const r = R0 ? R0.r : null, riskMoney = R0 ? R0.riskMoney : null;
     const startBal = t.balance_after !== null && t.net !== null ? t.balance_after - t.net : null;
     const riskPct = riskMoney && startBal > 0 ? (riskMoney / startBal) * 100 : null;
     db.prepare(`UPDATE journal_trades SET sl = ?, r = ?, risk_money = ?, risk_pct = ?, sl_edited = 1, updated_at = datetime('now')

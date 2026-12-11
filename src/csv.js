@@ -8,6 +8,7 @@
 const crypto = require('crypto');
 const express = require('express');
 const { esc } = require('./views');
+const { rFromStop } = require('./rcalc');
 const MANUAL = '0';   // same account as trades logged by hand (src/logtrade.js)
 
 // one CSV line -> cells (quotes, doubled quotes, commas or semicolons or tabs inside quotes)
@@ -86,9 +87,9 @@ function mapTrades(rows) {
     const entry = num(g('entry')), exit = num(g('exit')), lots = num(g('lots'));
     let sl = num(g('sl')), tp = num(g('tp'));
     if (!(sl > 0)) sl = null; if (!(tp > 0)) tp = null;
-    const dir = side === 'SELL' ? -1 : 1;
-    let r = null, risk = null;
-    if (entry > 0 && exit > 0 && sl && (entry - sl) * dir > 0) { r = ((exit - entry) * dir) / Math.abs(entry - sl); risk = r ? Math.abs(net / r) : null; }
+    // R the same way the Journal EA counts it: net (after costs) / money lost at the stop (src/rcalc.js)
+    const R0 = rFromStop({ side, entry, exit, lots, net, profit: net - commission - swap }, sl);
+    const r = R0 ? R0.r : null, risk = R0 ? R0.riskMoney : null;
     const id = 'C' + crypto.createHash('sha1').update(row.join('|')).digest('hex').slice(0, 16);
     out.push({ id, symbol, side, lots, entry, exit, sl, tp, open, close: close < open ? open : close, profit: net - commission - swap, commission, swap, net, r, risk,
       notes: g('notes').replace(/[<>]/g, '').slice(0, 500), setup: g('setup').replace(/[<>]/g, '').slice(0, 60) });
