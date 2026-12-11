@@ -1,6 +1,6 @@
 /* Study room (src/study.js, public/study.js): an open canvas like a whiteboard. Everything else floats on it as small
    glass islands: boards (top left), tools (top centre), trades / this trade (right, with a hide button), zoom (bottom left). */
-@media (min-width: 1024px) { html.sr-full .sc-col, html.sr-full .sc-tab, html.sr-full .sc-l, html.sr-full .sc-r, html.sr-full .app-foot { display: none !important; } html.sr-full body { overflow: hidden; } }
+@media (min-width: 1024px) { html.sr-full .sc-col, html.sr-full .sc-tab, html.sr-full .sc-l, html.sr-full .sc-r, html.sr-full .app-foot, html.sr-full .sc-dbar { display: none !important; } html.sr-full body { overflow: hidden; } }
 .sr-app { --ink: #08080a; --dot: #1d1d22; --gl: rgba(16,16,19,.9); --gl2: #18181c; --ln: #26262a; --tx: #f2f2f4; --mu: #8a8a94; --dm: #55555f;
   --or: #ff5a1f; --te: #26c6a0; --re: #f0464b; --hand: "Architects Daughter", Caveat, "Comic Sans MS", cursive;
   position: fixed; z-index: 3; top: 72px; left: 12px; right: 12px; bottom: 12px; border-radius: 18px; overflow: hidden; background: var(--ink); border: 1px solid rgba(255,255,255,.06);

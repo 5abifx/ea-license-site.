@@ -75,8 +75,9 @@
     return { ...s, won: Math.round(w.length / n * 100), exp: (gw - gl) / n, pf: gl ? gw / gl : gw }; });
 
   /* ---------- the trade's own MT5 candles ---------- */
-  function realChart(t, W, H) {
-    const c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d'), dg = Number.isFinite(t.digits) ? Math.min(t.digits, 5) : 2;
+  // s = pixel scale: the layout is drawn at W x H and the canvas holds W*s x H*s pixels (export uses s > 1 for sharp text)
+  function realChart(t, W, H, s = 1) {
+    const c = document.createElement('canvas'); c.width = Math.round(W * s); c.height = Math.round(H * s); const g = c.getContext('2d'); g.scale(s, s); const dg = Number.isFinite(t.digits) ? Math.min(t.digits, 5) : 2;
     g.fillStyle = '#0a0a0d'; g.fillRect(0, 0, W, H);
     const all = (t.candles || []).filter((k) => Array.isArray(k) && k.length >= 5), o = tDate(t.open), cl = tDate(t.close);
     const at = (d) => { if (!d) return -1; const ts = d / 1000; let b = 0; all.forEach((k, i) => { if (k[0] <= ts) b = i; }); return b; };
@@ -315,7 +316,7 @@
     if (D.shots.used >= D.shots.cap) return toast(`You have used all ${D.shots.cap} screenshots. Delete old ones to add more.`);
     const im = new Image(); im.onload = () => { const s = Math.min(1, 2560 / im.width, 1600 / im.height), c = document.createElement('canvas'); c.width = Math.round(im.width * s); c.height = Math.round(im.height * s); const g = c.getContext('2d'); g.fillStyle = '#000'; g.fillRect(0, 0, c.width, c.height); g.drawImage(im, 0, 0, c.width, c.height);
       const q = (k) => new Promise((ok) => c.toBlob(ok, 'image/jpeg', k)), name = (f.name && !/^image\.\w+$/.test(f.name) ? f.name.replace(/\.\w+$/, '') : 'Screenshot').slice(0, 30); toast('Saving the screenshot…');
-      q(0.88).then((b) => (b && b.size > 1200000 ? q(0.8) : b)).then((b) => (b && b.size > 1800000 ? q(0.7) : b)).then((b) => api('/journal/study/board/' + BOARD.id + '/shot?name=' + encodeURIComponent(name), b, true))
+      q(0.9).then((b) => (b && b.size > 1500000 ? q(0.85) : b)).then((b) => (b && b.size > 2400000 ? q(0.8) : b)).then((b) => api('/journal/study/board/' + BOARD.id + '/shot?name=' + encodeURIComponent(name), b, true))
         .then((j) => { D.shots.used = j.used; snap(); const [x, y] = at || center(), w = 420; const o = { id: uid(), type: 'shot', sid: j.id, name, x: Math.round(x - w / 2), y: Math.round(y - w * c.height / c.width / 2), w }; items.push(o); S.sel = o.id; renderItems(); changed(); drawer(); toast(`Saved. ${D.shots.used} of ${D.shots.cap} screenshots used.`); })
         .catch((er) => toast(er.message)); };
     im.onerror = () => toast('Could not read that picture.'); im.src = URL.createObjectURL(f); }
@@ -446,9 +447,10 @@
     const inks = shapes.filter((sh) => { const b = bb(sh); return !sel || (b[2] > box[0] && b[0] < box[2] && b[3] > box[1] && b[1] < box[3]); });
     if (!sel) inks.forEach((sh) => { const b = bb(sh), m = (+sh.width || 3) * 3 + 20; grow(b[0] - m, b[1] - m, b[2] + m, b[3] + m); });
     const pad = sel ? 0 : 40, W = box[2] - box[0] + pad * 2, Hh = box[3] - box[1] + pad * 2;
-    // scale: a picture exports at its own uploaded size (never blown up past it); the whole board at up to 3x
-    let want = 2; list.forEach((o) => { const im = o.type === 'shot' && world.querySelector(`.s-it[data-id="${o.id}"] img`); if (im && im.naturalWidth) want = Math.max(want, im.naturalWidth / (o.w - 2)); });
-    const k = Math.max(1, Math.min(want, sel ? 8 : 3, 12000 / Math.max(W, Hh), Math.sqrt((sel ? 16e6 : 20e6) / (W * Hh))));
+    // scale: every screenshot keeps its full uploaded detail (it was shrunk to a small frame before, which is what
+    // looked blurry when zoomed on Discord); trade charts and writing are redrawn sharp at 3x. Capped by browser canvas limits.
+    let want = 3; list.forEach((o) => { const im = o.type === 'shot' && world.querySelector(`.s-it[data-id="${o.id}"] img`); if (im && im.naturalWidth) want = Math.max(want, im.naturalWidth / (o.w - 2)); });
+    const k = Math.max(1, Math.min(want, 10, 16000 / Math.max(W, Hh), Math.sqrt(50e6 / (W * Hh))));
     const c = document.createElement('canvas'); c.width = Math.round(W * k); c.height = Math.round(Hh * k);
     const g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; g.fillStyle = '#08080a'; g.fillRect(0, 0, c.width, c.height);
     g.scale(k, k); g.translate(pad - box[0], pad - box[1]);
@@ -465,7 +467,7 @@
           const r = fh.querySelector('.s-r'); if (r) { g.font = '700 16px Sora, sans-serif'; g.fillStyle = r.classList.contains('neg') ? '#f0464b' : '#26c6a0'; g.textAlign = 'right'; g.fillText(r.textContent, x + o.w - 14, y + fh.offsetHeight / 2); g.textAlign = 'left'; }
           g.fillStyle = '#18181d'; g.fillRect(x, y + fh.offsetHeight - 1, o.w, 1); }
         if (media) { const my = y + media.offsetTop, mh = media.offsetHeight;
-          if (o.type === 'trade' && TD[o.tid]) g.drawImage(realChart(TD[o.tid], Math.round(o.w * k), Math.round(mh * k)), x, my, o.w, mh);
+          if (o.type === 'trade' && TD[o.tid]) g.drawImage(realChart(TD[o.tid], o.w * 2, mh * 2, k / 2), x, my, o.w, mh);
           else if (media.tagName === 'IMG' && media.complete && media.naturalWidth) g.drawImage(media, x, my, o.w, mh);
           else if (media.tagName === 'CANVAS') g.drawImage(media, x, my, o.w, mh);
           const ff = n.querySelector('.s-ff'); if (ff) { g.fillStyle = '#c9c9d0'; g.font = '11.5px Manrope, sans-serif'; g.textBaseline = 'middle'; g.fillText([...ff.children].map((e) => e.textContent).join('  ·  '), x + 14, my + mh + (h - (media.offsetTop + mh)) / 2); } }
@@ -484,9 +486,17 @@
       g.save(); g.translate(+sh.dx || 0, +sh.dy || 0); g.strokeStyle = col; g.lineWidth = w; g.lineCap = 'round'; g.lineJoin = 'round'; if (sh.dash) g.setLineDash([w * 3, w * 3]);
       paths(sh).forEach((d) => g.stroke(new Path2D(d))); g.restore(); });
     const nm = (sel && sel.type === 'shot' ? sel.name : sel && sel.type === 'trade' && TD[sel.tid] ? TD[sel.tid].symbol + '-' + TD[sel.tid].side : BOARD.name) || 'study';
-    c.toBlob((b) => { if (!b) return toast('Could not make the picture. Try a smaller part of the board.');
-      const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = 'study-' + String(nm).replace(/\W+/g, '-').toLowerCase().replace(/^-|-$/g, '') + '.png'; a.setAttribute('data-no-swap', ''); document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
-      toast(`Saved a ${c.width} × ${c.height} PNG.`); }, 'image/png'); }
+    // Discord takes files up to 10 MB (free accounts) and shows a big file only as a link: keep each export under 9.5 MB.
+    // PNG first (perfect); a near-lossless JPEG at the same size if the PNG is too big; smaller only as a last step.
+    const LIMIT = 9.5e6, blob = (cv, type, q) => new Promise((ok) => cv.toBlob(ok, type, q)), MB = (b) => (b.size / 1e6).toFixed(1) + ' MB';
+    const shrink = (src, f) => { const d = document.createElement('canvas'); d.width = Math.round(src.width * f); d.height = Math.round(src.height * f); const dg = d.getContext('2d'); dg.imageSmoothingQuality = 'high'; dg.drawImage(src, 0, 0, d.width, d.height); return d; };
+    toast('Making a sharp picture…');
+    (async () => { let cv = c, b = await blob(cv, 'image/png'), ext = 'png';
+      if (b && b.size > LIMIT) { ext = 'jpg'; b = await blob(cv, 'image/jpeg', 0.96); if (b && b.size > LIMIT) b = await blob(cv, 'image/jpeg', 0.92);
+        while (b && b.size > LIMIT && cv.width > 1600) { cv = shrink(cv, 0.85); b = await blob(cv, 'image/jpeg', 0.92); } }
+      if (!b) return toast('Could not make the picture. Try a smaller part of the board.');
+      const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = 'study-' + String(nm).replace(/\W+/g, '-').toLowerCase().replace(/^-|-$/g, '') + '.' + ext; a.setAttribute('data-no-swap', ''); document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+      toast(`Saved a sharp ${cv.width} × ${cv.height} ${ext.toUpperCase()} (${MB(b)}).`); })(); }
   $('sr-exp').onclick = () => document.fonts.ready.then(exportPng);
 
   /* ---------- boot ---------- */
