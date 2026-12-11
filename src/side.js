@@ -4,6 +4,7 @@
 // Focus is saved on the account (users.focus, small JSON) so it follows the member to every device.
 const express = require('express');
 const { analyze } = require('./insights');
+const cmeoi = require('./cmeoi');
 
 const QUOTES = [
   ['The goal is not to trade a lot. It is to trade <em>well</em>, and let the rest go.'],
@@ -133,6 +134,15 @@ module.exports = function setup(app, { db, page, requireUser, requireAdmin, esc 
           else out.watchNeed = A.need - A.have;
         } catch (e) { /* insights are optional here */ }
       }
+    }
+    // "Big money" widget (CME volume + open interest), students and admins only
+    if (u.is_admin || u.student || u.mentor_plan) {
+      try {
+        let syms = [];
+        if (req.hasJournal) syms = db.prepare("SELECT symbol FROM journal_trades WHERE user_id = ? AND close_time >= date('now', '-90 days') GROUP BY symbol ORDER BY COUNT(*) DESC LIMIT 5").all(u.id).map((r) => r.symbol);
+        const k = cmeoi.marketsFor(db, syms)[0];
+        out.cme = k ? cmeoi.widget(cmeoi.snapshot(db, k)) : null;
+      } catch (e) { out.cme = null; }
     }
     out.goalAuto = goalProgress(u, out.focus.goals, req.hasJournal);
     try { out.goalAccts = db.prepare('SELECT account_number AS n, label FROM accounts WHERE user_id = ? ORDER BY id').all(u.id).slice(0, 30); } catch (e) { out.goalAccts = []; }
