@@ -6,11 +6,13 @@
 //   node scripts/shots.js --upload clip.webm --click '[data-tq=end]' --at '#soTrim' /journal/studio   picks a file in Share Studio's own-background upload, then clicks
 //   add --full for whole-page shots instead of the first screen, --at '.css-selector' to scroll to a part first
 //   node scripts/shots.js --longnames /journal/desk           + 4 prop accounts with long broker names (account dial overlap check)
+//   node scripts/shots.js --markets /journal                   + demo trades in gold, NAS100 and BTCUSD (By market card, day market chips)
 //   node scripts/shots.js --ended /journal                     + ended prop accounts (blown, paid out, removed) with trades
 //   node scripts/shots.js --copier /copier                     + 5ABI Copier demo (Master, 2 Followers, copies)
 //   node scripts/shots.js --dayplan /journal/day /mentor/plans   + Day plan demo (plan, review, students)
 //   node scripts/shots.js --invite --public /i/DEMO2345     + invite demo (link DEMO2345 for "John", used and waiting invites)
 //   node scripts/shots.js --cot /journal/desk          + COT report demo (made-up weekly reports for gold, euro, yen, Nasdaq + drivers; EURUSD/USDJPY/NAS100 trades)
+//   node scripts/shots.js --cme /journal/desk          + CME volume/open interest demo (45 made-up days for gold, Nasdaq; Big money panel + side card)
 //   node scripts/shots.js --story '/journal/insights?tab=story&account=510039871'   + FTMO 100K that breached at +7.5R (Account story)
 //   node scripts/shots.js --dna /journal/insights?tab=dna /mentor/journey   + Trader DNA demo (test, behaviour, students)
 // Starts its own server on a throwaway database (never touches real data). Needs Playwright (preinstalled in cloud sessions).
@@ -58,7 +60,11 @@ for (let d = 40; d >= 0; d--) {
   const day = new Date(Date.now() - d * 864e5); if ([0, 6].includes(day.getDay())) continue;
   for (let k = 0; k < 3; k++) {
     const r = rnd() < 0.55 ? 1 + rnd() * 1.5 : -1, t = day.toISOString().slice(0, 10) + `T1${k}:00:00`;
-    ins.run(uid, '1234567', 'p' + n++, 'XAUUSD', k % 2 ? 'BUY' : 'SELL', 0.5, 2650, 2655, 2645, 2660, 2, t, t.replace(':00:00', ':30:00'), r * 100, r * 100, r, 'USD', 'Demo');
+    // --markets: gold, NQ and BTC trades (gold wins most, NQ loses) for the journal "By market" view
+    const mk = args.includes('--markets') ? [['XAUUSD', 0.62, 9], ['NAS100', 0.3, 16], ['BTCUSD', 0.45, 2]][k] : null;
+    const rr = mk ? (rnd() < mk[1] ? 1 + rnd() * 1.5 : -1) : r;
+    const tm = mk ? day.toISOString().slice(0, 10) + `T${String(mk[2] + Math.floor(rnd() * 5)).padStart(2, '0')}:00:00` : t;
+    ins.run(uid, '1234567', 'p' + n++, mk ? mk[0] : 'XAUUSD', (mk ? rnd() < 0.5 : k % 2) ? 'BUY' : 'SELL', 0.5, 2650, 2655, 2645, 2660, 2, tm, tm.replace(':00:00', ':30:00'), rr * 100, rr * 100, rr, 'USD', 'Demo');
   }
 }
 
@@ -134,6 +140,16 @@ if (args.includes('--cot')) {
   db.prepare("INSERT INTO cot_meta (k, v) VALUES ('fetched', ?)").run(new Date().toISOString());
   ['EURUSD', 'USDJPY', 'NAS100'].forEach((sym, j) => { for (let k = 0; k < 6 - j; k++) { const t = new Date(Date.now() - (k + 1) * 864e5).toISOString().slice(0, 10) + 'T14:00:00';
     ins.run(uid, '1234567', 'c' + n++, sym, 'BUY', 0.5, 1.1, 1.101, 1.099, 1.103, 5, t, t.replace(':00:00', ':20:00'), 50, 50, 0.5, 'USD', 'Demo'); } });
+}
+
+if (args.includes('--cme')) {   // made-up CME daily volume + open interest (gold, Nasdaq), last 45 weekdays
+  const cm = require('../src/cmeoi'); cm.init(db); let sd = 11; const rn = () => (sd = (sd * 16807) % 2147483647) / 2147483647;
+  [['GC', 3700, 200000, 400000, 30], ['NQ', 21000, 450000, 260000, 160]].forEach(([k, p0, v0, oi0, mv]) => {
+    let c = p0, oi = oi0; cm.weekdays(45).reverse().forEach((d) => {
+      const o = c; c = +(o + (rn() - 0.48) * mv * 2).toFixed(1); const h = Math.max(o, c) + rn() * mv, l = Math.min(o, c) - rn() * mv;
+      oi = Math.round(oi * (0.985 + rn() * 0.03)); cm.store(db, k, d, { o, h: +h.toFixed(1), l: +l.toFixed(1), c, vol: Math.round(v0 * (0.5 + rn() * 1.3)), oi, final: 1 });
+    });
+  });
 }
 
 if (args.includes('--longnames')) {   // real-looking long MT5 server names: the account dial must cut them, never overlap
@@ -235,6 +251,17 @@ if (args.includes('--crowd')) {
     const ended = risk > 0.75 ? 'blown' : (i % 3 ? 'passed' : 'payout');
     ins.run('demo' + i, ended, 30 + (i % 40), 2 + (i % 3), 2 + (has.includes('overtrade') ? 5 + (i % 5) : i % 3), 60 + (i % 40), 0.2, has.join(','), has[0] || '');
   }
+}
+// --rr: trade 9999 = a gold buy with a partial and commission, R as the Journal EA sends it (net / money at the stop),
+// to check the trade page chart shows the same R as the trades list (open /journal/9999)
+if (args.includes('--rr')) {
+  const t0 = Math.floor(Date.now() / 3e5) * 300 - 3600 * 6, bars = [];
+  for (let i = 0; i < 70; i++) { const o = 2648 + Math.sin(i / 6) * 2 + Math.max(0, i - 30) * 0.45; bars.push([t0 + i * 300, o, o + 1.6, o - 1.2, o + 0.5]); }
+  const iso = (s) => new Date(s * 1000).toISOString().slice(0, 19).replace('T', ' ');
+  db.prepare(`INSERT INTO journal_trades (id, user_id, account_number, position_id, symbol, side, lots, entry, exit, sl, tp, digits, open_time, close_time,
+    profit, commission, swap, net, r, risk_money, risk_pct, balance_after, currency, broker, tf, partials, candles) VALUES (9999, ?, '1234567', 'rr1', 'XAUUSD', 'BUY', 1, 2650, 2665, 2645, 2665, 2,
+    ?, ?, 1000, -7, 0, 993, 1.99, 500, 0.5, 100993, 'USD', 'Demo', 'M5', ?, ?)`)
+    .run(uid, iso(t0 + 30 * 300), iso(t0 + 62 * 300), JSON.stringify([{ time: iso(t0 + 45 * 300), price: 2655, lots: 0.5, profit: 250 }]), JSON.stringify(bars));
 }
 if (copierDemo) require('./copier-demo')(db, uid);
 if (dayDemo) require('./dayplan-demo')(db, uid);

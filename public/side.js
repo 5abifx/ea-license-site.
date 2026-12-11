@@ -143,11 +143,12 @@
     ['gallery', 'My gallery', 'Cards you saved in Share Studio'],
     ['garage', 'Garage', 'Your 3D car'],
     ['last', 'Last session', 'How your last trading day went'],
-    ['watch', 'Watch out today', 'Your repeat mistakes']
+    ['watch', 'Watch out today', 'Your repeat mistakes'],
+    ['bigmoney', 'Big money', 'CME volume and open interest (students)']
   ];
   var WN = {}; WIDGETS.forEach(function (w) { WN[w[0]] = w; });
-  var LKEY = 'scLayout', DEFP = { L: ['accounts', 'focus', 'gallery', 'sessions'], R: ['quote', 'garage', 'last', 'watch'] },
-    DEF1 = [['accounts'], ['focus', 'sessions'], ['quote', 'gallery', 'garage', 'last', 'watch']];
+  var LKEY = 'scLayout', DEFP = { L: ['accounts', 'focus', 'gallery', 'sessions'], R: ['quote', 'bigmoney', 'garage', 'last', 'watch'] },
+    DEF1 = [['accounts'], ['focus', 'sessions'], ['quote', 'bigmoney', 'gallery', 'garage', 'last', 'watch']];
   function wLoad() {
     var x = null; try { x = JSON.parse(localStorage.getItem(LKEY) || 'null'); } catch (e) {}
     x = x || {};
@@ -616,7 +617,18 @@
       ? '<div class="sc-wt"><div class="sc-lbl" style="color:#ffb08a">Your #1 repeat mistake</div><div class="sc-wt-h">' + esc(w[0].title) + '</div><p>' + esc(w[0].text) + '</p>' + (w[0].fix ? '<p class="sc-wt-fix">Today: ' + esc(w[0].fix) + '</p>' : '') + '</div>'
         + w.slice(1).map(function (m) { return '<div class="sc-mis"><span>' + esc(m.title) + (m.tag ? '<small>' + esc(m.tag) + '</small>' : '') + '</span>' + (m.cost ? '<b>' + esc(m.cost) + '</b>' : '') + '</div>'; }).join('')
       : '<p class="sc-sub" style="margin:10px 0 0">' + (D.watchNeed ? 'Log ' + D.watchNeed + ' more trades and your repeat mistakes show here.' : D.last ? 'No repeat mistakes in your last 90 days. Keep it that way.' : 'Connect your MT5 account and your repeat mistakes show here.') + '</p>') + '</div>';
+    h += bmHtml();
     return h;
+  }
+  // Big money (CME volume + open interest, src/cmeoi.js): only when the server sends it (students and admins)
+  function bmHtml() {
+    var c = D.cme; if (!c) return '';
+    var fm = function (n) { return Math.round(n).toLocaleString('en-US'); }, mx = Math.max.apply(0, c.bars.map(function (b) { return b[0]; })) || 1;
+    return '<div class="sc-card sc-bm" data-w="bigmoney"><a class="sc-bma" href="/journal/desk#bigmoney" aria-label="Open the full panel on the Desk"><div class="sc-bmh"><span class="sc-lbl">Big money · ' + esc(c.name) + '</span><span class="sc-bmr ' + esc(c.tone) + '">' + esc(c.read) + '</span></div>'
+      + '<div class="sc-bmb" aria-hidden="true">' + c.bars.map(function (b) { return '<i' + (b[1] ? ' class="o"' : '') + ' style="height:' + Math.max(4, Math.round(b[0] / mx * 100)) + '%"></i>'; }).join('') + '</div>'
+      + '<div class="sc-bml"><span>Volume</span><span>' + fm(c.vol) + ' <span class="' + (c.vs >= 0 ? 'pos' : 'neg') + '">' + (c.vs >= 0 ? '+' : '−') + Math.abs(c.vs) + '%</span></span></div>'
+      + '<div class="sc-bml"><span>Open interest</span><span>' + fm(c.oi) + ' <span class="' + (c.doi >= 0 ? 'pos' : 'neg') + '">' + (c.doi >= 0 ? '+' : '−') + fm(Math.abs(c.doi)) + '</span></span></div>'
+      + '<div class="sc-bml"><span>Last both up</span><span>' + (c.lastBoth ? esc(c.lastBoth.d) + (c.lastBoth.l != null ? ' · low ' + fm(c.lastBoth.l) : '') + ' <span class="' + (c.lastBoth.held ? 'pos' : 'neg') + '">' + (c.lastBoth.held ? 'holding' : 'broken') + '</span>' : 'None yet') + '</span></div></a></div>';
   }
   function right() {
     PARK.insertAdjacentHTML('beforeend', rightHtml());
@@ -670,7 +682,7 @@
     D = d;
     if (!touched) { F = d.focus || { fixes: [], goals: [], notes: '' }; drawFocus(); }
     var t = document.createElement('div'); t.innerHTML = rightHtml();
-    ['quote', 'last', 'watch'].forEach(function (k) {
+    ['quote', 'last', 'watch', 'bigmoney'].forEach(function (k) {
       var n = t.querySelector('[data-w="' + k + '"]'), o = document.querySelector('.sc-card[data-w="' + k + '"]');
       if (n && o) o.replaceWith(n);
     });

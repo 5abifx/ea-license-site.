@@ -561,3 +561,51 @@ html.sc-edit .sc-col > [data-w]::after { pointer-events: none !important; }
 /* 22. Account switcher (Customize > Layout): the button beside the P&L by default; the sliding strip only when picked (html.ad-on).
    Hidden by CSS only, so the strip still does the in-place account switch behind the button. */
 html:not(.ad-on) .app-body .accts.ad { display: none !important; }
+
+/* 23. Journal "By market" (src/symbol-group.js): month card rows + day panel market chips (public/calendar.js) */
+.mk-card .mk-list { display: grid; gap: 4px; margin-top: 8px; }
+.mk-row { display: grid; grid-template-columns: 18px minmax(110px, 1.2fr) minmax(60px, 2fr) 64px 110px; align-items: center; gap: 12px;
+  padding: 8px 12px; border-radius: 12px; color: inherit; text-decoration: none; border: 1px solid rgba(255,255,255,.06); background: rgba(255,255,255,.02);
+  transition: background .2s, border-color .2s, opacity .2s; }
+.mk-row:hover { background: rgba(255,255,255,.05); border-color: rgba(255,90,31,.35); }
+.mk-row.off { opacity: .42; }
+.mk-row[aria-pressed="true"] { border-color: rgba(255,90,31,.55); background: rgba(255,90,31,.07); }
+.mk-tick { width: 14px; height: 14px; border-radius: 4px; border: 1.5px solid rgba(255,255,255,.35); }
+.mk-row[aria-pressed="true"] .mk-tick { background: #ff5a1f; border-color: #ff5a1f; box-shadow: inset 0 0 0 2px #0b0b0e; }
+.mk-n { display: flex; flex-direction: column; min-width: 0; }
+.mk-n b { font-family: var(--sora, Sora, sans-serif); font-size: 14px; }
+.mk-n small { color: #9a9aa3; font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mk-bars { display: flex; align-items: center; gap: 2px; height: 38px; overflow: hidden; }
+.mk-bars i { width: 5px; border-radius: 2px; flex: none; }
+.mk-bars i.up { background: #26c6a0; align-self: flex-end; margin-bottom: 19px; }
+.mk-bars i.dn { background: #f0464b; align-self: flex-start; margin-top: 19px; }
+.mk-r, .mk-v { font-family: var(--mono); text-align: right; font-size: 13px; }
+.mk-r { color: #9a9aa3; }
+.mk-r.pos, .mk-v.pos { color: #26c6a0; } .mk-r.neg, .mk-v.neg { color: #f0464b; }
+.mk-foot { margin: 10px 2px 0; font-size: 12.5px; color: #b5b5bd; }
+.mk-foot .pos { color: #26c6a0; } .mk-foot .neg { color: #f0464b; }
+@media (max-width: 640px) {
+  .mk-row { grid-template-columns: 16px 1fr 56px 96px; gap: 8px; padding: 8px 10px; }
+  .mk-bars { display: none; }
+}
+
+.mk-chips { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 6px; margin: 8px 0 4px; }
+.mk-chip { all: unset; box-sizing: border-box; cursor: pointer; display: flex; flex-direction: column; gap: 1px; min-width: 0;
+  padding: 6px 9px; border-radius: 12px; border: 1px solid rgba(255,255,255,.12); background: rgba(255,255,255,.04); font-size: 12px; transition: opacity .2s, border-color .2s; }
+.mk-chip b { font-family: var(--sora, Sora, sans-serif); font-size: 12.5px; display: flex; align-items: center; gap: 6px; }
+.mk-chip b::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: #9a9aa3; flex: none; }
+.mk-chip.pos b::before { background: #26c6a0; } .mk-chip.neg b::before { background: #f0464b; }
+.mk-chip i { display: none; }
+.mk-chip span { font-family: var(--mono); font-weight: 700; font-size: 12px; white-space: nowrap; }
+.mk-chip.pos span { color: #26c6a0; } .mk-chip.neg span { color: #f0464b; }
+.mk-chip small { color: #9a9aa3; font-size: 10.5px; }
+.mk-chip:hover { border-color: rgba(255,90,31,.45); }
+.mk-chip[aria-pressed="false"] { opacity: .4; text-decoration: line-through; text-decoration-color: rgba(255,255,255,.4); }
+.mk-what { margin: 4px 0 6px; padding: 8px 10px; border-radius: 10px; background: rgba(255,90,31,.08); border: 1px solid rgba(255,90,31,.3); font-size: 12px; }
+.mk-what .pos { color: #26c6a0; } .mk-what .neg { color: #f0464b; }
+.mk-head { display: flex; justify-content: space-between; align-items: center; margin: 8px 0 2px; padding: 5px 8px; border-radius: 8px;
+  background: rgba(255,255,255,.04); font-size: 11.5px; color: #b5b5bd; }
+.mk-head b { font-family: var(--mono); } .mk-head b.pos { color: #26c6a0; } .mk-head b.neg { color: #f0464b; }
+.mk-grp.off { display: none; }
+.mk-what b, .mk-foot b { white-space: nowrap; }
+@media (max-width: 640px) { .mk-card > .row > span.muted { display: none; } }
