@@ -117,7 +117,7 @@
     const el = $('#apSideNote'); if (!el) return;
     const want = S.side || (screen.width >= 1920 ? 'pin' : 'slide'), w = innerWidth;
     const t = !SIDE_ANY.matches ? (matchMedia('(pointer: fine)').matches ? `This window is ${w}px wide. Side cards show from 1200px: make the window wider or zoom out (Ctrl or ⌘ and minus).` : 'Side cards are for computers. Phones and tablets keep the full page.')
-      : want === 'pin' && !SIDE_FIT.matches ? `This window is ${w}px wide, too narrow to keep cards on both sides (needs 1280px), so here they slide in from the edge. Zoom out (Ctrl or ⌘ and minus) to pin them.` : '';
+      : (want === 'pin' || want === 'one') && !SIDE_FIT.matches ? `This window is ${w}px wide, too narrow to keep cards on both sides (needs 1280px), so here they slide in from the edge. Zoom out (Ctrl or ⌘ and minus) to pin them.` : '';
     el.textContent = t; el.hidden = !t;
   }
   [SIDE_FIT, SIDE_ANY].forEach((m) => m.addEventListener && m.addEventListener('change', sideNote));

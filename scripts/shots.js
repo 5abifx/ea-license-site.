@@ -23,10 +23,12 @@ const oi = args.indexOf('--out');
 const out = oi >= 0 ? args[oi + 1] : path.join(os.tmpdir(), 'shots');
 const li = args.indexOf('--look');
 const look = li >= 0 ? args[li + 1] : '';
+const sdi = args.indexOf('--side');   // Customize > Layout side cards: pin / slide / one
+const sideL = sdi >= 0 ? args[sdi + 1] : '';
 const dnaDemo = args.includes('--dna');
 const copierDemo = args.includes('--copier');
 const dayDemo = args.includes('--dayplan');   // + Day plan demo (today's plan and review, past days, students)   // + 5ABI Copier demo (live board, planner, copy check)
-const pages = args.filter((a, i) => a.startsWith('/') && !['--out', '--look', '--upload', '--click', '--at', '--trades', '--video'].includes(args[i - 1]));
+const pages = args.filter((a, i) => a.startsWith('/') && !['--out', '--look', '--side', '--upload', '--click', '--at', '--trades', '--video'].includes(args[i - 1]));
 if (!pages.length) { console.log('usage: node scripts/shots.js [--public] [--out dir] /page [/page ...]'); process.exit(1); }
 fs.mkdirSync(out, { recursive: true });
 
@@ -41,7 +43,7 @@ const app = require('../src/server');
 const { db } = require('../src/db');
 
 const uid = db.prepare("SELECT id FROM users WHERE email = 'admin@test.com'").get().id;
-if (look) db.prepare('UPDATE users SET look = ? WHERE id = ?').run(JSON.stringify({ bg: look }), uid);
+if (look || sideL) db.prepare('UPDATE users SET look = ? WHERE id = ?').run(JSON.stringify({ ...(look ? { bg: look } : {}), ...(sideL ? { side: sideL } : {}) }), uid);
 // clean shots: an MT5 account for the demo trades, no welcome screen or tour on top
 db.prepare("INSERT INTO accounts (user_id, account_number, label) VALUES (?, '1234567', 'Demo')").run(uid);
 for (const sql of ["UPDATE users SET intro_welcome = 0, intro_reveal = 'never' WHERE id = ?", "UPDATE users SET tour = 'done' WHERE id = ?", "UPDATE users SET whatsnew_seen = '2999-01-01' WHERE id = ?"]) {
@@ -342,7 +344,7 @@ const server = app.listen(0, async () => {
         const m = await p.evaluate(() => {
           const res = {};
           const body = document.querySelector('.app-main > .app-body') || document.querySelector('main');
-          if (body) { const b = body.getBoundingClientRect(); res.left = Math.round(b.left); res.right = Math.round(innerWidth - b.right); }
+          if (body) { const b = body.getBoundingClientRect(), pg = document.documentElement.classList.contains('sc-one') && document.querySelector('.sc-pgr'); res.left = Math.round(b.left - (pg ? pg.getBoundingClientRect().right : 0)); res.right = Math.round(innerWidth - b.right); }
           res.sideways = document.documentElement.scrollWidth > innerWidth + 1;
           res.icons = [...document.querySelectorAll('.tb-round, .menu-btn')].filter((e) => e.offsetParent && e.querySelector('i, svg')).map((btn) => {
             const bb = btn.getBoundingClientRect(), is = [...btn.querySelectorAll(':scope > i, :scope > svg')].map((i) => i.getBoundingClientRect());

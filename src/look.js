@@ -7,7 +7,7 @@ const express = require('express');
 const BG = new Set(['none', 'colour', 'grad', 'upload', 'ember', 'rivers', 'heat', 'grid', 'aurora', 'candles', 'gold', 'lagoon', 'porcelain',
   'ph-hyper', 'ph-gt', 'ph-chromecar', 'ph-coupe', 'ph-nightrun', 'ph-katana', 'ph-rivers', 'ph-ridge', 'ph-chrome', 'ph-still']);
 const CAR = new Set(['hyper', 'gwagon']);
-const SIDE = new Set(['pin', 'slide']);
+const SIDE = new Set(['pin', 'slide', 'one']);
 const PAINT = new Set(['original', 'obsidian', 'matte', 'ember', 'chrome', 'teal', 'royal', 'gold']);
 const PANEL = new Set(['auto', 'midnight', 'onyx', 'graphite']);
 const HEX = /^#[0-9a-f]{6}$/i;
@@ -167,6 +167,7 @@ module.exports = function setup(app, { db, page, requireUser }) {
       <div class="ap-opts" id="apSide">
         <button type="button" class="ap-opt" data-v="pin"><b>Cards on sides</b><small>Focus, gallery, quote and garage stay beside the page</small></button>
         <button type="button" class="ap-opt" data-v="slide"><b>Full width</b><small>Cards hide and slide in when the mouse touches the edge</small></button>
+        <button type="button" class="ap-opt" data-v="one"><b>One column</b><small>One column on the left with pages you swipe: accounts, today, quote and garage</small></button>
       </div>
       <p class="ap-hint" id="apSideNote" hidden></p>
       <div class="ap-sub">Page bar <small>The floating Desk · Journal · Insights · My tools bar at the bottom, computer only, on this device</small></div>
