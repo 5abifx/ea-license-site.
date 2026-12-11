@@ -420,3 +420,21 @@ html.has-rail .app-body .accts.ad + .pc, html.ar-closed .app-body .accts.ad + .p
 .yd-f b.pos { color: #2ee6a6; } .yd-f b.neg { color: #ff5a57; }
 .yd-f small { font-size: 11px; color: #6c6c76; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 @media (max-width: 700px) { .yd-f { grid-template-columns: repeat(2, minmax(0, 1fr)); } .yd-tr { gap: 2px; height: 34px; } .yd-win em { display: none; } }
+
+/* 17. Accounts column: groups (Live, Evals, Funded, Futures, CFD, Strategy tester) and drag to re-order (public/acct-order.js) */
+.ar-g { display: flex; flex-direction: column; gap: 7px; }
+.ar-gl { display: flex; flex-direction: column; gap: 7px; }
+.ar-g.ar-g0 { display: none; }
+html.ar-dragging .ar-g.ar-g0 { display: flex; }
+html.ar-dragging .ar-g.ar-g0 .ar-gl { min-height: 44px; border: 1.5px dashed rgba(255,255,255,.14); border-radius: 14px; }
+.ar-gh { all: unset; box-sizing: border-box; cursor: pointer; display: flex; align-items: center; gap: 8px; width: 100%; padding: 8px 6px 2px; }
+.ar-gh span { font: 600 11px Manrope, sans-serif; letter-spacing: .08em; text-transform: uppercase; color: var(--pz-mute, #8e8e98); }
+.ar-gh small { min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; display: grid; place-items: center; background: rgba(255,255,255,.06); color: #b8b8c0; font: 600 10.5px Manrope, sans-serif; }
+.ar-gh svg { margin-left: auto; width: 14px; height: 14px; fill: none; stroke: #6c6c76; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; transition: transform .15s; }
+.ar-gh:hover span, .ar-gh:hover svg { color: #fff; stroke: #fff; }
+.ar-g.fold .ar-gl { display: none; }
+.ar-g.fold .ar-gh svg { transform: rotate(-90deg); }
+.ar-cw[draggable="true"] { cursor: grab; }
+.ar-cw.ar-drag { opacity: .35; }
+.ar-ph { border-radius: 14px; border: 1.5px dashed var(--accent, #ff5a1f); background: rgba(255,90,31,.06); }
+html.ar-dragging .ar-g .ar-gl { min-height: 24px; }

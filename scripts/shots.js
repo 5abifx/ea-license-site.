@@ -138,7 +138,7 @@ if (args.includes('--longnames')) {   // real-looking long MT5 server names: the
   [['14379412', 'FundedNext-Server 2'], ['37198804', 'VantageMarkets-Live 13'], ['29451177', 'VantageMarkets-Live 21'], ['55102938', 'ICMarketsSC-MT5-4 Live']].forEach(([num, br], j) => {
     db.prepare("INSERT INTO accounts (user_id, account_number, label) VALUES (?, ?, 'Prop')").run(uid, num);
     if (j < 2) db.prepare('UPDATE accounts SET prop_daily = 5, prop_max = 10, prop_target = 8, prop_start = ?, prop_firm = ?, prop_consistency = ? WHERE user_id = ? AND account_number = ?').run(j ? 50000 : 10000, j ? '' : 'fundednext', j ? 40 : null, uid, num);
-    db.prepare('INSERT OR REPLACE INTO journal_acct_meta (user_id, account_number, nick, icon) VALUES (?, ?, ?, ?)').run(uid, num, ['FundedNext 10K', 'Vantage 50K challenge', '', 'Swing account'][j], ['fundednext', 'crown', '', 'mountain'][j]);
+    db.prepare('INSERT OR REPLACE INTO journal_acct_meta (user_id, account_number, nick, icon, grp) VALUES (?, ?, ?, ?, ?)').run(uid, num, ['FundedNext 10K', 'Vantage 50K challenge', '', 'Swing account'][j], ['fundednext', 'crown', '', 'mountain'][j], ['funded', 'evals', 'cfd', 'live'][j]);
     for (let k = 0; k < 5; k++) { const t = new Date(Date.now() - (k + 1) * 864e5).toISOString().slice(0, 10) + 'T14:00:00', r = (k + j) % 3 ? 1.2 : -1;
       ins.run(uid, num, 'L' + n++, 'XAUUSD', 'BUY', 0.5, 2650, 2655, 2645, 2660, 2, t, t.replace(':00:00', ':30:00'), r * 90, r * 90, r, 'USD', br); }
   });

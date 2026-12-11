@@ -19,6 +19,8 @@ const LT = require('./logtrade');
 const RV = require('./review-view');
 const TR = require('./trade-rows');
 const AI = require('./acct-icons');
+// accounts column groups (journal_acct_meta.grp); the trader drags cards between them or picks one in the edit panel
+const ACCT_GROUPS = { live: 'Live', evals: 'Evals', funded: 'Funded', futures: 'Futures', cfd: 'CFD', tester: 'Strategy tester (demo)' };
 const express = require('express');
 const { esc, fmtDate } = require('./views');
 // setup tag chips (members-only): one shape and one target, any number of levels and confluences
@@ -196,14 +198,18 @@ module.exports = function registerJournal(app, { db, page, flash, requireUser, i
     const accts = db.prepare(`SELECT account_number, COUNT(*) AS n, SUM(net) AS net, SUM(CASE WHEN net > 0 THEN 1 ELSE 0 END) AS w, MAX(broker) AS broker, MAX(currency) AS cur,
         MAX(CASE WHEN manual = 1 THEN '' ELSE platform END) AS platform, MIN(close_time) AS first_t, MAX(close_time) AS last_t
         FROM journal_trades WHERE user_id = ? GROUP BY account_number ORDER BY MAX(close_time) DESC`).all(u.id);
-    const meta = Object.fromEntries(db.prepare('SELECT account_number, nick, icon FROM journal_acct_meta WHERE user_id = ?').all(u.id).map((m) => [m.account_number, m]));
+    const meta = Object.fromEntries(db.prepare('SELECT account_number, nick, icon, grp, pos FROM journal_acct_meta WHERE user_id = ?').all(u.id).map((m) => [m.account_number, m]));
     accts.forEach((a) => {
       a.nick = meta[a.account_number]?.nick || ''; a.icon = meta[a.account_number]?.icon || '';
+      a.grp = ACCT_GROUPS[meta[a.account_number]?.grp] ? meta[a.account_number].grp : ''; a.pos = meta[a.account_number]?.pos ?? null;
       a.removed = !live.has(a.account_number); a.hidden = hidden.has(a.account_number);
       a.status = STATUS[st[a.account_number]] && st[a.account_number] !== 'ended' ? st[a.account_number] : a.removed ? 'ended' : 'active';
       if (a.account_number === LT.MANUAL) a.status = 'active';
       a.ended = a.status !== 'active';
     });
+    // the trader's own order (dragged in the accounts column) first; accounts never placed keep "last traded first" after them
+    accts.forEach((a, i) => { a._i = i; });
+    accts.sort((x, y) => (x.pos ?? 1e9) - (y.pos ?? 1e9) || x._i - y._i);
     const shown = accts.filter((a) => !a.hidden);
     const activeAccts = shown.filter((a) => !a.ended), removedAccts = shown.filter((a) => a.ended);
     const liveAccts = [...activeAccts, ...removedAccts];
@@ -221,6 +227,13 @@ module.exports = function registerJournal(app, { db, page, flash, requireUser, i
   // small line under it: prop rules -> target progress + room left today; else win rate + last trade. The dial
   // (.accts) stays in the page for phones and does the in-place switch; the rail and the hero's ⌄ menu ask it to.
   const railDay = (t) => (t ? new Date(t.slice(0, 10) + 'T00:00:00Z').toLocaleDateString('en-US', { day: 'numeric', month: 'short', timeZone: 'UTC' }) : '');
+  // accounts column: cards without a group first, then one section per group (empty groups only show while dragging)
+  const groupsHtml = (list, card) => {
+    const by = { '': [] }; Object.keys(ACCT_GROUPS).forEach((k) => { by[k] = []; });
+    list.forEach((a) => by[a.grp || ''].push(a));
+    const sec = (k) => `<section class="ar-g${by[k].length ? '' : ' ar-g0'}" data-g="${k}">${k ? `<button type="button" class="ar-gh" aria-expanded="true"><span>${esc(ACCT_GROUPS[k])}</span><small>${by[k].length}</small><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>` : ''}<div class="ar-gl">${by[k].map(card).join('')}</div></section>`;
+    return sec('') + Object.keys(ACCT_GROUPS).map(sec).join('');
+  };
   const railHtml = (req, base, qs, { liveAccts, activeAccts, removedAccts, sel }, cur, allNet, allN, openHidden) => {
     if (!liveAccts.length) return '';
     const u = req.user, today = desk.serverToday(u.ny_offset ?? desk.NY_DEFAULT);
@@ -275,9 +288,9 @@ module.exports = function registerJournal(app, { db, page, flash, requireUser, i
         body = `${spark(rows.map((t) => Number(t.net) || 0))}<span class="ar-r"><small>${firmName ? esc(firmName) + ' · ' : ''}${Math.round(wr * 100)}% win · ${a.n} trades</small><small>${railDay(a.last_t)}</small></span>`;
       }
       const on = sel === a || (!sel && liveAccts.length === 1);
-      const ed = { acct: a.account_number, nick: a.nick, icon: a.icon, live: isLive ? 1 : 0, firm: L.firm || '', start: L.start || '', target: L.target || '', daily: L.daily || '', max: L.max || '', cons: L.consistency || '',
+      const ed = { acct: a.account_number, nick: a.nick, icon: a.icon, grp: a.grp, live: isLive ? 1 : 0, firm: L.firm || '', start: L.start || '', target: L.target || '', daily: L.daily || '', max: L.max || '', cons: L.consistency || '',
         name: a.account_number === LT.MANUAL ? 'Manual trades' : `${a.broker || 'Account'} · ${a.account_number}` };
-      return `<div class="ar-cw"><a class="ar-c${on ? ' on' : ''}${a.ended ? ' ended' : ''}" href="${base}${qs({ account: a.account_number })}">
+      return `<div class="ar-cw"${a.ended ? '' : ` draggable="true" data-num="${esc(a.account_number)}"`}><a draggable="false" class="ar-c${on ? ' on' : ''}${a.ended ? ' ended' : ''}" href="${base}${qs({ account: a.account_number })}">
         <span class="ar-t">${icon}<b class="ar-n">${acctLabel(a)}</b><b class="ar-v ${cls(a.net)}">${short(a.net, a.cur)}</b></span>
         ${a.ended ? `<span class="ar-k">${statusTag(a)}</span>` : ''}${body}</a>
         <button type="button" class="ar-ed" data-ed="${esc(JSON.stringify(ed))}" aria-label="Edit name, icon and rules" title="Edit name, icon and rules"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m13.5 6.5 4 4"/></svg></button></div>`;
@@ -288,12 +301,13 @@ module.exports = function registerJournal(app, { db, page, flash, requireUser, i
     const firms = Object.entries(desk.FIRMS).map(([k, f]) => `<option value="${k}" data-daily="${f.daily}" data-max="${f.max}" data-target="${f.target}">${esc(f.name)}</option>`).join('');
     return `<aside class="acct-rail" aria-label="Your accounts" hidden><div class="ar-in">
       <div class="ar-h"><span>Accounts</span><small>${activeAccts.length} open${removedAccts.length ? ` · ${removedAccts.length} ended` : ''}</small><button type="button" class="ar-x" aria-label="Hide the accounts column" title="Hide this column">«</button></div>
-      <div class="ar-list">${all}${activeAccts.map(card).join('')}
+      <div class="ar-list">${all}${groupsHtml(activeAccts, card)}
       ${removedAccts.length ? `<details class="ar-ended"${sel && sel.ended ? ' open' : ''}><summary>Ended accounts <small>${removedAccts.length}</small></summary>${removedAccts.map(card).join('')}</details>` : ''}
       <a class="ar-manage" href="/journal/accounts"><span class="ai" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="13" rx="3"/><path d="M3 10h18M16 14.5h2"/></svg></span><span class="am-t"><b>Prop accounts</b><small>Fees, payouts and results</small></span><svg class="am-c" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></a></div></div>
       <template class="ar-edit-t"><form class="ar-edit" role="dialog" aria-label="Edit account">
         <div class="are-h"><b>Edit account</b><small class="are-sub"></small><button type="button" class="are-x" aria-label="Close">×</button></div>
         <label class="are-f"><span>Name</span><input name="nick" maxlength="40" placeholder="e.g. FTMO 100K #2" autocomplete="off"></label>
+        <label class="are-f w"><span>Group</span><select name="grp"><option value="">No group</option>${Object.entries(ACCT_GROUPS).map(([k, g]) => `<option value="${k}">${esc(g)}</option>`).join('')}</select></label>
         <div class="are-f"><span>Icon</span>${AI.picker('')}</div>
         <fieldset class="are-rules"><legend>Prop firm rules <small>(leave empty for a live account)</small></legend>
           <label class="are-f w"><span>Firm preset</span><select name="firm"><option value="">Custom (type your own)</option>${firms}</select></label>
@@ -305,7 +319,7 @@ module.exports = function registerJournal(app, { db, page, flash, requireUser, i
         </fieldset>
         <p class="are-no small muted" hidden>This account is off My Tools, so its rules can't change. Name and icon still can.</p>
         <div class="are-b"><button type="button" class="secondary are-c">Cancel</button><button type="submit">Save</button></div>
-      </form></template></aside><script src="/acct-rail.js"></script>`;
+      </form></template></aside><script src="/acct-rail.js"></script><script src="/acct-order.js"></script>`;
   };
 
   // account tabs (journal and insights pages) + the status / hide bar of the picked account
@@ -755,7 +769,8 @@ module.exports = function registerJournal(app, { db, page, flash, requireUser, i
     const num = cleanAccount(req.params.num), b = req.body || {};
     if (!num || !db.prepare('SELECT 1 FROM journal_trades WHERE user_id = ? AND account_number = ? LIMIT 1').get(req.user.id, num)) return res.status(404).json({ ok: false, error: 'Account not found.' });
     const nick = String(b.nick || '').replace(/[\u0000-\u001f]/g, '').trim().slice(0, 40), icon = AI.ok(String(b.icon || '')) ? String(b.icon) : '';
-    db.prepare('INSERT INTO journal_acct_meta (user_id, account_number, nick, icon) VALUES (?, ?, ?, ?) ON CONFLICT(user_id, account_number) DO UPDATE SET nick = excluded.nick, icon = excluded.icon').run(req.user.id, num, nick, icon);
+    const grp = ACCT_GROUPS[b.grp] ? String(b.grp) : '';
+    db.prepare('INSERT INTO journal_acct_meta (user_id, account_number, nick, icon, grp) VALUES (?, ?, ?, ?, ?) ON CONFLICT(user_id, account_number) DO UPDATE SET nick = excluded.nick, icon = excluded.icon, grp = excluded.grp').run(req.user.id, num, nick, icon, grp);
     const acc = db.prepare('SELECT id FROM accounts WHERE user_id = ? AND account_number = ?').get(req.user.id, num);
     if (acc && b.rules) {
       const p = (v, max) => { const x = Number(String(v ?? '').replace(',', '.').replace('%', '').trim()); return String(v ?? '').trim() && Number.isFinite(x) && x > 0 && x <= max ? x : null; };
@@ -763,6 +778,18 @@ module.exports = function registerJournal(app, { db, page, flash, requireUser, i
       db.prepare('UPDATE accounts SET prop_daily = ?, prop_max = ?, prop_target = ?, prop_start = ?, prop_consistency = ?, prop_firm = ? WHERE id = ?')
         .run(p(b.daily, 100), p(b.max, 100), p(b.target, 1000), p(b.start, 1e9), p(b.cons, 100), firm, acc.id);
     }
+    res.json({ ok: true });
+  });
+
+  // the accounts column's drag and drop: new order + group of the open accounts ({ order: [{ num, grp }] }, top to bottom)
+  app.post('/journal/accounts/order', requireUser, requireJournal, express.json(), (req, res) => {
+    const list = Array.isArray(req.body?.order) ? req.body.order.slice(0, 500) : [];
+    const has = new Set(db.prepare('SELECT DISTINCT account_number FROM journal_trades WHERE user_id = ?').all(req.user.id).map((r) => r.account_number));
+    const up = db.prepare('INSERT INTO journal_acct_meta (user_id, account_number, grp, pos) VALUES (?, ?, ?, ?) ON CONFLICT(user_id, account_number) DO UPDATE SET grp = excluded.grp, pos = excluded.pos');
+    db.transaction(() => list.forEach((x, i) => {
+      const num = cleanAccount(x && x.num); if (!num || !has.has(num)) return;
+      up.run(req.user.id, num, ACCT_GROUPS[x.grp] ? String(x.grp) : '', i);
+    }))();
     res.json({ ok: true });
   });
 

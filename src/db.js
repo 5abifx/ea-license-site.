@@ -108,6 +108,9 @@ db.exec(`CREATE TABLE IF NOT EXISTS journal_acct_meta (
   icon           TEXT NOT NULL DEFAULT '',
   PRIMARY KEY (user_id, account_number)
 )`);
+{ const mc = db.prepare('PRAGMA table_info(journal_acct_meta)').all().map((c) => c.name);
+  if (!mc.includes('grp')) db.exec("ALTER TABLE journal_acct_meta ADD COLUMN grp TEXT NOT NULL DEFAULT ''");   // accounts column group (src/journal.js ACCT_GROUPS)
+  if (!mc.includes('pos')) db.exec('ALTER TABLE journal_acct_meta ADD COLUMN pos INTEGER'); }                    // order the trader dragged the cards into
 // hours between New York time and the trader's MT5 server clock (most prop servers: NY + 7)
 if (!db.prepare('PRAGMA table_info(users)').all().some((c) => c.name === 'ny_offset')) db.exec('ALTER TABLE users ADD COLUMN ny_offset INTEGER NOT NULL DEFAULT 7');
 
