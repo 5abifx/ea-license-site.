@@ -89,7 +89,9 @@
   }
 
   /* tabs (same as Share Studio); last tab remembered on this device */
-  const showTab = (t) => { $$('.ap-tabs [data-tab]').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.tab === t))); $$('.ap-body [data-pane]').forEach((p) => { p.hidden = p.dataset.pane !== t; }); try { localStorage.setItem('apTab', t); } catch (e) {} };
+  const showTab = (t) => { $$('.ap-tabs [data-tab]').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.tab === t))); $$('.ap-body [data-pane]').forEach((p) => { p.hidden = p.dataset.pane !== t; }); try { localStorage.setItem('apTab', t); } catch (e) {} wPlace(t); };
+  // Layout tab: the widgets map takes the preview's place, so the big area on the left shows the layout being changed
+  function wPlace(t) { const box = $('#apWbox'), prev = $('.ap-prev'), slot = $('#apWslot'), intro = $('.ap-intro'); if (!box || !prev || !slot) return; const lay = t === 'lay'; document.querySelector('.ap').classList.toggle('ap-lay', lay); if (lay) { if (box.parentNode !== prev) (intro ? intro.after(box) : prev.prepend(box)); } else if (box.parentNode !== slot) slot.appendChild(box); }
   $$('.ap-tabs [data-tab]').forEach((b) => { b.onclick = () => showTab(b.dataset.tab); });
   try { const t = location.hash.slice(1) || localStorage.getItem('apTab'); if (t && document.querySelector('.ap-body [data-pane="' + t + '"]')) showTab(t); } catch (e) {}
 
@@ -122,7 +124,81 @@
     el.textContent = t; el.hidden = !t;
   }
   [SIDE_FIT, SIDE_ANY].forEach((m) => m.addEventListener && m.addEventListener('change', sideNote));
+  // ---- widgets map (Layout tab): the same layout as the side columns (public/side.js window.scWidgets) ----
+  const escH = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const sideNow = () => S.side || (screen.width >= 1920 ? 'one' : 'slide');
+  let wDragId = null, wMenu = null;
+  function wCols() { const st = window.scWidgets.state(); return sideNow() === 'one' ? st.one.map((p) => p.slice()) : [st.pin.L.slice(), st.pin.R.slice()]; }
+  function wPut(cols) { window.scWidgets.set(sideNow() === 'one' ? 'one' : 'pin', cols); }
+  function wMove(id, c, before) {
+    const cols = wCols().map((p) => p.filter((x) => x !== id));
+    const k = before ? cols[c].indexOf(before) : -1;
+    if (k >= 0) cols[c].splice(k, 0, id); else cols[c].push(id);
+    wPut(cols);
+  }
+  function wmap() {
+    const box = $('#apWmap'); if (!box) return;
+    const api = window.scWidgets;
+    $$('.ap-wbtns button').forEach((b) => { b.disabled = !api; });
+    if (!api) { box.innerHTML = '<p class="ap-hint">Widgets are for computers. Open this page on your computer to place them.</p>'; return; }
+    const names = Object.fromEntries(api.list.map((w) => [w[0], w])), one = sideNow() === 'one', cols = wCols(), placed = new Set(cols.flat());
+    const col = (ids, i, label) => `<div class="ap-wc" data-c="${i}"><div class="ap-wcl">${label}</div>`
+      + ids.map((id) => `<span class="ap-wchip" draggable="true" data-id="${id}"><span>${escH(names[id][1])}</span><button type="button" class="ap-wrm" aria-label="Take ${escH(names[id][1])} off">×</button></span>`).join('')
+      + `<button type="button" class="ap-wplus" data-c="${i}">+ Add</button></div>`;
+    const page = '<div class="ap-wpage"><span>Your page</span></div>';
+    let h;
+    if (one) {
+      const pgs = `<div class="ap-wpg">${cols.map((ids, i) => col(ids, i, 'Page ' + (i + 1))).join('')}${cols.length < 6 ? '<button type="button" class="ap-wnew">+ Page</button>' : ''}</div>`;
+      h = S.oneR ? page + pgs : pgs + page;
+    } else {
+      const sl = sideNow() === 'slide' ? ' · slides in' : '';
+      h = col(cols[0], 0, 'Left' + sl) + page + col(cols[1], 1, 'Right' + sl);
+    }
+    const off = api.list.map((w) => w[0]).filter((id) => !placed.has(id));
+    box.className = 'ap-wmap ap-wmap-' + (one ? 'one' : 'two');
+    box.innerHTML = `<div class="ap-wrow">${h}</div><div class="ap-woff"><span>${off.length ? 'Not on screen' : 'Every widget is on screen'}</span>`
+      + off.map((id) => `<button type="button" class="ap-wofc" draggable="true" data-id="${id}">+ ${escH(names[id][1])}</button>`).join('') + '</div>';
+  }
+  function wMenuClose() { if (wMenu) { wMenu.remove(); wMenu = null; } }
+  const wBox = $('#apWmap');
+  if (wBox) {
+    wBox.addEventListener('click', (e) => {
+      const api = window.scWidgets; if (!api) return;
+      const rm = e.target.closest('.ap-wrm');
+      if (rm) { const id = rm.parentNode.dataset.id; wPut(wCols().map((p) => p.filter((x) => x !== id))); return; }
+      if (e.target.closest('.ap-wnew')) { const c = wCols(); c.push([]); wPut(c); return; }
+      const of = e.target.closest('.ap-wofc');
+      if (of) { const c = wCols(); let k = 0; c.forEach((p, i) => { if (p.length < c[k].length) k = i; }); wMove(of.dataset.id, k); return; }
+      const pl = e.target.closest('.ap-wplus');
+      if (pl) {
+        const open = wMenu && wMenu.dataset.c === pl.dataset.c; wMenuClose(); if (open) return;
+        const c = +pl.dataset.c, here = wCols()[c] || [];
+        wMenu = document.createElement('div'); wMenu.className = 'ap-wmenu'; wMenu.dataset.c = c;
+        wMenu.innerHTML = api.list.filter((w) => here.indexOf(w[0]) < 0).map((w) => `<button type="button" data-id="${w[0]}"><b>${escH(w[1])}</b><small>${escH(w[2])}</small></button>`).join('') || '<p>Every widget is already here.</p>';
+        pl.after(wMenu);
+        return;
+      }
+      const mb = e.target.closest('.ap-wmenu button[data-id]');
+      if (mb) { const c = +mb.parentNode.dataset.c; wMenuClose(); wMove(mb.dataset.id, c); }
+    });
+    wBox.addEventListener('dragstart', (e) => { const c = e.target.closest('[data-id]'); if (!c) return; wDragId = c.dataset.id; try { e.dataTransfer.setData('text/plain', wDragId); e.dataTransfer.effectAllowed = 'move'; } catch (x) {} c.classList.add('ap-wdrag'); });
+    wBox.addEventListener('dragover', (e) => { if (!wDragId) return; const c = e.target.closest('.ap-wc'); if (!c) return; e.preventDefault(); $$('.ap-wc').forEach((x) => x.classList.toggle('on', x === c)); });
+    wBox.addEventListener('drop', (e) => {
+      if (!wDragId) return; const c = e.target.closest('.ap-wc'); if (!c) return; e.preventDefault();
+      const chips = [...c.querySelectorAll('.ap-wchip')].filter((x) => x.dataset.id !== wDragId);
+      const before = chips.find((x) => { const r = x.getBoundingClientRect(); return e.clientY < r.top + r.height / 2; });
+      const id = wDragId; wDragId = null; wMove(id, +c.dataset.c, before && before.dataset.id);
+    });
+    wBox.addEventListener('dragend', () => { wDragId = null; $$('.ap-wc, .ap-wchip, .ap-wofc').forEach((x) => x.classList.toggle('on', false) || x.classList.toggle('ap-wdrag', false)); });
+    document.addEventListener('click', (e) => { if (wMenu && !e.target.closest('.ap-wmenu, .ap-wplus')) wMenuClose(); });
+    addEventListener('sc:layout', () => { if (!wDragId) wmap(); });
+    addEventListener('side:ready', wmap);
+    const ed = $('#apWedit'); if (ed) ed.onclick = () => { if (window.scWidgets) { window.scWidgets.edit(); scrollTo({ top: 0, behavior: 'smooth' }); } };
+    const rs = $('#apWreset'); if (rs) rs.onclick = () => { if (window.scWidgets) window.scWidgets.reset(); };
+  }
+
   function sync() {
+    wmap();
     syncPL();
     $$('.ap-tile[data-bg]').forEach((b) => b.classList.toggle('on', b.dataset.bg === S.bg));
     $$('#apPanel button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.v === S.panel));

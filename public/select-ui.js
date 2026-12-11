@@ -42,12 +42,13 @@
       else if (e.key === 'Escape' || e.key === 'Tab') { closeAll(); b.focus(); }
     });
   }
-  function scan(root) { (root.querySelectorAll ? root.querySelectorAll('.app-body select') : []).forEach(enhance); }
+  const AREA = '.app-body, .acct-rail, .sc-col, .sc-pgr, .ar-edit-bg';   // the accounts card can sit in the side cards column, outside .app-body
+  function scan(root) { (root.querySelectorAll ? root.querySelectorAll('.app-body select, .acct-rail select, .sc-col select, .sc-pgr select, .ar-edit-bg select') : []).forEach(enhance); }
   document.addEventListener('click', () => closeAll());
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeAll(); });
   function start() {
     scan(document);
-    new MutationObserver((ms) => ms.forEach((m) => m.addedNodes.forEach((n) => { if (n.nodeType !== 1) return; if (n.tagName === 'SELECT' && n.closest('.app-body')) enhance(n); else scan(n); }))).observe(document.body, { childList: true, subtree: true });
+    new MutationObserver((ms) => ms.forEach((m) => m.addedNodes.forEach((n) => { if (n.nodeType !== 1) return; if (n.tagName === 'SELECT' && n.closest(AREA)) enhance(n); else scan(n); }))).observe(document.body, { childList: true, subtree: true });
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
 })();

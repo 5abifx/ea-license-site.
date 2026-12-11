@@ -28,7 +28,7 @@ const sideL = sdi >= 0 ? args[sdi + 1] : '';
 const dnaDemo = args.includes('--dna');
 const copierDemo = args.includes('--copier');
 const dayDemo = args.includes('--dayplan');   // + Day plan demo (today's plan and review, past days, students)   // + 5ABI Copier demo (live board, planner, copy check)
-const pages = args.filter((a, i) => a.startsWith('/') && !['--out', '--look', '--side', '--upload', '--click', '--at', '--trades', '--video'].includes(args[i - 1]));
+const pages = args.filter((a, i) => a.startsWith('/') && !['--out', '--look', '--side', '--upload', '--click', '--at', '--trades', '--video', '--js'].includes(args[i - 1]));
 if (!pages.length) { console.log('usage: node scripts/shots.js [--public] [--out dir] /page [/page ...]'); process.exit(1); }
 fs.mkdirSync(out, { recursive: true });
 
@@ -339,12 +339,18 @@ const server = app.listen(0, async () => {
         await p.waitForTimeout(1500);   // loaders and rise-in animations
         const up = args.indexOf('--upload');   // --upload <file>: a file in the page's own-background picker (Share Studio)
         if (up >= 0) { await p.setInputFiles('#own', args[up + 1]); await p.waitForTimeout(2500); }
-        const ck = args.indexOf('--click');   // --click <css selector>: click it once before the shot
-        if (ck >= 0) { await p.click(args[ck + 1]).catch(() => {}); await p.waitForTimeout(1500); }
+        // --click <css selector>: click it before the shot (give it more than once to click in order); --js <code>: run it in the page after
+        for (let i = 0; i < args.length; i++) {
+          if (args[i] === '--click') { await p.click(args[i + 1], { force: true }).catch((e) => console.log('click failed', args[i + 1], e.message.split('\n')[0])); await p.waitForTimeout(900); }
+          if (args[i] === '--js') { const r = await p.evaluate(args[i + 1]).catch((e) => 'js error ' + e.message); if (r != null) console.log('js:', JSON.stringify(r)); await p.waitForTimeout(700); }
+        }
         const m = await p.evaluate(() => {
           const res = {};
           const body = document.querySelector('.app-main > .app-body') || document.querySelector('main');
-          if (body) { const b = body.getBoundingClientRect(), pg = document.documentElement.classList.contains('sc-one') && document.querySelector('.sc-pgr'); const pr = document.documentElement.classList.contains('sc-one-r'); res.left = Math.round(b.left - (pg && !pr ? pg.getBoundingClientRect().right : 0)); res.right = Math.round((pg && pr ? pg.getBoundingClientRect().left : innerWidth) - b.right); }
+          if (body) { const b = body.getBoundingClientRect(), pg = document.documentElement.classList.contains('sc-one') && document.querySelector('.sc-pgr'); const pr = document.documentElement.classList.contains('sc-one-r'); if (pg) {   // one column: column + page sit together in the middle; the gap between them stays small
+              const q = pg.getBoundingClientRect(), L = pr ? b.left : q.left, R = innerWidth - (pr ? q.right : b.right);
+              res.left = Math.round(L); res.right = Math.round(R); res.gap = Math.round(pr ? q.left - b.right : b.left - q.right);
+            } else { res.left = Math.round(b.left); res.right = Math.round(innerWidth - b.right); } }
           res.sideways = document.documentElement.scrollWidth > innerWidth + 1;
           res.icons = [...document.querySelectorAll('.tb-round, .menu-btn')].filter((e) => e.offsetParent && e.querySelector('i, svg')).map((btn) => {
             const bb = btn.getBoundingClientRect(), is = [...btn.querySelectorAll(':scope > i, :scope > svg')].map((i) => i.getBoundingClientRect());
@@ -361,7 +367,8 @@ const server = app.listen(0, async () => {
           return res;
         });
         const bad = [];
-        if (m.left != null && Math.abs(m.left - m.right) > 2) bad.push(`content not centred (left ${m.left}px, right ${m.right}px)`);
+        if (m.gap != null && (m.gap > 72 || m.gap < 4)) bad.push(`gap between side column and page ${m.gap}px`);
+        if (m.left != null && Math.abs(m.left - m.right) > (m.gap != null ? 24 : 2)) bad.push(`content not centred (left ${m.left}px, right ${m.right}px)`);
         if (m.sideways) bad.push('page scrolls sideways');
         if (m.dial > 0) bad.push(`account names overlap by ${m.dial}px`);
         if (m.icons.some((x) => x > 1)) bad.push(`round icon off-centre by ${Math.max(...m.icons)}px`);

@@ -164,17 +164,20 @@ module.exports = function setup(app, { db, page, requireUser }) {
       </div>
     </div>
     <div class="ap-sec" data-pane="lay" hidden>
-      <div class="ap-sub">Side cards <small>Computer only</small></div>
+      <div class="ap-sub">Side widgets <small>Computer only</small></div>
       <div class="ap-opts" id="apSide">
-        <button type="button" class="ap-opt" data-v="pin"><b>Cards on sides</b><small>Focus, gallery, quote and garage stay beside the page</small></button>
-        <button type="button" class="ap-opt" data-v="slide"><b>Full width</b><small>Cards hide and slide in when the mouse touches the edge</small></button>
-        <button type="button" class="ap-opt" data-v="one"><b>One column</b><small>One column on the left with pages you swipe: accounts, today, quote and garage</small></button>
+        <button type="button" class="ap-opt" data-v="pin"><b>Two columns</b><small>Widgets on both sides of the page, for big screens</small></button>
+        <button type="button" class="ap-opt" data-v="slide"><b>Full width</b><small>Widgets hide and slide in when the mouse touches the edge</small></button>
+        <button type="button" class="ap-opt" data-v="one"><b>One column</b><small>One column of widget pages you swipe, left or right</small></button>
       </div>
       <div class="ap-opts ap-two" id="apOneR">
-        <button type="button" class="ap-opt" data-v="0"><b>Column on the left</b><small>Accounts and side cards on the left</small></button>
-        <button type="button" class="ap-opt" data-v="1"><b>Column on the right</b><small>Accounts and side cards on the right</small></button>
+        <button type="button" class="ap-opt" data-v="0"><b>Column on the left</b><small>Your widgets on the left of the page</small></button>
+        <button type="button" class="ap-opt" data-v="1"><b>Column on the right</b><small>Your widgets on the right of the page</small></button>
       </div>
       <p class="ap-hint" id="apSideNote" hidden></p>
+      <div id="apWslot"><section class="card ap-wbox" id="apWbox" aria-label="Your widgets"><div class="ap-sub">Your widgets <small>This is your layout. Drag a widget to another column, × takes it off, + adds one. Saved on this device</small></div>
+      <div class="ap-wmap" id="apWmap" aria-label="Where your widgets sit"></div>
+      <div class="ap-wbtns"><button type="button" class="btn small" id="apWedit">Edit on the page</button><button type="button" class="btn small secondary" id="apWreset">Reset widgets</button></div></section></div>
       <div class="ap-sub">Page bar <small>The floating Desk · Journal · Insights · My tools bar at the bottom, computer only, on this device</small></div>
       <div class="ap-opts" id="apPcDock">
         <button type="button" class="ap-opt" data-v="1"><b>Show</b><small>Jump between your main pages from the bottom</small></button>
