@@ -36,5 +36,7 @@
   { "id": "2026-12-03-planner", "name": "Planner", "line": "Plan your week, each session and each trade", "link": "/journal/day", "icon": "note" },
   { "id": "2026-12-05-trade-rows", "name": "New trades list", "line": "Times, hold time, entry and exit on every trade", "link": "/journal", "icon": "chart" },
   { "id": "2026-12-06-account-story", "name": "Account story", "line": "See what broke an account and the fix", "link": "/journal/insights?tab=story", "icon": "chart" },
-  { "id": "2026-12-06-rates-fed", "name": "Rates and the Fed", "line": "Fed outlook, yields and dollar COT on your Desk", "link": "/journal/desk#rates", "icon": "chart" }
+  { "id": "2026-12-06-rates-fed", "name": "Rates and the Fed", "line": "Fed outlook, yields and dollar COT on your Desk", "link": "/journal/desk#rates", "icon": "chart" },
+  { "id": "2026-12-11-accounts-column", "name": "Accounts column", "line": "Name, group and drag your accounts on the left", "link": "/journal/desk", "icon": "chart" },
+  { "id": "2026-12-11-one-column", "name": "One column layout", "line": "Swipe side pages and arrange your widgets", "link": "/appearance", "icon": "spark" }
 ]
