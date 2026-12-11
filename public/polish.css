@@ -282,3 +282,20 @@ html.ar-closed .app-body .page-head { padding-left: 110px; }
 .tm-fcst b { font: 700 16px Manrope, sans-serif; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .tm-fcst em { font-style: normal; font-weight: 500; font-size: 11.5px; color: #8e8e98; }
 @media (max-width: 760px) { .tm-fc .tm-fcb { grid-template-columns: 1fr; justify-items: center; } .tm-fcr { width: 100%; } }
+
+/* 11. Desk "You vs your rules": smooth lines, end value pills, no dots, breakdown of the broken-rule trades */
+.tm-gh .tm-ghost { width: 100%; height: auto; display: block; overflow: visible; }
+.tm-gh .tm-gr { fill: none; stroke: var(--accent, #ff5a1f); stroke-width: 2.2; stroke-linecap: round; filter: drop-shadow(0 0 6px rgba(255,90,31,.35)); }
+.tm-gh .tm-ga { fill: none; stroke: #ececf0; stroke-width: 2; stroke-linecap: round; }
+.tm-gh .tm-ge { fill: #ececf0; stroke: #111113; stroke-width: 2; } .tm-gh .tm-ge.r { fill: var(--accent, #ff5a1f); }
+.tm-gp rect { fill: #1e1e22; stroke: rgba(255,255,255,.14); } .tm-gp text { font: 700 11px Manrope, sans-serif; fill: #ececf0; }
+.tm-gp.r rect { fill: rgba(255,90,31,.16); stroke: rgba(255,90,31,.55); } .tm-gp.r text { fill: #ffb08f; }
+.tm-gk { display: flex; gap: 16px; font-size: 11.5px; color: #8e8e98; margin: 2px 0 6px; }
+.tm-gk i { display: inline-block; width: 14px; height: 3px; border-radius: 2px; background: #ececf0; margin-right: 6px; vertical-align: 3px; } .tm-gk i.r { background: var(--accent, #ff5a1f); }
+.tm-gb { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; padding: 12px 14px; border-radius: 14px; background: rgba(255,255,255,.025); border: 1px solid rgba(255,255,255,.06); }
+.tm-gbh { font: 600 11px Manrope, sans-serif; letter-spacing: .08em; text-transform: uppercase; color: #8e8e98; }
+.tm-gbr { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr) auto; gap: 12px; align-items: center; font-size: 12.5px; }
+.tm-gbt { height: 6px; border-radius: 6px; background: rgba(255,255,255,.06); overflow: hidden; }
+.tm-gbt i { display: block; height: 100%; border-radius: 6px; } .tm-gbt i.neg { background: linear-gradient(90deg, #9c2a2e, #f0464b); } .tm-gbt i.pos { background: linear-gradient(90deg, #1d8f75, #26c6a0); }
+.tm-gbr em { font-style: normal; color: #8e8e98; font-size: 12px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.tm-gh .tm-facts > div { border-radius: 12px; background: rgba(255,255,255,.03); border: 1px solid rgba(255,255,255,.06); padding: 10px 12px; }

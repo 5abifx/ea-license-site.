@@ -86,23 +86,30 @@ function ruleTile(T, money) {
 // ---------- you vs your rules ----------
 function ghost(G) {
   const c = G.curve; if (c.length < 2) return '<p class="muted small">Not enough trades in the last 30 days yet.</p>';
-  const W = 440, H = 210, l = 38, r = 432, t = 10, b = 186;
+  const smooth = require('./overview').smooth;
+  const W = 440, H = 200, l = 40, r = 360, t = 14, b = 176;
   const vals = c.flatMap((p) => [p[0], p[1]]).concat(0);
-  const mn = Math.min(...vals) - 0.5, mx = Math.max(...vals) + 0.5;
-  const x = (i) => l + ((r - l) * i) / (c.length - 1), y = (v) => b - ((b - t) * (v - mn)) / (mx - mn);
-  const path = (k) => c.map((p, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)} ${y(p[k]).toFixed(1)}`).join(' ');
-  const step = Math.max(1, Math.ceil((mx - mn) / 4));
-  let s = `<svg class="tm-ghost" viewBox="0 0 ${W} ${H}" role="img" aria-label="Your last 30 trading days: actual against rules kept">`;
-  for (let v = Math.ceil(mn); v <= mx; v += step) s += `<line x1="${l}" x2="${r}" y1="${y(v)}" y2="${y(v)}" class="tm-grid"/><text x="${l - 6}" y="${y(v) + 4}" class="tm-tick" text-anchor="end">${v > 0 ? '+' : ''}${v}R</text>`;
-  s += `<line x1="${l}" x2="${r}" y1="${y(0)}" y2="${y(0)}" class="tm-zero"/>`;
-  // shaded gap between the two lines
-  const gap = c.map((p, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)} ${y(p[1]).toFixed(1)}`).join(' ') + ' ' + [...c].map((p, i) => [p, i]).reverse().map(([p, i]) => `L${x(i).toFixed(1)} ${y(p[0]).toFixed(1)}`).join(' ') + ' Z';
-  s += `<path d="${gap}" class="tm-gfill"/><path d="${path(1)}" class="tm-gr"/><path d="${path(0)}" class="tm-ga"/>`;
-  c.forEach((p, i) => { if (p[2]) s += `<circle cx="${x(i)}" cy="${y(p[0])}" r="3" class="tm-gx"/>`; });
-  const ex = x(c.length - 1);
-  s += `<text x="${ex - 4}" y="${y(c[c.length - 1][1]) - 8}" class="tm-gl r" text-anchor="end">rules kept</text><text x="${ex - 4}" y="${y(c[c.length - 1][0]) + 16}" class="tm-gl" text-anchor="end">you</text>`;
+  const mn0 = Math.min(...vals), mx0 = Math.max(...vals);
+  const step = [1, 2, 5, 10, 20, 25, 50, 100, 200].find((k) => (mx0 - mn0) / k <= 4) || 500;
+  const mn = Math.floor(mn0 / step) * step, mx = Math.ceil(mx0 / step) * step || step;
+  const x = (i) => l + ((r - l) * i) / (c.length - 1), y = (v) => b - ((b - t) * (v - mn)) / (mx - mn || 1);
+  const pts = (k) => c.map((p, i) => [+x(i).toFixed(1), +y(p[k]).toFixed(1)]);
+  const top = smooth(pts(1)), you = smooth(pts(0)), back = smooth(pts(0).reverse()).replace(/^M/, 'L');
+  let s = `<svg class="tm-ghost" viewBox="0 0 ${W} ${H}" role="img" aria-label="Your last 30 trading days: actual against rules kept"><defs><linearGradient id="tmGap" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff5a1f" stop-opacity=".28"/><stop offset="1" stop-color="#ff5a1f" stop-opacity=".04"/></linearGradient></defs>`;
+  for (let v = mn; v <= mx + 1e-9; v += step) s += `<line x1="${l}" x2="${r}" y1="${y(v).toFixed(1)}" y2="${y(v).toFixed(1)}" class="${v === 0 ? 'tm-zero' : 'tm-grid'}"/><text x="${l - 8}" y="${(y(v) + 4).toFixed(1)}" class="tm-tick" text-anchor="end">${v > 0 ? '+' : ''}${v}R</text>`;
+  s += `<path d="${top} ${back} Z" fill="url(#tmGap)"/><path d="${top}" class="tm-gr"/><path d="${you}" class="tm-ga"/>`;
+  const L = c[c.length - 1], ex = x(c.length - 1), yr = y(L[1]), ya = y(L[0]);
+  const sep = Math.abs(yr - ya) < 26 ? (26 - Math.abs(yr - ya)) / 2 : 0;
+  const f = (v) => `${v >= 0 ? '+' : '−'}${Math.abs(v).toFixed(1)}R`;
+  s += `<circle cx="${ex}" cy="${yr}" r="3.5" class="tm-ge r"/><circle cx="${ex}" cy="${ya}" r="3.5" class="tm-ge"/>`;
+  s += `<g class="tm-gp r"><rect x="${ex + 10}" y="${(yr - 11 - (yr <= ya ? sep : -sep)).toFixed(1)}" width="68" height="22" rx="11"/><text x="${ex + 44}" y="${(yr + 4 - (yr <= ya ? sep : -sep)).toFixed(1)}" text-anchor="middle">${f(L[1])}</text></g>`;
+  s += `<g class="tm-gp"><rect x="${ex + 10}" y="${(ya - 11 + (yr <= ya ? sep : -sep)).toFixed(1)}" width="68" height="22" rx="11"/><text x="${ex + 44}" y="${(ya + 4 + (yr <= ya ? sep : -sep)).toFixed(1)}" text-anchor="middle">${f(L[0])}</text></g>`;
   s += `<text x="${l}" y="${H - 4}" class="tm-tick">${G.days} trading days ago</text><text x="${r}" y="${H - 4}" class="tm-tick" text-anchor="end">today</text></svg>`;
-  return s;
+  const key = '<div class="tm-gk"><span><i class="r"></i>If you kept your rules</span><span><i></i>What you did</span></div>';
+  // where the broken-rule trades went: one row per habit, bar = R it cost (or made)
+  const mxu = Math.max(0.1, ...G.types.map((k) => Math.abs(k.u)));
+  const rows = G.types.length ? `<div class="tm-gb"><b class="tm-gbh">Trades that broke a rule</b>${G.types.map((k) => `<div class="tm-gbr"><span>${esc(k.name)}</span><span class="tm-gbt"><i class="${k.u < 0 ? 'neg' : 'pos'}" style="width:${Math.round((Math.abs(k.u) / mxu) * 100)}%"></i></span><em>${k.n} · <b class="${k.u < 0 ? 'neg' : 'pos'}">${f(k.u)}</b></em></div>`).join('')}</div>` : '';
+  return key + s + rows;
 }
 
 // under the reasons: where today's score sits on the Low / Medium / High scale, and today so far vs usual
@@ -169,8 +176,8 @@ function html(T, { news: N, money, cur, acctNote, market }) {
   ${panel('tm-gh', 'You vs your rules', '', `${ghost(G)}
     <div class="tm-facts">
       <div><span>Left on table</span><b class="${G.gap > 0 ? 'pos' : ''}">${T.fmtU(G.gap)}</b></div>
-      <div><span>Broke a rule</span><b>${G.broke}</b><small>${T.fmtU(G.brokeU)}</small></div>
-      ${G.types[0] ? `<div><span>Costliest habit</span><b class="sm">${esc(G.types[0].name)}</b><small>${G.types[0].n} · ${T.fmtU(G.types[0].u)}</small></div>` : ''}
+      <div><span>Broke a rule</span><b>${G.broke}</b><small>trades · ${T.fmtU(G.brokeU)}</small></div>
+      <div><span>Kept your rules</span><b>${G.kept + G.broke ? Math.round((G.kept / (G.kept + G.broke)) * 100) : 0}%</b><small>${G.kept} of ${G.kept + G.broke} trades</small></div>
     </div>`, `<span class="tp-r" title="R where your trades have a stop, otherwise the trade's money against your average loss. Rules: no trade within 15 min of a loss${T.check.cap ? `, max ${T.check.cap} a day` : ''}, none in your red hours.">last ${G.days} days ⓘ</span>`)}
 </div>
 <script src="/terminal.js"></script>`;
