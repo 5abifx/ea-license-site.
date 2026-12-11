@@ -12,6 +12,7 @@ const terminal = require('./terminal');
 const news = require('./news');
 const cot = require('./cot');
 const macro = require('./macro');
+const cmeoi = require('./cmeoi');
 const terminalView = require('./terminal-view');
 const overview = require('./overview');
 const TP = require('./tradeplans');
@@ -52,7 +53,7 @@ module.exports = function registerJournal(app, { db, page, flash, requireUser, i
   };
 
   // tell the layout whether to show the Journal link
-  cot.init(db); cot.schedule(db); macro.init(db); macro.schedule(db);   // CFTC COT report for the Desk, refreshed every 6 hours
+  cot.init(db); cot.schedule(db); macro.init(db); macro.schedule(db); cmeoi.init(db); cmeoi.schedule(db);   // CFTC COT report for the Desk, refreshed every 6 hours
   patterns.init(db); patterns.schedule(db);   // shared learning from ended accounts (anonymous), every 6 hours
   if (setJournalAccess) setJournalAccess(hasJournal);
   app.use((req, res, next) => { req.hasJournal = hasJournal(req.user); next(); });
@@ -1081,6 +1082,9 @@ module.exports = function registerJournal(app, { db, page, flash, requireUser, i
     // COT report for the markets this trader uses (all their trades, most traded first)
     const allCnt = {}; rows.forEach((t) => { allCnt[t.symbol] = (allCnt[t.symbol] || 0) + 1; });
     const cotHtml = cot.html(cot.forTrader(db, [...topSyms.map((x) => x.sym), ...Object.entries(allCnt).sort((a, b) => b[1] - a[1]).map(([k]) => k)]));
+    // CME volume + open interest ("where big money stepped in"): students and admins only (owner, 2026-12-11)
+    const bmOk = !!(u.is_admin || u.student || u.mentor_plan);
+    const bmHtml = bmOk ? cmeoi.html(cmeoi.marketsFor(db, [...topSyms.map((x) => x.sym), ...Object.keys(allCnt)]).map((k) => cmeoi.snapshot(db, k)), { admin: !!u.is_admin }) : '';
     // graphite overview on top: balance, account cards, month chart, weekday, recent, sessions, days traded
     const ovAccts = (sel ? [sel] : liveAccts).map((a) => {
       const manual = a.account_number === LT.MANUAL;
@@ -1114,9 +1118,18 @@ module.exports = function registerJournal(app, { db, page, flash, requireUser, i
     <script src="/hero.js"></script>
     <h2 class="ov-sec">Today's desk</h2>
     ${terminalView.html(T, { news: N, money: m, cur, market: topSyms, acctNote: one ? (prop ? 'Prop firm rules included' : 'Add firm rules in Insights › Prop firm to include them') : 'All accounts' })}
+    ${bmHtml}
     ${macro.html(macro.snapshot(db))}
     ${cotHtml}
     <i data-live-end hidden></i>`);
+  });
+
+  // CME volume + open interest by hand, only if CME stops answering the server (owner)
+  app.post('/journal/desk/cme-paste', requireUser, (req, res) => {
+    if (!req.user.is_admin) return res.status(403).send('Owner only');
+    const n = cmeoi.paste(db, String(req.body.prod || '').toUpperCase(), String(req.body.rows || '').slice(0, 20000));
+    flash(req, n ? 'ok' : 'error', n ? `Saved ${n} day${n === 1 ? '' : 's'}.` : 'No days found. One per line: date volume open-interest.');
+    res.redirect('/journal/desk#bigmoney');
   });
 
   // prop firm rules of one account (percent of the start balance)

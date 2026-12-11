@@ -40,5 +40,6 @@
   { "id": "2026-12-11-accounts-column", "name": "Accounts column", "line": "Name, group and drag your accounts on the left", "link": "/journal/desk", "icon": "chart" },
   { "id": "2026-12-11-one-column", "name": "One column layout", "line": "Swipe side pages and arrange your widgets", "link": "/appearance", "icon": "spark" },
   { "id": "2026-12-11-side-widgets", "name": "Your own side widgets", "line": "Add, remove and move widgets on both sides", "link": "/appearance", "icon": "star" },
-  { "id": "2026-12-11-by-market", "name": "Trades by market", "line": "See Gold, NQ, BTC apart and compare them", "link": "/journal/insights?tab=markets", "icon": "chart" }
+  { "id": "2026-12-11-by-market", "name": "Trades by market", "line": "See Gold, NQ, BTC apart and compare them", "link": "/journal/insights?tab=markets", "icon": "chart" },
+  { "id": "2026-12-11-big-money", "name": "Where big money stepped in", "line": "CME volume and open interest on your Desk", "link": "/journal/desk#bigmoney", "icon": "chart", "audience": "students" }
 ]
