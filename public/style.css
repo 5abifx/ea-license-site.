@@ -860,10 +860,17 @@ input:focus, select:focus, textarea:focus { border-color: rgba(var(--glowRGB),.7
 .app-top { font-family: var(--mono); font-size: 11px; letter-spacing: .12em; text-transform: uppercase; }
 .app-top .crumb b { font-weight: 400; color: var(--text); }
 
-/* pages open with one quick fade, all at once. It used to rise block after block (.8s, staggered): together with the
-   number sweep it read as "load, pause, load" on every switch (owner, 2026-12-11) */
-@keyframes cineRise { from { opacity: 0; } to { opacity: 1; } }
-.app-body > *, main.wrap > * { animation: cineRise .18s ease-out both; }
+/* pages rise in, block after block: short, transform + opacity only (no blur, it re-drew big pages every frame).
+   After a page switch the rise waits (paused, hidden) until the new page's scripts have run, so it plays on calm
+   frames and reads as design, not as stutter (public/swap.js .swap-hold, owner 2026-12-11) */
+@keyframes cineRise { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: none; } }
+.app-body > *, main.wrap > * { animation: cineRise .55s cubic-bezier(.2,.7,.2,1) both; }
+.app-body > *:nth-child(2), main.wrap > *:nth-child(2) { animation-delay: .05s; }
+.app-body > *:nth-child(3), main.wrap > *:nth-child(3) { animation-delay: .1s; }
+.app-body > *:nth-child(4), main.wrap > *:nth-child(4) { animation-delay: .15s; }
+.app-body > *:nth-child(n+5), main.wrap > *:nth-child(n+5) { animation-delay: .2s; }
+.app-main.swap-hold .app-body > *, .app-main.swap-hold .tm > *, .app-main.swap-hold .tm-kpis .tm-bar i, .app-main.swap-hold .tm-dw i,
+.app-main.swap-hold .tm-cost i { animation-play-state: paused; }
 /* a thin orange line sweeps across the top while a page loads */
 .app-main::before { content: ""; position: fixed; top: 0; left: 0; right: 0; height: 2px; z-index: 50; transform-origin: left;
   background: linear-gradient(90deg, transparent, var(--accent), #ffb07a); animation: cineBar 1s cubic-bezier(.6,0,.2,1) forwards; pointer-events: none; }
@@ -1712,9 +1719,10 @@ a.tp-st.done { color: var(--text); display: inline-flex; align-items: center; ga
 
 /* Desk: panels rise in on load (Replay plays it again) */
 @keyframes tmIn { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
-/* no stagger (2026-12-11): every panel is there at once */
-.tm > * { animation: none; }
-.tm-kpis .tm-bar i, .tm-dw i, .tm-cost i { animation: tmGrow .45s cubic-bezier(.2,.7,.2,1) both; transform-origin: left; }
+.tm > * { animation: tmIn .5s cubic-bezier(.2,.7,.2,1) both; }
+.tm > *:nth-child(2) { animation-delay: .06s; } .tm > *:nth-child(3) { animation-delay: .12s; } .tm > *:nth-child(4) { animation-delay: .18s; }
+.tm > *:nth-child(5) { animation-delay: .24s; } .tm > *:nth-child(n+6) { animation-delay: .3s; }
+.tm-kpis .tm-bar i, .tm-dw i, .tm-cost i { animation: tmGrow .8s cubic-bezier(.2,.7,.2,1) .2s both; transform-origin: left; }
 @keyframes tmGrow { from { transform: scaleX(0); } to { transform: scaleX(1); } }
 .replay-btn { white-space: nowrap; }
 

@@ -3,15 +3,11 @@
 (function () {
   const main = document.querySelector('.app-body main') || document.querySelector('main');
   if (!main || document.documentElement.classList.contains('calm')) return;   // Appearance > Reduce motion
-  // only on a full page load: on a smooth page switch the numbers are simply there (the sweep on every switch read as
-  // a second load after the page had already appeared, owner 2026-12-11)
-  if (window.__igRan) return;
-  window.__igRan = 1;
   const RE = /^([+\-−]?)([$€£]?)(\d[\d,]*)(\.\d+)?(\s?(?:%|R|×|x))?$/;
   const easeIn = (t) => t * t * (3 - 2 * t);
   const easeOut = (t) => 1 - Math.pow(1 - t, 3);
   const nice = (v) => { if (v <= 0) return 1; const p = Math.pow(10, Math.floor(Math.log10(v))); return [1, 2, 2.5, 5, 10].map((m) => m * p).find((x) => x >= v) || 10 * p; };
-  const UP = 320, HOLD = 60, DOWN = 480;   // quick: fast, not slow (2026-12-11)
+  const UP = 480, HOLD = 80, DOWN = 680;   // a little shorter than before (650/120/900), still a real sweep (2026-12-11)
 
   function numbers() {
     const list = [];
@@ -97,6 +93,9 @@
   function start() {
     const busy = () => document.querySelector('.plx, .intro');
     let tries = 0;
+    // after a page switch: sweep once the page is shown (public/swap.js), together with its rise-in
+    const held = main.closest('.swap-hold');
+    if (held) { addEventListener('swap:shown', () => setTimeout(run, 60), { once: true }); return; }
     (function wait() { if (busy() && tries++ < 60) return setTimeout(wait, 100); setTimeout(run, 150); })();
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
