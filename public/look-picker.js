@@ -103,6 +103,10 @@
   const supMark = () => $$('#apSup button').forEach((b) => b.setAttribute('aria-pressed', String((b.dataset.v === '1') === supOn())));
   $$('#apSup button').forEach((b) => { b.onclick = () => { const on = b.dataset.v === '1'; try { localStorage.setItem('supHide', on ? '0' : '1'); } catch (e) {} window.dispatchEvent(new CustomEvent('sup:show', { detail: { show: on } })); supMark(); }; });
   supMark();
+  const pdOn = () => { try { return localStorage.getItem('pcDock') !== '0'; } catch (e) { return true; } };
+  const pdMark = () => $$('#apPcDock button').forEach((b) => b.setAttribute('aria-pressed', String((b.dataset.v === '1') === pdOn())));
+  $$('#apPcDock button').forEach((b) => { b.onclick = () => { const v = b.dataset.v === '1'; try { localStorage.setItem('pcDock', v ? '1' : '0'); } catch (e) {} document.documentElement.classList.toggle('pcdock', v); pdMark(); }; });
+  pdMark();
   $$('#apSide button').forEach((b) => { b.onclick = () => set({ side: b.dataset.v }); });
   [['apDepth', 'depth'], ['apDim', 'dim'], ['apBlur', 'blur']].forEach(([id, k]) => { const el = $('#' + id); el.value = S[k]; el.oninput = () => set({ [k]: +el.value }); });
 

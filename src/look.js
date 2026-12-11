@@ -169,6 +169,11 @@ module.exports = function setup(app, { db, page, requireUser }) {
         <button type="button" class="ap-opt" data-v="slide"><b>Full width</b><small>Cards hide and slide in when the mouse touches the edge</small></button>
       </div>
       <p class="ap-hint" id="apSideNote" hidden></p>
+      <div class="ap-sub">Page bar <small>The floating Desk · Journal · Insights · My tools bar at the bottom, computer only, on this device</small></div>
+      <div class="ap-opts" id="apPcDock">
+        <button type="button" class="ap-opt" data-v="1"><b>Show</b><small>Jump between your main pages from the bottom</small></button>
+        <button type="button" class="ap-opt" data-v="0"><b>Hidden</b><small>Use the top menu only</small></button>
+      </div>
       <div class="ap-sub">Help button <small>The orange chat button in the corner, on this device</small></div>
       <div class="ap-opts" id="apSup">
         <button type="button" class="ap-opt" data-v="1"><b>Show</b><small>Help, contact and Request a feature</small></button>

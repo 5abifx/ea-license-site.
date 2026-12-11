@@ -339,7 +339,7 @@ const server = app.listen(0, async () => {
     await p.waitForTimeout(2500);
     let html = await p.evaluate(() => {
       document.querySelectorAll('canvas').forEach((c) => { try { const i = document.createElement('img'); i.src = c.toDataURL(); i.className = c.className; i.style.cssText = c.style.cssText; const r = c.getBoundingClientRect(); i.style.width = r.width + 'px'; i.style.height = r.height + 'px'; c.replaceWith(i); } catch (e) {} });
-      document.querySelectorAll('script').forEach((s) => s.remove());
+      document.querySelectorAll('script').forEach((s) => s.remove()); document.querySelectorAll('.pc-dock').forEach((e) => e.remove());
       document.querySelectorAll('[style*="opacity: 0"]').forEach((e) => { e.style.opacity = ''; });
       return '<!DOCTYPE html>' + document.documentElement.outerHTML;
     });
