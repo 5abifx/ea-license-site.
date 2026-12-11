@@ -113,10 +113,11 @@
         + 'background:linear-gradient(90deg,transparent,#ff5a1f 40%,#ffb38f);transform:scaleX(0);transform-origin:0 50%;opacity:0;'
         + 'transition:transform 1.6s cubic-bezier(.1,.7,.2,1),opacity .25s}'
         + '#swap-bar.on{opacity:1;transform:scaleX(.8)}#swap-bar.done{opacity:0;transform:scaleX(1);transition:transform .2s,opacity .35s .15s}'
-        + '.app-main.swap-out{opacity:.55;transition:opacity .15s .12s}'
-        + '.app-main.swap-in{animation:swapIn .28s cubic-bezier(.2,.7,.2,1)}'
+        // no dim while the next page loads (the dim, then a fade, then each block rising read as stop-and-go): the old page
+        // stays put, then the new one fades in quickly in one piece, no slide (2026-12-11)
+        + '.app-main.swap-in{animation:swapIn .14s ease-out}.app-main.swapped::before{content:none}'
         + '.app-main h1[tabindex="-1"]:focus{outline:none}'
-        + '@keyframes swapIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}';
+        + '@keyframes swapIn{from{opacity:.25}to{opacity:1}}';
       D.head.appendChild(st);
       void b.offsetWidth;
     }
@@ -210,6 +211,7 @@
         });
         // the middle
         var fresh = D.importNode(nMain, true);
+        fresh.classList.add('swapped');   // the page's own loading line (style.css .app-main::before) is for full loads only: #swap-bar already ran
         if (!inPlace) fresh.classList.add('swap-in');
         main.replaceWith(fresh);
         nST.call(W, function () { fresh.classList.remove('swap-in'); }, 400);

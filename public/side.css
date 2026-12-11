@@ -81,9 +81,9 @@
   .sc-garage { position: relative; padding: 0; overflow: hidden; flex: 1 0 300px; }
   .sc-garage .sc-lbl { position: absolute; left: 20px; top: 18px; z-index: 2; pointer-events: none; }
   .sc-garage canvas { position: absolute; top:0;right:0;bottom:0;left:0; display: block; width: 100%; height: 100%; cursor: grab; }
-  .sc-garage canvas { opacity: 0; transition: opacity .6s ease; } .sc-garage.on canvas { opacity: 1; }
+  .sc-garage canvas { opacity: 0; transition: opacity .25s ease; } .sc-garage.on canvas { opacity: 1; }
   /* the car's canvas sits on top of the page around the card, so a zoomed-in car comes out of it; clicks go through */
-  .sc-car3d { position: fixed; z-index: 41; pointer-events: none; opacity: 0; transition: opacity .6s ease; }
+  .sc-car3d { position: fixed; z-index: 41; pointer-events: none; opacity: 0; transition: opacity .25s ease; }
   .sc-car3d.on { opacity: 1; }
   .sc-carhalo { position: fixed; z-index: 41; pointer-events: none; opacity: 0; transition: opacity .25s ease;
     -webkit-backdrop-filter: blur(14px) saturate(140%); backdrop-filter: blur(14px) saturate(140%); background: radial-gradient(closest-side, rgba(10,10,14,.35), rgba(10,10,14,0));
