@@ -254,9 +254,31 @@ html.ar-closed .app-body .page-head { padding-left: 110px; }
 .tm-rdh { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; margin-bottom: 8px; }
 .tm-rds { font-size: 12px; color: #8e8e98; font-variant-numeric: tabular-nums; } .tm-rds b { color: #ececf0; font-weight: 700; }
 .tm-dts { display: grid; grid-template-columns: repeat(14, minmax(0, 1fr)); gap: 5px; }
-.tm-dt { display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 0; }
-.tm-dt i { display: grid; place-items: center; width: 100%; height: 30px; border-radius: 8px; font: 700 10.5px Manrope, sans-serif; font-style: normal; color: #fff;
+.tm-dy { display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 0; }
+.tm-dy i { display: grid; place-items: center; width: 100%; height: 30px; border-radius: 8px; font: 700 10.5px Manrope, sans-serif; font-style: normal; color: #fff;
   font-variant-numeric: tabular-nums; box-shadow: inset 0 1px 0 rgba(255,255,255,.12), inset 0 -1px 0 rgba(0,0,0,.35); text-shadow: 0 1px 2px rgba(0,0,0,.5); overflow: hidden; }
-.tm-dt small { font-size: 10px; color: #6c6c76; }
-.tm-dt:last-child i { outline: 1.5px solid rgba(255,255,255,.65); outline-offset: 1px; }
-@media (max-width: 700px) { .tm-dt i { font-size: 0; height: 22px; } }
+.tm-dy small { font-size: 10px; color: #6c6c76; }
+.tm-dy:last-child i { outline: 1.5px solid rgba(255,255,255,.65); outline-offset: 1px; }
+@media (max-width: 700px) { .tm-dy i { font-size: 0; height: 22px; } }
+
+/* 10b. Mistake forecast: reasons as tiles, risk scale and today so far fill the right side */
+.tm-fc .tm-fcb { grid-template-columns: 170px minmax(0, 1fr); gap: 26px; align-items: stretch; }
+.tm-fc .tm-gauge { align-self: center; width: 170px; }
+.tm-fcr { display: flex; flex-direction: column; gap: 14px; min-width: 0; justify-content: center; }
+.tm-fc .tm-drvs { gap: 8px; }
+.tm-fc .tm-drv { padding: 10px 12px; border-radius: 12px; background: rgba(255,255,255,.03); border: 1px solid rgba(255,255,255,.06); }
+.tm-fc .tm-drv em { font-family: Manrope, sans-serif; padding: 3px 7px; border-radius: 7px; background: rgba(255,255,255,.05); color: #c9c9d1; text-align: center; }
+.tm-fc .tm-drv.good em { color: #26c6a0; background: rgba(38,198,160,.1); } .tm-fc .tm-drv.bad em { color: #f0464b; background: rgba(240,70,75,.1); } .tm-fc .tm-drv.warn em { color: #f2b33d; background: rgba(242,179,61,.1); }
+.tm-fc .tm-dt span { font-family: Manrope, sans-serif; }
+.tm-sc { position: relative; display: grid; grid-template-columns: 40fr 25fr 35fr; gap: 3px; margin-top: 16px; }
+.tm-sc span { height: 6px; border-radius: 6px; font-size: 0; }
+.tm-sc .lo { background: linear-gradient(90deg, #1d8f75, #26c6a0); } .tm-sc .md { background: linear-gradient(90deg, #a77a22, #f2b33d); } .tm-sc .hi { background: linear-gradient(90deg, #9c2a2e, #f0464b); }
+.tm-sc i { position: absolute; top: -3px; width: 12px; height: 12px; margin-left: -6px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 3px rgba(0,0,0,.55), 0 0 10px rgba(255,255,255,.5); }
+.tm-sc i b { position: absolute; bottom: 16px; left: 50%; transform: translateX(-50%); font: 700 11px Manrope, sans-serif; color: #fff; }
+.tm-scale::after { content: "Low under 40 · Medium 40 to 64 · High 65+"; display: block; margin-top: 7px; font-size: 11px; color: #6c6c76; }
+.tm-fcst { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.tm-fcst span { display: flex; flex-direction: column; gap: 3px; padding: 10px 12px; border-radius: 12px; background: rgba(255,255,255,.03); border: 1px solid rgba(255,255,255,.06); min-width: 0; }
+.tm-fcst small { font-size: 11px; color: #8e8e98; }
+.tm-fcst b { font: 700 16px Manrope, sans-serif; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.tm-fcst em { font-style: normal; font-weight: 500; font-size: 11.5px; color: #8e8e98; }
+@media (max-width: 760px) { .tm-fc .tm-fcb { grid-template-columns: 1fr; justify-items: center; } .tm-fcr { width: 100%; } }

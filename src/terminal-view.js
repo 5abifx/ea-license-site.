@@ -105,6 +105,13 @@ function ghost(G) {
   return s;
 }
 
+// under the reasons: where today's score sits on the Low / Medium / High scale, and today so far vs usual
+function fcScale(T) {
+  const usual = Math.max(1, Math.round(T.usualTrades || 0)), n = T.today ? T.today.n : 0, u = T.today ? T.today.u : 0;
+  return `<div class="tm-scale" aria-label="Risk score ${T.score} of 100"><div class="tm-sc"><span class="lo">Low</span><span class="md">Medium</span><span class="hi">High</span><i style="left:${Math.max(2, Math.min(98, T.score))}%"><b>${T.score}</b></i></div></div>
+    <div class="tm-fcst"><span><small>Trades today</small><b>${n}<em> / usual ${usual}</em></b></span><span><small>Today</small><b class="${u > 0 ? 'pos' : u < 0 ? 'neg' : ''}">${T.fmtU(u)}</b></span><span><small>Reasons found</small><b>${T.drivers.length}</b></span></div>`;
+}
+
 // last 14 trading days as a row of tiles: colour strength = size of the day, the R inside, the weekday under it.
 // Reads well in a short space (bars needed height to show anything).
 function recent(T) {
@@ -115,7 +122,7 @@ function recent(T) {
   const tiles = d.map(([day, u, n]) => {
     const k = Math.min(1, Math.abs(u) / mx), a = (0.18 + 0.72 * k).toFixed(2);
     const bg = u > 0 ? `rgba(38,198,160,${a})` : u < 0 ? `rgba(240,74,75,${a})` : 'rgba(255,255,255,.06)';
-    return `<span class="tm-dt" title="${esc(day)} · ${n} trade${n === 1 ? '' : 's'} · ${T.fmtU(u)}"><i style="background:${bg}">${u > 0 ? '+' : u < 0 ? '−' : ''}${Math.abs(u).toFixed(1)}</i><small>${wd(day)}</small></span>`;
+    return `<span class="tm-dy" title="${esc(day)} · ${n} trade${n === 1 ? '' : 's'} · ${T.fmtU(u)}"><i style="background:${bg}">${u > 0 ? '+' : u < 0 ? '−' : ''}${Math.abs(u).toFixed(1)}</i><small>${wd(day)}</small></span>`;
   }).join('');
   return `<div class="tm-rd"><div class="tm-rdh"><span class="tp-l">Your last ${d.length} trading days</span><span class="tm-rds"><b>${green}</b> of ${d.length} green · <b class="${sum >= 0 ? 'pos' : 'neg'}">${T.fmtU(sum)}</b></span></div>
     <div class="tm-dts" role="img" aria-label="Result of your recent days">${tiles}</div></div>`;
@@ -153,7 +160,7 @@ function html(T, { news: N, money, cur, acctNote, market }) {
   ${upNext(N, T)}
   ${ruleTile(T, money)}
   ${panel('tm-fc" id="tm-fcp', 'Mistake forecast', T.level === 'High' ? 'Today looks like your bad days' : T.level === 'Medium' ? 'Today needs some care' : 'Today looks like your good days',
-    `<div class="tm-fcb">${gauge(T.score, T.level)}<div class="tm-drvs">${drivers}</div></div>${recent(T)}`, `<span class="tp-r">${esc(acctNote)}</span>`)}
+    `<div class="tm-fcb">${gauge(T.score, T.level)}<div class="tm-fcr"><div class="tm-drvs">${drivers}</div>${fcScale(T)}</div></div>${recent(T)}`, `<span class="tp-r">${esc(acctNote)}</span>`)}
   ${panel('tm-rules" id="tm-rulesp', "Today's rules", 'From your own leaks', `<div class="tm-rl">${rules}</div>`, '<span class="tp-r" title="KATANA can enforce these after its next update">reminders</span>')}
   ${panel('tm-wide tm-news" id="tm-newsp', 'News catalysts', '', `<div id="tm-news"></div><script id="tm-ndata" type="application/json">${ndata}</script>`,
     `<div class="seg tm-days" id="tm-days"><button type="button" data-d="0" aria-pressed="true">Today</button><button type="button" data-d="1" aria-pressed="false">Tomorrow</button><button type="button" data-d="w" aria-pressed="false">This week</button></div>`)}
