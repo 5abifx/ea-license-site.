@@ -117,18 +117,18 @@ function html(T) {
       <span>Fed rate now <b>${pct(T.effr)}</b></span><i class="${F.lean}"></i><span>2-year yield <b>${pct(T.y2.v)}</b></span></div>
     <p class="mc-g">${F.lean === 'cuts' ? 'Cuts ahead usually help gold and Nasdaq and weaken the dollar.' : F.lean === 'hikes' ? 'Hikes ahead usually help the dollar and weigh on gold and Nasdaq.' : 'No big move priced: data and Fed speeches move markets more.'}
       ${F.was !== null && Math.abs(F.gap - F.was) >= 0.05 ? ` Since last week the market priced ${F.gap < F.was ? 'more cuts' : 'fewer cuts'}.` : ''}</p></div>` : '';
-  return `<link rel="stylesheet" href="/cot.css"><section class="cot mc" id="rates"><h2 class="ov-sec">Rates and the Fed</h2>
+  return `<link rel="stylesheet" href="/cot.css"><section class="cot mc cot2" id="rates"><h2 class="c2-t">Rates and the Fed<span class="pz-info" tabindex="0" role="button" aria-label="How to read rates"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5"/><circle cx="12" cy="7.8" r=".6"/></svg><span class="pz-tip c2-tip" role="tooltip"><b>How to read rates</b>
+      <span><em>Fed outlook</em>: the 2-year yield is where traders expect the Fed rate to be on average. Below today's rate = cuts expected, above = hikes.</span>
+      <span><em>2-year yield</em> up = stronger dollar, usually harder for gold and Nasdaq.</span>
+      <span><em>10-year real yield</em> is gold's biggest enemy: gold pays no interest, so when real yields rise gold usually falls.</span>
+      <span><em>10-year breakeven</em> = inflation the market expects. Rising inflation fears usually help gold.</span>
+      <span>A backdrop for bias, not an entry signal.</span></span></span></h2>
     <p class="cot-sub">The numbers that move gold, Nasdaq and the dollar, updated every day. Close of ${new Date(T.date + 'T00:00:00Z').toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })}.</p>
     <div class="mc-grid">${fedTile}
       ${tileHtml(T.y2, '2-year yield', 'follows Fed rate bets', -1)}
       ${tileHtml(T.r10, '10-year real yield', 'yield after inflation', -1)}
       ${tileHtml(T.be, '10-year breakeven', 'inflation the market expects', 1)}</div>
-    <details class="cot-help"><summary>How to read rates</summary>
-      <ul><li><b>Fed outlook</b>: the 2-year yield is where traders expect the Fed rate to be on average. Below today's rate = cuts expected, above = hikes. Same idea as CME FedWatch, read from free Treasury data.</li>
-      <li><b>2-year yield</b> up = stronger dollar, usually harder for gold and Nasdaq.</li>
-      <li><b>10-year real yield</b> is gold's biggest enemy: gold pays no interest, so when real yields rise gold usually falls.</li>
-      <li><b>10-year breakeven</b> = inflation the market expects (10-year yield minus real yield). Rising inflation fears usually help gold.</li></ul>
-      <p>A backdrop for bias, not an entry signal.</p></details></section>`;
+</section>`;
 }
 
 module.exports = { init, refresh, schedule, store, parseCsv, snapshot, html };

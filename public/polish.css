@@ -343,3 +343,4 @@ html.ar-closed .app-body .page-head { padding-left: 110px; }
 @media (max-width: 700px) { .c2-tabs { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; width: auto; } .c2-tabs::-webkit-scrollbar { display: none; } .c2-tabs label { flex: none; padding: 0 12px; } .cot.cot2 { padding: 16px 14px; } }
 .app-body .c2-tabs label { margin: 0; }
 .c2-tabs { align-items: center; }
+.cot2.mc .cot-sub { margin: 0 0 14px; }
