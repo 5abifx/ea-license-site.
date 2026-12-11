@@ -90,6 +90,7 @@ function html(trades, accounts, opts) {
       <a class="ov-btn" href="/journal/studio">${ICON.share}Share</a>
       <a class="ov-btn" href="/journal/plan">${ICON.plan}Plan a trade</a>
       <a class="ov-btn" href="/journal/live">${ICON.live}Second screen</a>
+      <a class="ov-btn ov-addb" href="/dashboard" title="Add another MT5 account or a prop challenge to your journal">${ICON.plus}Add account</a>
     </div>
   </section>`;
 
@@ -120,8 +121,7 @@ function html(trades, accounts, opts) {
       <div class="ov-row"><div><div class="ov-n">${main}</div><div class="ov-s">${sub}</div></div>${spark([0, ...line], net < 0)}</div></a>`;
   }).join('');
   const nAcc = Math.min(accounts.length, 3);
-  const accRow = `<div class="ov-acch"><a class="pz-go ov-addb" href="/dashboard" title="Add another MT5 account or a prop challenge to your journal"><svg viewBox="0 0 16 16"><path d="M8 3v10M3 8h10"/></svg>Add account</a></div>`
-    + (nAcc ? `<div class="ov-accs ov-n${nAcc}">${cards}</div>` : '');
+  const accRow = nAcc ? `<div class="ov-accs ov-n${nAcc}">${cards}</div>` : '';
 
   // ---------- month P&L chart: this month (white) vs last month (red), by day of month ----------
   const dim = (ym) => new Date(Date.UTC(+ym.slice(0, 4), +ym.slice(5), 0)).getUTCDate();
