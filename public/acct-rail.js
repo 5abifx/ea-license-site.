@@ -40,6 +40,43 @@
   cards().forEach(function (c) { c.addEventListener('click', function (e) { go(c.getAttribute('href'), e); }); });
   document.addEventListener('acct:switch', function (e) { mark(e.detail.href); });
 
+  // ---------- edit panel: name, icon, prop rules ----------
+  var tpl = rail.querySelector('template.ar-edit-t'), ed = null;
+  function closeEd() { if (ed) { ed.parentNode.remove(); ed = null; } }
+  rail.addEventListener('click', function (e) {
+    var b = e.target.closest('.ar-ed'); if (!b || !tpl) return;
+    e.preventDefault(); closeEd();
+    var d = JSON.parse(b.getAttribute('data-ed'));
+    var wrap = document.createElement('div'); wrap.className = 'ar-edit-bg';
+    wrap.appendChild(tpl.content.cloneNode(true)); document.body.appendChild(wrap);
+    ed = wrap.querySelector('form');
+    var f = ed.elements, icon = d.icon || '';
+    ed.querySelector('.are-sub').textContent = d.name;
+    f.nick.value = d.nick || ''; f.nick.placeholder = d.name;
+    ['firm', 'start', 'target', 'daily', 'max', 'cons'].forEach(function (k) { f[k].value = d[k] || ''; });
+    var rules = ed.querySelector('.are-rules');
+    if (!d.live) { rules.disabled = true; rules.classList.add('off'); ed.querySelector('.are-no').hidden = false; }
+    function mark() { ed.querySelectorAll('.aip').forEach(function (x) { x.classList.toggle('on', x.getAttribute('data-icon') === icon); }); }
+    mark();
+    ed.addEventListener('click', function (ev) {
+      var x = ev.target.closest('.aip'); if (x) { icon = x.getAttribute('data-icon'); mark(); }
+      if (ev.target.closest('.are-x, .are-c')) closeEd();
+    });
+    f.firm.addEventListener('change', function () { var o = f.firm.selectedOptions[0]; if (!o || !o.dataset.daily) return; f.daily.value = o.dataset.daily; f.max.value = o.dataset.max; f.target.value = o.dataset.target; });
+    wrap.addEventListener('mousedown', function (ev) { if (ev.target === wrap) closeEd(); });
+    ed.addEventListener('submit', function (ev) {
+      ev.preventDefault();
+      var btn = ed.querySelector('button[type=submit]'); btn.disabled = true; btn.textContent = 'Saving…';
+      var body = { nick: f.nick.value, icon: icon, rules: d.live ? 1 : 0 };
+      ['firm', 'start', 'target', 'daily', 'max', 'cons'].forEach(function (k) { body[k] = f[k].value; });
+      fetch('/journal/accounts/' + encodeURIComponent(d.acct) + '/meta', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
+        .then(function (r) { return r.json(); }).then(function (j) { if (!j.ok) throw j; location.reload(); })
+        .catch(function (j) { btn.disabled = false; btn.textContent = (j && j.error) || 'Could not save, try again'; });
+    });
+    setTimeout(function () { f.nick.focus(); }, 30);
+  });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') closeEd(); });
+
   // ---------- ⌄ next to the big P&L ----------
   var menu = null;
   function close() { if (menu) { menu.remove(); menu = null; } document.querySelectorAll('.ar-pick[aria-expanded="true"]').forEach(function (b) { b.setAttribute('aria-expanded', 'false'); }); }

@@ -100,6 +100,14 @@ if (!userCols.includes('ref_rewarded')) db.exec('ALTER TABLE users ADD COLUMN re
 const accCols = db.prepare('PRAGMA table_info(accounts)').all().map((c) => c.name);
 for (const c of ['prop_daily', 'prop_max', 'prop_target', 'prop_start', 'prop_consistency']) if (!accCols.includes(c)) db.exec(`ALTER TABLE accounts ADD COLUMN ${c} REAL`);
 if (!accCols.includes('prop_firm')) db.exec("ALTER TABLE accounts ADD COLUMN prop_firm TEXT NOT NULL DEFAULT ''");   // preset key (src/desk.js FIRMS)
+// the trader's own name and icon for an account (accounts column; any account with trades, ended ones too)
+db.exec(`CREATE TABLE IF NOT EXISTS journal_acct_meta (
+  user_id        INTEGER NOT NULL,
+  account_number TEXT NOT NULL,
+  nick           TEXT NOT NULL DEFAULT '',
+  icon           TEXT NOT NULL DEFAULT '',
+  PRIMARY KEY (user_id, account_number)
+)`);
 // hours between New York time and the trader's MT5 server clock (most prop servers: NY + 7)
 if (!db.prepare('PRAGMA table_info(users)').all().some((c) => c.name === 'ny_offset')) db.exec('ALTER TABLE users ADD COLUMN ny_offset INTEGER NOT NULL DEFAULT 7');
 
