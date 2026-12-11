@@ -75,7 +75,7 @@ function routes(app, { db, page, requireAdmin, stripe, mentorPlans, backup, bg }
         EXISTS (SELECT 1 FROM journal_trades j WHERE j.user_id = u.id) AS traded,
         EXISTS (SELECT 1 FROM sales_log s WHERE s.user_id = u.id AND s.kind IN ('ea', 'mentorship')) AS paid_log,
         (SELECT MAX(g.created_at) FROM agreements g WHERE g.user_id = u.id AND g.plan LIKE '%:%') AS picked_at
-      FROM users u WHERE u.is_admin = 0 ORDER BY u.created_at DESC`);
+      FROM users u WHERE u.is_admin = 0 AND u.source != 'demo' ORDER BY u.created_at DESC`);   // demo = Owner > Demo account (src/demo.js)
     const expired = (u) => u.expires_at && ts(u.expires_at) < now();
     const payingNow = (u) => Boolean(u.plan && !u.trial && !expired(u));
     const everPaid = (u) => Boolean(u.plan || u.mentor_plan || u.paid_log);
@@ -123,7 +123,7 @@ function routes(app, { db, page, requireAdmin, stripe, mentorPlans, backup, bg }
     const d0 = new Date(); d0.setUTCDate(1);
     for (let i = 11; i >= 0; i--) { const d = new Date(Date.UTC(d0.getUTCFullYear(), d0.getUTCMonth() - i, 1)); months.push(d.toISOString().slice(0, 7)); }
     const byMonth = async (sql) => Object.fromEntries((await bg.all(sql)).map((r) => [r.m, r]));
-    const mSign = await byMonth("SELECT substr(created_at, 1, 7) AS m, COUNT(*) AS n FROM users WHERE is_admin = 0 GROUP BY m");
+    const mSign = await byMonth("SELECT substr(created_at, 1, 7) AS m, COUNT(*) AS n FROM users WHERE is_admin = 0 AND source != 'demo' GROUP BY m");
     const mVis = await byMonth('SELECT substr(day, 1, 7) AS m, COUNT(DISTINCT vid) AS n FROM visits GROUP BY m');
     const mTrial = await byMonth("SELECT substr(created_at, 1, 7) AS m, COUNT(DISTINCT user_id) AS n FROM sales_log WHERE kind = 'trial' GROUP BY m");
     const mPick = await byMonth("SELECT substr(created_at, 1, 7) AS m, COUNT(DISTINCT user_id) AS n FROM agreements WHERE plan LIKE '%:%' GROUP BY m");
