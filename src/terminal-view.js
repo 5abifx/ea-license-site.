@@ -105,12 +105,20 @@ function ghost(G) {
   return s;
 }
 
+// last 14 trading days as a row of tiles: colour strength = size of the day, the R inside, the weekday under it.
+// Reads well in a short space (bars needed height to show anything).
 function recent(T) {
   const d = T.recentDays || []; if (d.length < 3) return '';
   const mx = Math.max(0.5, ...d.map((x) => Math.abs(x[1])));
-  const W = 420, H = 56, bw = W / d.length;
-  const bars = d.map(([day, u, n], i) => { const h = Math.max(2, (Math.abs(u) / mx) * 24); return `<rect x="${(i * bw + bw * 0.18).toFixed(1)}" y="${u >= 0 ? 28 - h : 28}" width="${(bw * 0.64).toFixed(1)}" height="${h.toFixed(1)}" rx="2" class="${u >= 0 ? 'tm-up' : 'tm-dn'}"><title>${day} · ${n} trades · ${T.fmtU(u)}</title></rect>`; }).join('');
-  return `<div class="tm-rd"><span class="tp-l">Your last ${d.length} trading days</span><svg viewBox="0 0 ${W} ${H}" class="tm-rdb" role="img" aria-label="Result of your recent days"><line x1="0" x2="${W}" y1="28" y2="28" class="tm-zero"/>${bars}</svg></div>`;
+  const wd = (day) => { const t = new Date(String(day).slice(0, 10) + 'T12:00:00Z'); return isNaN(t) ? '' : 'SMTWTFS'[t.getUTCDay()]; };
+  const green = d.filter((x) => x[1] > 0).length, sum = d.reduce((s, x) => s + x[1], 0);
+  const tiles = d.map(([day, u, n]) => {
+    const k = Math.min(1, Math.abs(u) / mx), a = (0.18 + 0.72 * k).toFixed(2);
+    const bg = u > 0 ? `rgba(38,198,160,${a})` : u < 0 ? `rgba(240,74,75,${a})` : 'rgba(255,255,255,.06)';
+    return `<span class="tm-dt" title="${esc(day)} · ${n} trade${n === 1 ? '' : 's'} · ${T.fmtU(u)}"><i style="background:${bg}">${u > 0 ? '+' : u < 0 ? '−' : ''}${Math.abs(u).toFixed(1)}</i><small>${wd(day)}</small></span>`;
+  }).join('');
+  return `<div class="tm-rd"><div class="tm-rdh"><span class="tp-l">Your last ${d.length} trading days</span><span class="tm-rds"><b>${green}</b> of ${d.length} green · <b class="${sum >= 0 ? 'pos' : 'neg'}">${T.fmtU(sum)}</b></span></div>
+    <div class="tm-dts" role="img" aria-label="Result of your recent days">${tiles}</div></div>`;
 }
 
 const panel = (cls, label, title, body, right = '') => `<section class="card tp ${cls}"><div class="tp-h"><span class="tp-l">${label}</span>${right}</div>${title ? `<h2 class="tp-t">${title}</h2>` : ''}${body}</section>`;
