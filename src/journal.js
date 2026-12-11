@@ -18,6 +18,9 @@ const TP = require('./tradeplans');
 const LT = require('./logtrade');
 const RV = require('./review-view');
 const TR = require('./trade-rows');
+const AI = require('./acct-icons');
+// accounts column groups (journal_acct_meta.grp); the trader drags cards between them or picks one in the edit panel
+const ACCT_GROUPS = { live: 'Live', evals: 'Evals', funded: 'Funded', futures: 'Futures', cfd: 'CFD', tester: 'Strategy tester (demo)' };
 const express = require('express');
 const { esc, fmtDate } = require('./views');
 // setup tag chips (members-only): one shape and one target, any number of levels and confluences
@@ -173,7 +176,7 @@ module.exports = function registerJournal(app, { db, page, flash, requireUser, i
 
   // private text (account numbers, broker servers): hidden when "Hide private info" is on
   const priv = (real, mask) => `<span class="priv"><span class="priv-real">${real}</span><span class="priv-mask">${mask}</span></span>`;
-  const acctLabel = (a) => (a.account_number === LT.MANUAL ? 'Manual trades' : priv(`${esc(a.broker || 'Account')} · ${esc(a.account_number)}`, `Account ••${esc(String(a.account_number).slice(-2))}`));
+  const acctLabel = (a) => (a.nick ? esc(a.nick) : a.account_number === LT.MANUAL ? 'Manual trades' : priv(`${esc(a.broker || 'Account')} · ${esc(a.account_number)}`, `Account ••${esc(String(a.account_number).slice(-2))}`));
   // small platform tag on each account tab: MT5 / NinjaTrader / Quantower
   const platTag = (a) => (a.platform && a.account_number !== LT.MANUAL ? `<span class="plat">${esc(a.platform === 'NinjaTrader' ? 'NT8' : a.platform)}</span> · ` : '');
 
@@ -192,15 +195,21 @@ module.exports = function registerJournal(app, { db, page, flash, requireUser, i
     live.add(LT.MANUAL);   // trades logged by hand are always live
     const hidden = new Set(db.prepare('SELECT account_number FROM journal_hidden WHERE user_id = ?').all(u.id).map((a) => a.account_number));
     const st = Object.fromEntries(db.prepare('SELECT account_number, status FROM journal_acct_status WHERE user_id = ?').all(u.id).map((a) => [a.account_number, a.status]));
-    const accts = db.prepare(`SELECT account_number, COUNT(*) AS n, SUM(net) AS net, MAX(broker) AS broker, MAX(currency) AS cur,
+    const accts = db.prepare(`SELECT account_number, COUNT(*) AS n, SUM(net) AS net, SUM(CASE WHEN net > 0 THEN 1 ELSE 0 END) AS w, MAX(broker) AS broker, MAX(currency) AS cur,
         MAX(CASE WHEN manual = 1 THEN '' ELSE platform END) AS platform, MIN(close_time) AS first_t, MAX(close_time) AS last_t
         FROM journal_trades WHERE user_id = ? GROUP BY account_number ORDER BY MAX(close_time) DESC`).all(u.id);
+    const meta = Object.fromEntries(db.prepare('SELECT account_number, nick, icon, grp, pos FROM journal_acct_meta WHERE user_id = ?').all(u.id).map((m) => [m.account_number, m]));
     accts.forEach((a) => {
+      a.nick = meta[a.account_number]?.nick || ''; a.icon = meta[a.account_number]?.icon || '';
+      a.grp = ACCT_GROUPS[meta[a.account_number]?.grp] ? meta[a.account_number].grp : ''; a.pos = meta[a.account_number]?.pos ?? null;
       a.removed = !live.has(a.account_number); a.hidden = hidden.has(a.account_number);
       a.status = STATUS[st[a.account_number]] && st[a.account_number] !== 'ended' ? st[a.account_number] : a.removed ? 'ended' : 'active';
       if (a.account_number === LT.MANUAL) a.status = 'active';
       a.ended = a.status !== 'active';
     });
+    // the trader's own order (dragged in the accounts column) first; accounts never placed keep "last traded first" after them
+    accts.forEach((a, i) => { a._i = i; });
+    accts.sort((x, y) => (x.pos ?? 1e9) - (y.pos ?? 1e9) || x._i - y._i);
     const shown = accts.filter((a) => !a.hidden);
     const activeAccts = shown.filter((a) => !a.ended), removedAccts = shown.filter((a) => a.ended);
     const liveAccts = [...activeAccts, ...removedAccts];
@@ -212,6 +221,105 @@ module.exports = function registerJournal(app, { db, page, flash, requireUser, i
       : `user_id = ? AND account_number IN (${liveNums.map(() => '?').join(', ') || "''"})`;
     const args = sel ? [u.id, sel.account_number] : [u.id, ...liveNums];
     return { accts, liveAccts, activeAccts, removedAccts, hiddenAccts, sel, where, args };
+  };
+
+  // PC: the accounts as a left rail (public/acct-rail.js, styles in public/polish.css), each with its P&L and a
+  // small line under it: prop rules -> target progress + room left today; else win rate + last trade. The dial
+  // (.accts) stays in the page for phones and does the in-place switch; the rail and the hero's ⌄ menu ask it to.
+  const railDay = (t) => (t ? new Date(t.slice(0, 10) + 'T00:00:00Z').toLocaleDateString('en-US', { day: 'numeric', month: 'short', timeZone: 'UTC' }) : '');
+  // accounts column: cards without a group first, then one section per group (empty groups only show while dragging)
+  const groupsHtml = (list, card) => {
+    const by = { '': [] }; Object.keys(ACCT_GROUPS).forEach((k) => { by[k] = []; });
+    list.forEach((a) => by[a.grp || ''].push(a));
+    const sec = (k) => `<section class="ar-g${by[k].length ? '' : ' ar-g0'}" data-g="${k}">${k ? `<button type="button" class="ar-gh" aria-expanded="true"><span>${esc(ACCT_GROUPS[k])}</span><small>${by[k].length}</small><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>` : ''}<div class="ar-gl">${by[k].map(card).join('')}</div></section>`;
+    return sec('') + Object.keys(ACCT_GROUPS).map(sec).join('');
+  };
+  const railHtml = (req, base, qs, { liveAccts, activeAccts, removedAccts, sel }, cur, allNet, allN, openHidden) => {
+    if (!liveAccts.length) return '';
+    const u = req.user, today = desk.serverToday(u.ny_offset ?? desk.NY_DEFAULT);
+    const short = (v, c) => money(Math.round(v || 0), c).replace(/\.00\b/, '');
+    const abs = (v, c) => short(Math.abs(v), c).replace(/^[+−-]/, '');
+    const pct = (x) => Math.round(Math.max(0, Math.min(1, x)) * 100);
+    // equity line of the account's last 60 trades (no prop rules): area under it, the end dot
+    // under 15 trades: one small bar per trade (green up / red down from a middle line), so a short history
+    // doesn't draw as a few straight strokes; from 15 trades: smooth equity line of the last 60 with soft fill
+    const spark = (nets) => {
+      if (!nets.length) return '<span class="ar-sp none"></span>';
+      if (nets.length < 15) {
+        const mx = Math.max(...nets.map(Math.abs)) || 1, n = nets.length, w = 200 / Math.max(n, 9), bw = Math.min(w * 0.5, 12);
+        const x0 = 200 - n * w;   // right-aligned: newest trade at the right edge, like the line
+        return `<svg class="ar-sp bars" viewBox="0 0 200 34" preserveAspectRatio="none" aria-hidden="true"><line x1="0" x2="200" y1="17" y2="17" class="z"/>${nets.map((v, i) => {
+          const h = Math.max(2, (Math.abs(v) / mx) * 15), x = x0 + i * w + (w - bw) / 2;
+          return `<rect class="${v >= 0 ? 'u' : 'd'}" x="${x.toFixed(1)}" y="${(v >= 0 ? 17 - h : 17).toFixed(1)}" width="${bw.toFixed(1)}" height="${h.toFixed(1)}" rx="1.2"/>`; }).join('')}</svg>`;
+      }
+      let run = 0; const eq = [0, ...nets.slice(-60).map((v) => (run += v))];
+      const mn = Math.min(...eq), mx = Math.max(...eq), sp = mx - mn || 1;
+      const pts = eq.map((v, i) => [(i / (eq.length - 1)) * 200, 4 + (1 - (v - mn) / sp) * 26]);
+      const d = require('./overview').smooth(pts);
+      const last = pts[pts.length - 1], up = eq[eq.length - 1] >= 0, z = (4 + (1 - (0 - mn) / sp) * 26).toFixed(1);
+      return `<svg class="ar-sp ${up ? 'up' : 'dn'}" viewBox="0 0 200 34" preserveAspectRatio="none" aria-hidden="true">
+        <line x1="0" x2="200" y1="${z}" y2="${z}" class="z"/><path class="f" d="${d}L200 34L0 34Z"/><path class="l" d="${d}"/><circle cx="${last[0].toFixed(1)}" cy="${last[1].toFixed(1)}" r="2.6"/></svg>`;
+    };
+    const card = (a) => {
+      let D = null, L = {}, isLive = false;
+      if (a.account_number !== LT.MANUAL) {
+        const row = db.prepare(`SELECT ${PROP_COLS} FROM accounts WHERE user_id = ? AND account_number = ?`).get(u.id, a.account_number);
+        isLive = !!row; L = limitsOf(row || {});
+      }
+      const rows = desk.prepRows(db.prepare(`SELECT ${DESK_COLS} FROM journal_trades WHERE user_id = ? AND account_number = ? ORDER BY close_time`).all(u.id, a.account_number));
+      if (L.daily || L.max || L.target) D = desk.desk(rows, L, today);
+      const firmName = desk.FIRMS[L.firm]?.name.replace(/\s*\(.*\)$/, '') || AI.FIRM[a.icon]?.[1] || '';
+      const plat = a.platform ? (a.platform === 'NinjaTrader' ? 'NT8' : a.platform === 'Quantower' ? 'QT' : a.platform) : a.account_number === LT.MANUAL ? '✎' : '';
+      const icon = AI.html(a.icon || AI.auto(a, L.firm), plat);
+      let body;
+      if (D && !D.error && (D.target || D.max || D.daily)) {
+        const hit = D.target && D.target.done >= 1, bad = D.status === 'breached';
+        const tgt = D.target ? `<div class="ar-meter t${hit ? ' ok' : ''}${bad ? ' bad' : ''}"><span class="ar-ml"><small>Target</small><small>${hit ? 'Reached' : `${pct(D.target.done)}% · ${abs(D.target.left, a.cur)} to go`}</small></span>
+          <span class="ar-track"><i style="width:${pct(D.target.done)}%"></i></span></div>` : '';
+        const used = D.daily ? D.daily.used / D.daily.allow : 0;
+        const day = D.daily ? `<div class="ar-meter d ${used >= 0.9 ? 'hot' : used >= 0.6 ? 'warm' : 'cool'}"><span class="ar-ml"><small>Daily limit</small><small>${abs(D.daily.left, a.cur)} left of ${abs(D.daily.allow, a.cur)}</small></span>
+          <span class="ar-track"><i style="width:${pct(1 - used)}%"></i></span></div>` : '';
+        const mx = !D.target && D.max ? `<div class="ar-meter d ${D.max.left / D.max.allow <= 0.2 ? 'hot' : 'cool'}"><span class="ar-ml"><small>Max loss room</small><small>${abs(D.max.left, a.cur)} left</small></span>
+          <span class="ar-track"><i style="width:${pct(D.max.left / D.max.allow)}%"></i></span></div>` : '';
+        const con = D.consistency ? `<span class="ar-r"><small>Consistency</small><small class="${D.consistency.ok ? '' : 'neg'}">${Math.round(D.consistency.share)}% of ${D.consistency.pct}%</small></span>` : '';
+        body = `<span class="ar-k"><em>${bad ? 'Breached' : hit ? 'Target hit' : esc(firmName || 'Prop')}</em>${D.days ? `<em class="ar-d">${D.days} day${D.days === 1 ? '' : 's'}</em>` : ''}</span>${tgt}${day}${mx}${con}`;
+      } else {
+        const wr = a.n ? a.w / a.n : 0;
+        body = `${spark(rows.map((t) => Number(t.net) || 0))}<span class="ar-r"><small>${firmName ? esc(firmName) + ' · ' : ''}${Math.round(wr * 100)}% win · ${a.n} trades</small><small>${railDay(a.last_t)}</small></span>`;
+      }
+      const on = sel === a || (!sel && liveAccts.length === 1);
+      const ed = { acct: a.account_number, nick: a.nick, icon: a.icon, grp: a.grp, live: isLive ? 1 : 0, firm: L.firm || '', start: L.start || '', target: L.target || '', daily: L.daily || '', max: L.max || '', cons: L.consistency || '',
+        name: a.account_number === LT.MANUAL ? 'Manual trades' : `${a.broker || 'Account'} · ${a.account_number}` };
+      return `<div class="ar-cw"${a.ended ? '' : ` draggable="true" data-num="${esc(a.account_number)}"`}><a draggable="false" class="ar-c${on ? ' on' : ''}${a.ended ? ' ended' : ''}" href="${base}${qs({ account: a.account_number })}">
+        <span class="ar-t">${icon}<b class="ar-n">${acctLabel(a)}</b><b class="ar-v ${cls(a.net)}">${short(a.net, a.cur)}</b></span>
+        ${a.ended ? `<span class="ar-k">${statusTag(a)}</span>` : ''}${body}</a>
+        <button type="button" class="ar-ed" data-ed="${esc(JSON.stringify(ed))}" aria-label="Edit name, icon and rules" title="Edit name, icon and rules"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m13.5 6.5 4 4"/></svg></button></div>`;
+    };
+    const all = liveAccts.length > 1 ? `<div class="ar-cw"><a class="ar-c ar-all${sel || openHidden ? '' : ' on'}" href="${base}${qs({ account: '' })}">
+        <span class="ar-t"><span class="ai ai-all" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7.5" height="7.5" rx="2"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="2"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="2"/><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="2"/></svg></span><b class="ar-n">All accounts</b><b class="ar-v ${cls(allNet)}">${short(allNet, cur)}</b></span>
+        <span class="ar-r"><small>${liveAccts.length} accounts</small><small>${allN} trades</small></span></a></div>` : '';
+    const firms = Object.entries(desk.FIRMS).map(([k, f]) => `<option value="${k}" data-daily="${f.daily}" data-max="${f.max}" data-target="${f.target}">${esc(f.name)}</option>`).join('');
+    return `<aside class="acct-rail" aria-label="Your accounts" hidden><div class="ar-in">
+      <div class="ar-h"><span>Accounts</span><small>${activeAccts.length} open${removedAccts.length ? ` · ${removedAccts.length} ended` : ''}</small><button type="button" class="ar-x" aria-label="Hide the accounts column" title="Hide this column">«</button></div>
+      <div class="ar-list">${all}${groupsHtml(activeAccts, card)}
+      ${removedAccts.length ? `<details class="ar-ended"${sel && sel.ended ? ' open' : ''}><summary>Ended accounts <small>${removedAccts.length}</small></summary>${removedAccts.map(card).join('')}</details>` : ''}
+      <a class="ar-manage" href="/journal/accounts"><span class="ai" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="13" rx="3"/><path d="M3 10h18M16 14.5h2"/></svg></span><span class="am-t"><b>Prop accounts</b><small>Fees, payouts and results</small></span><svg class="am-c" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></a></div></div>
+      <template class="ar-edit-t"><form class="ar-edit" role="dialog" aria-label="Edit account">
+        <div class="are-h"><b>Edit account</b><small class="are-sub"></small><button type="button" class="are-x" aria-label="Close">×</button></div>
+        <label class="are-f"><span>Name</span><input name="nick" maxlength="40" placeholder="e.g. FTMO 100K #2" autocomplete="off"></label>
+        <label class="are-f w"><span>Group</span><select name="grp"><option value="">No group</option>${Object.entries(ACCT_GROUPS).map(([k, g]) => `<option value="${k}">${esc(g)}</option>`).join('')}</select></label>
+        <div class="are-f"><span>Icon</span>${AI.picker('')}</div>
+        <fieldset class="are-rules"><legend>Prop firm rules <small>(leave empty for a live account)</small></legend>
+          <label class="are-f w"><span>Firm preset</span><select name="firm"><option value="">Custom (type your own)</option>${firms}</select></label>
+          <label class="are-f"><span>Start balance</span><input name="start" inputmode="decimal" placeholder="e.g. 100000"></label>
+          <label class="are-f"><span>Profit target %</span><input name="target" inputmode="decimal" placeholder="e.g. 8"></label>
+          <label class="are-f"><span>Daily loss limit %</span><input name="daily" inputmode="decimal" placeholder="e.g. 5"></label>
+          <label class="are-f"><span>Max loss %</span><input name="max" inputmode="decimal" placeholder="e.g. 10"></label>
+          <label class="are-f"><span>Consistency: best day max %</span><input name="cons" inputmode="decimal" placeholder="optional, e.g. 40"></label>
+        </fieldset>
+        <p class="are-no small muted" hidden>This account is off My Tools, so its rules can't change. Name and icon still can.</p>
+        <div class="are-b"><button type="button" class="secondary are-c">Cancel</button><button type="submit">Save</button></div>
+      </form></template></aside><script src="/acct-rail.js"></script><script src="/acct-order.js"></script>`;
   };
 
   // account tabs (journal and insights pages) + the status / hide bar of the picked account
@@ -234,7 +342,7 @@ module.exports = function registerJournal(app, { db, page, flash, requireUser, i
       ? `<span class="muted small">This account is hidden: it is left out of the tabs and "All accounts". Its trades are kept.</span>
         <form method="post" action="/journal/accounts/${esc(sel.account_number)}/show?back=${back}" class="inline"><button class="small">Show account again</button></form>`
       : `<details class="acct-more"><summary title="Mark this account Blown, Passed or Paid out, or hide it"><span aria-hidden="true">⋯</span> Manage account</summary><div class="acct-more-in">${stBtns}<form method="post" action="/journal/accounts/${esc(sel.account_number)}/hide?back=${encodeURIComponent(base)}" class="inline"><button class="small secondary" title="Leaves this account out of the tabs and All accounts. Its trades stay saved and you can show it again.">Hide this account</button></form></div></details>`}</div>`;
-    return `<div class="accts" role="navigation" aria-label="Accounts">
+    return `${railHtml(req, base, qs, { accts, liveAccts, activeAccts, removedAccts, hiddenAccts, sel }, cur, allNet, allN, openHidden)}<div class="accts" role="navigation" aria-label="Accounts">
       ${liveAccts.length > 1 || (hiddenAccts.length && liveAccts.length) ? `<a class="acct${sel || openHidden ? '' : ' on'}" href="${base}${qs({ account: '' })}"><small>All accounts${removedAccts.length ? ` · ${removedAccts.length} ended` : ''}</small><b class="${cls(allNet)}">${money(allNet, cur)}</b><small>${allN} trades</small></a>` : ''}
       ${activeAccts.map((a) => chip(a, platTag(a) + acctLabel(a), `${a.n} trades`, `${base}${qs({ account: a.account_number })}`, sel === a || (!sel && liveAccts.length === 1 && !hiddenAccts.length))).join('')}
       ${removedAccts.map((a) => chip(a, statusTag(a) + platTag(a) + acctLabel(a), `${a.n} trades`, `${base}${qs({ account: a.account_number })}`, sel === a || (!sel && liveAccts.length === 1 && !hiddenAccts.length))).join('')}
@@ -654,6 +762,35 @@ module.exports = function registerJournal(app, { db, page, flash, requireUser, i
     const num = cleanAccount(req.params.num);
     if (num) db.prepare('DELETE FROM journal_hidden WHERE user_id = ? AND account_number = ?').run(req.user.id, num);
     res.redirect(backTo(req));
+  });
+
+  // the accounts column's edit panel: own name + icon (any account with trades), and the prop rules (accounts on My Tools)
+  app.post('/journal/accounts/:num/meta', requireUser, requireJournal, express.json(), (req, res) => {
+    const num = cleanAccount(req.params.num), b = req.body || {};
+    if (!num || !db.prepare('SELECT 1 FROM journal_trades WHERE user_id = ? AND account_number = ? LIMIT 1').get(req.user.id, num)) return res.status(404).json({ ok: false, error: 'Account not found.' });
+    const nick = String(b.nick || '').replace(/[\u0000-\u001f]/g, '').trim().slice(0, 40), icon = AI.ok(String(b.icon || '')) ? String(b.icon) : '';
+    const grp = ACCT_GROUPS[b.grp] ? String(b.grp) : '';
+    db.prepare('INSERT INTO journal_acct_meta (user_id, account_number, nick, icon, grp) VALUES (?, ?, ?, ?, ?) ON CONFLICT(user_id, account_number) DO UPDATE SET nick = excluded.nick, icon = excluded.icon, grp = excluded.grp').run(req.user.id, num, nick, icon, grp);
+    const acc = db.prepare('SELECT id FROM accounts WHERE user_id = ? AND account_number = ?').get(req.user.id, num);
+    if (acc && b.rules) {
+      const p = (v, max) => { const x = Number(String(v ?? '').replace(',', '.').replace('%', '').trim()); return String(v ?? '').trim() && Number.isFinite(x) && x > 0 && x <= max ? x : null; };
+      const firm = Object.keys(desk.FIRMS).includes(String(b.firm)) ? String(b.firm) : '';
+      db.prepare('UPDATE accounts SET prop_daily = ?, prop_max = ?, prop_target = ?, prop_start = ?, prop_consistency = ?, prop_firm = ? WHERE id = ?')
+        .run(p(b.daily, 100), p(b.max, 100), p(b.target, 1000), p(b.start, 1e9), p(b.cons, 100), firm, acc.id);
+    }
+    res.json({ ok: true });
+  });
+
+  // the accounts column's drag and drop: new order + group of the open accounts ({ order: [{ num, grp }] }, top to bottom)
+  app.post('/journal/accounts/order', requireUser, requireJournal, express.json(), (req, res) => {
+    const list = Array.isArray(req.body?.order) ? req.body.order.slice(0, 500) : [];
+    const has = new Set(db.prepare('SELECT DISTINCT account_number FROM journal_trades WHERE user_id = ?').all(req.user.id).map((r) => r.account_number));
+    const up = db.prepare('INSERT INTO journal_acct_meta (user_id, account_number, grp, pos) VALUES (?, ?, ?, ?) ON CONFLICT(user_id, account_number) DO UPDATE SET grp = excluded.grp, pos = excluded.pos');
+    db.transaction(() => list.forEach((x, i) => {
+      const num = cleanAccount(x && x.num); if (!num || !has.has(num)) return;
+      up.run(req.user.id, num, ACCT_GROUPS[x.grp] ? String(x.grp) : '', i);
+    }))();
+    res.json({ ok: true });
   });
 
   // set how an account ended: active / blown / passed / payout (its trades always stay)

@@ -251,22 +251,42 @@ function driversHtml(D) {
     <ul class="cot-dl">${D.rows.map((r) => `<li class="${r.push > 0 ? 'pos' : r.push < 0 ? 'neg' : ''}">${arrow(r.push)}<div><b>${esc(r.label)}</b><span>${esc(r.who)} ${esc(r.did)}${r.push ? ` (${sg(r.dnet)}${fmt(Math.abs(r.dnet))})` : ''}${r.why ? ` · ${esc(r.why)}` : ''}</span></div></li>`).join('')}</ul>
   </article>`;
 }
+// One card: a tab per market the trader uses (CSS radio tabs, no script). Each tab: verdict + 1-year meter + funds' net line
+// on the left; who holds what and the drivers on the right; three plain lines under. The how-to sits behind an ⓘ.
+const MAXT = 6;
+function pane(c, D, i) {
+  const { M, sym, R } = c, leanCls = R.lean > 0 ? 'pos' : R.lean < 0 ? 'neg' : '';
+  const plain = [R.forSym, ...R.lines].filter(Boolean).slice(0, 3);
+  const drv = D ? `<div class="c2-drv"><div class="c2-dh"><b>What moves ${esc(D.name)}</b><span class="cot-lean ${D.tone}">${esc(D.verdict)}</span></div>
+      <div class="cot-tug" aria-label="${D.up} up, ${D.dn} down, ${D.flat} flat"><i class="u" style="width:${(D.up / D.rows.length) * 100}%"></i><i class="f" style="width:${(D.flat / D.rows.length) * 100}%"></i><i class="d" style="width:${(D.dn / D.rows.length) * 100}%"></i></div>
+      <div class="c2-chips">${D.rows.map((r) => `<span class="c2-chip ${r.push > 0 ? 'pos' : r.push < 0 ? 'neg' : ''}" title="${esc(r.who)} ${esc(r.did)}${r.push ? ` (${sg(r.dnet)}${fmt(Math.abs(r.dnet))})` : ''}${r.why ? ' · ' + esc(r.why) : ''}">${r.push > 0 ? '▲' : r.push < 0 ? '▼' : '–'} ${esc(r.label)}</span>`).join('')}</div></div>` : '';
+  return `<div class="c2-p p${i}">
+    <div class="c2-l"><span class="c2-lean ${leanCls}">${R.leanTxt}</span><h3 class="c2-head">${esc(R.head)}${plain.length ? ` <span class="pz-info" tabindex="0" role="button" aria-label="What this means"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5"/><circle cx="12" cy="7.8" r=".6"/></svg><span class="pz-tip c2-why" role="tooltip"><b>What this means</b><ul class="c2-plain">${plain.map((l, k) => `<li${k === 0 && R.forSym ? ' class="cot-for"' : ''}>${l}</li>`).join('')}</ul></span></span>` : ''}</h3>
+      <div class="c2-mk">${esc(M.name)} futures · big funds sit at <b>${M.idx}%</b> of their 1-year range</div>
+      <div class="cot-meter" aria-label="Big funds position in its 1-year range: ${M.idx}%"><div class="cot-mt"><i style="left:${M.idx}%"></i></div><div class="cot-ml"><span>Most short</span><span>Most long</span></div></div>
+      <div class="c2-sp"><span>Big funds' net position, last year</span>${spark(M.hist)}</div></div>
+    <div class="c2-r"><b class="c2-k">Who holds what</b><div class="cot-bars">${bar('Big funds', 'trend followers', M.funds)}${bar('Hedgers', 'producers, banks', M.comm)}${bar('Small traders', 'retail', M.small)}</div>${drv}</div>
+  </div>`;
+}
 function html(T) {
-  const help = `<details class="cot-help"><summary>How to read the COT report</summary>
-    <p>Every Friday the US regulator (CFTC) shows who held futures on Tuesday, in three groups:</p>
-    <ul><li><b>Big funds</b> (hedge funds, money managers) trade for profit and follow trends. Their change from last week is the main thing to watch.</li>
-    <li><b>Hedgers</b> (miners, oil firms, banks) protect their business, so they usually sit against the trend. Nothing to copy.</li>
-    <li><b>Small traders</b> are retail. When they crowd one side, that side is often late.</li></ul>
-    <p><b>What moves gold / Nasdaq / the US dollar</b> adds the other markets they follow: the US dollar, US bonds (yields), and for gold the miners' hedging (supply) and silver. Most drivers one way = a stronger backdrop.</p>
-    <p><b>The meter</b> shows where big funds sit in their last year: near the ends, the trade is crowded and turns get more likely.</p>
-    <p>It is a weekly backdrop for bias, not an entry signal. The data is 3 days old when it comes out.</p></details>`;
+  const tip = `<span class="pz-info" tabindex="0" role="button" aria-label="How to read the COT report"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5"/><circle cx="12" cy="7.8" r=".6"/></svg><span class="pz-tip c2-tip" role="tooltip"><b>How to read it</b>
+    <span>Every Friday the US regulator (CFTC) shows who held futures on Tuesday.</span>
+    <span><em>Big funds</em> trade for profit and follow trends: their change from last week matters most.</span>
+    <span><em>Hedgers</em> (miners, banks) protect a business and usually sit against the trend.</span>
+    <span><em>Small traders</em> are retail: a crowded side is often late.</span>
+    <span><em>The meter</em>: near either end the trade is crowded and turns get more likely.</span>
+    <span>A weekly backdrop for bias, not an entry signal. The data is 3 days old.</span></span></span>`;
   if (!T.picks.length && !(T.drivers || []).length) return '';
-  const drv = (T.drivers || []).length ? `<div class="cot-drvs n${T.drivers.length}">${T.drivers.map(driversHtml).join('')}</div>` : '';
-  const body = T.cards.length ? `${drv}<div class="cot-grid n${T.cards.length}">${T.cards.map(card).join('')}</div>`
+  const cards = T.cards.slice(0, MAXT);
+  const dOf = (c) => (T.drivers || []).find((d) => DRIVERS[c.M.code] && d.name === DRIVERS[c.M.code].name) || (T.drivers || []).find((d) => d.name === 'the US dollar' && !/Gold|Nasdaq/.test(c.M.name));
+  const when = cards[0] ? `Report of ${day(cards[0].M.date)} · compared with ${day(cards[0].M.prevDate)}` : '';
+  const body = cards.length ? `${cards.map((c, i) => `<input type="radio" name="c2t" id="c2t${i}" class="c2-in"${i ? '' : ' checked'}>`).join('')}
+      <div class="c2-tabs" role="tablist">${cards.map((c, i) => `<label for="c2t${i}" role="tab"><i class="${c.R.lean > 0 ? 'pos' : c.R.lean < 0 ? 'neg' : ''}"></i>${esc(c.sym)}</label>`).join('')}</div>
+      <div class="c2-panes">${cards.map((c, i) => pane(c, dOf(c), i)).join('')}</div>`
     : '<p class="muted small cot-wait">The COT report is loading. It shows here after the next update (every 6 hours).</p>';
-  return `<link rel="stylesheet" href="/cot.css"><section class="cot" id="cot"><div class="cot-top"><div><h2 class="ov-sec">COT report</h2>
-    <p class="cot-sub">What the big money did this week in the markets you trade, in plain words.</p></div></div>
-    ${body}${help}</section>`;
+  return `<link rel="stylesheet" href="/cot.css"><section class="cot cot2 card" id="cot"><div class="c2-top"><div><h2 class="c2-t">COT report${tip}</h2>
+    <p class="cot-sub">What the big money did this week in the markets you trade.</p></div><span class="c2-when">${when}</span></div>
+    ${body}</section>`;
 }
 
 module.exports = { DRIVERS, drivers, MARKETS, marketsOf, init, refresh, schedule, store, market, read, forTrader, html };

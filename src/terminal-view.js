@@ -31,21 +31,39 @@ function dayTile(T, N) {
     return { h, n: a.n + b.n, u: a.u + b.u, today, inWin, red, news };
   });
   const mx = Math.max(0.5, ...hrs.map((x) => Math.abs(x.u)));
-  const cols = hrs.map((x) => {
+  // one slim row of 24 hour cells (colour = how that hour usually goes, empty hours stay quiet),
+  // your trading window as a bracket above, today's trades as numbered dots, news as small marks, then 3 plain facts
+  const cells = hrs.map((x) => {
     const net = x.today.reduce((s, t) => s + t.net, 0);
-    const tip = `${String(x.h).padStart(2, '0')}:00 · usually ${x.n} trades, ${T.fmtU(x.u)}${x.today.length ? ` · today ${x.today.length}` : ''}${x.red ? ' · red hour' : ''}${x.inWin ? ' · your window' : ''}${x.news.length ? ' · news: ' + x.news.map((e) => `${T.hhmm(e.nyMin)} ${e.cur} ${e.name}`).join(', ') : ''}`;
-    const ht = x.n ? 10 + (Math.abs(x.u) / mx) * 90 : 0;
-    return `<div class="tm-hc" title="${esc(tip)}"><span class="tm-hn ${x.today.length ? (net >= 0 ? 'pos' : 'neg') : ''}">${x.today.length || ''}</span>
-      <span class="tm-hb${x.inWin ? ' win' : ''}${x.red ? ' red' : ''}">${x.n ? `<i class="${x.u >= 0 ? 'up' : 'dn'}" style="height:${ht.toFixed(0)}%;opacity:${(0.35 + (Math.abs(x.u) / mx) * 0.65).toFixed(2)}"></i>` : ''}</span>
-      <span class="tm-hl">${x.news.length ? `<i class="tm-hnw i${Math.max(...x.news.map((e) => e.imp))}"></i>` : x.h % 3 ? '' : String(x.h).padStart(2, '0')}</span></div>`;
+    const tip = `${String(x.h).padStart(2, '0')}:00 · ${x.n ? `usually ${x.n} trades, ${T.fmtU(x.u)}` : 'no trades yet'}${x.today.length ? ` · today ${x.today.length}` : ''}${x.red ? ' · red hour' : ''}${x.inWin ? ' · your window' : ''}${x.news.length ? ' · news: ' + x.news.map((e) => `${T.hhmm(e.nyMin)} ${e.cur} ${e.name}`).join(', ') : ''}`;
+    const k = x.n ? Math.abs(x.u) / mx : 0;
+    return `<div class="yd-c${x.n ? (x.u >= 0 ? ' up' : ' dn') : ''}${x.red ? ' red' : ''}" title="${esc(tip)}" style="--k:${(0.25 + k * 0.75).toFixed(2)}">
+      ${x.today.length ? `<b class="yd-t ${net >= 0 ? 'pos' : 'neg'}">${x.today.length}</b>` : ''}${x.news.length ? `<i class="yd-nw tm-hnw i${Math.max(...x.news.map((e) => e.imp))}"></i>` : ''}</div>`;
   }).join('');
+  const hl = Array.from({ length: 8 }, (_, i) => `<span style="left:${((i * 3) / 24 * 100).toFixed(2)}%">${String(i * 3).padStart(2, '0')}</span>`).join('');
+  let win = '';
+  if (T.best) { const f = T.best.from, to = T.best.to > f ? T.best.to : 1440; win = `<span class="yd-win" style="left:${((f / 1440) * 100).toFixed(2)}%;width:${(((to - f) / 1440) * 100).toFixed(2)}%"><em>Your window</em></span>`; }
+  const traded = hrs.filter((x) => x.n);
+  const best = traded.filter((x) => x.u > 0).sort((p, q) => q.u - p.u)[0], worst = traded.filter((x) => x.u < 0).sort((p, q) => p.u - q.u)[0];
+  const hh = (h) => `${String(h).padStart(2, '0')}:00`;
+  const nToday = T.todayTrades.length, redH = new Set(T.avoid.map((m) => Math.floor(m / 60))).size;
+  const facts = [
+    ['Best hour', best ? `<b class="pos">${hh(best.h)}</b><small>${T.fmtU(best.u)} · ${best.n} trades</small>` : '<b>–</b><small>No winning hour yet</small>'],
+    ['Worst hour', worst ? `<b class="neg">${hh(worst.h)}</b><small>${T.fmtU(worst.u)} · ${worst.n} trades</small>` : '<b>–</b><small>No losing hour</small>'],
+    T.best ? ['Your window', `<b>${T.hhmm(T.best.from)}–${T.hhmm(T.best.to)}</b><small>${traded.length} hours traded</small>`] : ['Hours traded', `<b>${traded.length}</b><small>of 24</small>`],
+    ['Today', `<b>${nToday} trade${nToday === 1 ? '' : 's'}</b><small>${redH ? `${redH} red hour${redH === 1 ? '' : 's'} to skip` : 'No red hours'}</small>`],
+  ].map(([k, v]) => `<div><span>${k}</span>${v}</div>`).join('');
   const bands = SESS_BANDS.map(([n, a, b]) => `<span style="left:${((a / 24) * 100).toFixed(2)}%;width:${(((b - a) / 24) * 100).toFixed(2)}%">${n}</span>`).join('');
-  return `<section class="card tp tm-day" aria-label="Your day">
-    <div class="tp-h"><span class="tp-l"><span class="tm-live"></span>Your day · New York time</span>
+  return `<section class="card tp tm-day yd" aria-label="Your day">
+    <div class="tp-h"><span class="tp-l"><span class="tm-live"></span>Your day · New York time<span class="pz-info" tabindex="0" role="button" aria-label="What the colours mean"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5"/><circle cx="12" cy="7.8" r=".6"/></svg><span class="pz-tip tm-leg" role="tooltip"><b>Reading your day</b><span><i class="up"></i>Hour you usually win</span><span><i class="dn"></i>Hour you usually lose</span><span><i class="bl"></i>Red hour: avoid trading</span><span><i class="wn"></i>Your trading window</span><span><i class="nw"></i>News event</span><span><i class="nm">3</i>Number = trades today</span></span></span></span>
       <span class="tm-sessn"><b id="tm-sess">${esc(T.sessNow)}</b> <span id="tm-sessnext" class="muted">&nbsp;</span><span class="tm-sessbar"><i id="tm-sessbar" style="width:0%"></i></span></span></div>
-    <div class="tm-ss" aria-hidden="true">${bands}</div>
-    <div class="tm-hrs">${cols}<i class="tm-hnow" aria-hidden="true"></i></div>
-    <div class="tm-leg"><span><i class="up"></i>usual win hour</span><span><i class="dn"></i>usual losing hour</span><span><i class="bl"></i>red hour</span><span><i class="wn"></i>your window</span><span><i class="nw"></i>news</span><span class="muted">number = trades today</span></div>
+    <div class="yd-tl">
+      <div class="tm-ss" aria-hidden="true">${bands}</div>
+      <div class="yd-wr">${win}</div>
+      <div class="yd-tr">${cells}<i class="tm-hnow" aria-hidden="true"></i></div>
+      <div class="yd-hl" aria-hidden="true">${hl}</div>
+    </div>
+    <div class="yd-f">${facts}</div>
   </section>`;
 }
 
@@ -57,7 +75,7 @@ function todayTile(T, money) {
     <small class="muted">${n} trade${n === 1 ? '' : 's'} · usual ${usual}${n ? ` · ${won} won` : ''}</small>
     <div class="tm-bar tm-count${n > usual ? ' warn' : ''}" title="${n} trades today, you usually take ${usual}"><i style="width:${((n / top) * 100).toFixed(0)}%"></i><b style="left:${((usual / top) * 100).toFixed(0)}%"></b></div>
     <small class="${n > usual ? 'tm-warn' : 'muted'}">${n > usual ? 'Above your usual count' : n === usual ? 'At your usual count' : `${usual - n} left before your usual count`}</small>
-    <div class="tm-dl"><span>Daily loss used</span>${d ? `<b class="${used >= 0.8 ? 'neg' : ''}">${Math.round(used * 100)}% · ${money(d.left).replace(/^[+−]/, '')} left</b>` : '<a href="/journal/insights?tab=prop">Add firm rules</a>'}</div>
+    <div class="tm-dl"><span>Daily loss used</span>${d ? `<b class="${used >= 0.8 ? 'neg' : ''}">${Math.round(used * 100)}% · ${money(d.left).replace(/^[+−]/, '')} left</b>` : '<a class="pz-go" href="/journal/insights?tab=prop"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Add firm rules</a>'}</div>
   </section>`;
 }
 
@@ -87,31 +105,53 @@ function ruleTile(T, money) {
 // ---------- you vs your rules ----------
 function ghost(G) {
   const c = G.curve; if (c.length < 2) return '<p class="muted small">Not enough trades in the last 30 days yet.</p>';
-  const W = 440, H = 210, l = 38, r = 432, t = 10, b = 186;
+  const smooth = require('./overview').smooth;
+  const W = 440, H = 200, l = 40, r = 360, t = 14, b = 176;
   const vals = c.flatMap((p) => [p[0], p[1]]).concat(0);
-  const mn = Math.min(...vals) - 0.5, mx = Math.max(...vals) + 0.5;
-  const x = (i) => l + ((r - l) * i) / (c.length - 1), y = (v) => b - ((b - t) * (v - mn)) / (mx - mn);
-  const path = (k) => c.map((p, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)} ${y(p[k]).toFixed(1)}`).join(' ');
-  const step = Math.max(1, Math.ceil((mx - mn) / 4));
-  let s = `<svg class="tm-ghost" viewBox="0 0 ${W} ${H}" role="img" aria-label="Your last 30 trading days: actual against rules kept">`;
-  for (let v = Math.ceil(mn); v <= mx; v += step) s += `<line x1="${l}" x2="${r}" y1="${y(v)}" y2="${y(v)}" class="tm-grid"/><text x="${l - 6}" y="${y(v) + 4}" class="tm-tick" text-anchor="end">${v > 0 ? '+' : ''}${v}R</text>`;
-  s += `<line x1="${l}" x2="${r}" y1="${y(0)}" y2="${y(0)}" class="tm-zero"/>`;
-  // shaded gap between the two lines
-  const gap = c.map((p, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)} ${y(p[1]).toFixed(1)}`).join(' ') + ' ' + [...c].map((p, i) => [p, i]).reverse().map(([p, i]) => `L${x(i).toFixed(1)} ${y(p[0]).toFixed(1)}`).join(' ') + ' Z';
-  s += `<path d="${gap}" class="tm-gfill"/><path d="${path(1)}" class="tm-gr"/><path d="${path(0)}" class="tm-ga"/>`;
-  c.forEach((p, i) => { if (p[2]) s += `<circle cx="${x(i)}" cy="${y(p[0])}" r="3" class="tm-gx"/>`; });
-  const ex = x(c.length - 1);
-  s += `<text x="${ex - 4}" y="${y(c[c.length - 1][1]) - 8}" class="tm-gl r" text-anchor="end">rules kept</text><text x="${ex - 4}" y="${y(c[c.length - 1][0]) + 16}" class="tm-gl" text-anchor="end">you</text>`;
+  const mn0 = Math.min(...vals), mx0 = Math.max(...vals);
+  const step = [1, 2, 5, 10, 20, 25, 50, 100, 200].find((k) => (mx0 - mn0) / k <= 4) || 500;
+  const mn = Math.floor(mn0 / step) * step, mx = Math.ceil(mx0 / step) * step || step;
+  const x = (i) => l + ((r - l) * i) / (c.length - 1), y = (v) => b - ((b - t) * (v - mn)) / (mx - mn || 1);
+  const pts = (k) => c.map((p, i) => [+x(i).toFixed(1), +y(p[k]).toFixed(1)]);
+  const top = smooth(pts(1)), you = smooth(pts(0)), back = smooth(pts(0).reverse()).replace(/^M/, 'L');
+  let s = `<svg class="tm-ghost" viewBox="0 0 ${W} ${H}" role="img" aria-label="Your last 30 trading days: actual against rules kept"><defs><linearGradient id="tmGap" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff5a1f" stop-opacity=".28"/><stop offset="1" stop-color="#ff5a1f" stop-opacity=".04"/></linearGradient></defs>`;
+  for (let v = mn; v <= mx + 1e-9; v += step) s += `<line x1="${l}" x2="${r}" y1="${y(v).toFixed(1)}" y2="${y(v).toFixed(1)}" class="${v === 0 ? 'tm-zero' : 'tm-grid'}"/><text x="${l - 8}" y="${(y(v) + 4).toFixed(1)}" class="tm-tick" text-anchor="end">${v > 0 ? '+' : ''}${v}R</text>`;
+  s += `<path d="${top} ${back} Z" fill="url(#tmGap)"/><path d="${top}" class="tm-gr"/><path d="${you}" class="tm-ga"/>`;
+  const L = c[c.length - 1], ex = x(c.length - 1), yr = y(L[1]), ya = y(L[0]);
+  const sep = Math.abs(yr - ya) < 26 ? (26 - Math.abs(yr - ya)) / 2 : 0;
+  const f = (v) => `${v >= 0 ? '+' : '−'}${Math.abs(v).toFixed(1)}R`;
+  s += `<circle cx="${ex}" cy="${yr}" r="3.5" class="tm-ge r"/><circle cx="${ex}" cy="${ya}" r="3.5" class="tm-ge"/>`;
+  s += `<g class="tm-gp r"><rect x="${ex + 10}" y="${(yr - 11 - (yr <= ya ? sep : -sep)).toFixed(1)}" width="68" height="22" rx="11"/><text x="${ex + 44}" y="${(yr + 4 - (yr <= ya ? sep : -sep)).toFixed(1)}" text-anchor="middle">${f(L[1])}</text></g>`;
+  s += `<g class="tm-gp"><rect x="${ex + 10}" y="${(ya - 11 + (yr <= ya ? sep : -sep)).toFixed(1)}" width="68" height="22" rx="11"/><text x="${ex + 44}" y="${(ya + 4 + (yr <= ya ? sep : -sep)).toFixed(1)}" text-anchor="middle">${f(L[0])}</text></g>`;
   s += `<text x="${l}" y="${H - 4}" class="tm-tick">${G.days} trading days ago</text><text x="${r}" y="${H - 4}" class="tm-tick" text-anchor="end">today</text></svg>`;
-  return s;
+  const key = '<div class="tm-gk"><span><i class="r"></i>If you kept your rules</span><span><i></i>What you did</span></div>';
+  // where the broken-rule trades went: one row per habit, bar = R it cost (or made)
+  const mxu = Math.max(0.1, ...G.types.map((k) => Math.abs(k.u)));
+  const rows = G.types.length ? `<div class="tm-gb"><b class="tm-gbh">Trades that broke a rule</b>${G.types.map((k) => `<div class="tm-gbr"><span>${esc(k.name)}</span><span class="tm-gbt"><i class="${k.u < 0 ? 'neg' : 'pos'}" style="width:${Math.round((Math.abs(k.u) / mxu) * 100)}%"></i></span><em>${k.n} · <b class="${k.u < 0 ? 'neg' : 'pos'}">${f(k.u)}</b></em></div>`).join('')}</div>` : '';
+  return key + s + rows;
 }
 
+// under the reasons: where today's score sits on the Low / Medium / High scale, and today so far vs usual
+function fcScale(T) {
+  const usual = Math.max(1, Math.round(T.usualTrades || 0)), n = T.today ? T.today.n : 0, u = T.today ? T.today.u : 0;
+  return `<div class="tm-scale" aria-label="Risk score ${T.score} of 100"><div class="tm-sc"><span class="lo">Low</span><span class="md">Medium</span><span class="hi">High</span><i style="left:${Math.max(2, Math.min(98, T.score))}%"><b>${T.score}</b></i></div></div>
+    <div class="tm-fcst"><span><small>Trades today</small><b>${n}<em> / usual ${usual}</em></b></span><span><small>Today</small><b class="${u > 0 ? 'pos' : u < 0 ? 'neg' : ''}">${T.fmtU(u)}</b></span><span><small>Reasons found</small><b>${T.drivers.length}</b></span></div>`;
+}
+
+// last 14 trading days as a row of tiles: colour strength = size of the day, the R inside, the weekday under it.
+// Reads well in a short space (bars needed height to show anything).
 function recent(T) {
   const d = T.recentDays || []; if (d.length < 3) return '';
   const mx = Math.max(0.5, ...d.map((x) => Math.abs(x[1])));
-  const W = 420, H = 56, bw = W / d.length;
-  const bars = d.map(([day, u, n], i) => { const h = Math.max(2, (Math.abs(u) / mx) * 24); return `<rect x="${(i * bw + bw * 0.18).toFixed(1)}" y="${u >= 0 ? 28 - h : 28}" width="${(bw * 0.64).toFixed(1)}" height="${h.toFixed(1)}" rx="2" class="${u >= 0 ? 'tm-up' : 'tm-dn'}"><title>${day} · ${n} trades · ${T.fmtU(u)}</title></rect>`; }).join('');
-  return `<div class="tm-rd"><span class="tp-l">Your last ${d.length} trading days</span><svg viewBox="0 0 ${W} ${H}" class="tm-rdb" role="img" aria-label="Result of your recent days"><line x1="0" x2="${W}" y1="28" y2="28" class="tm-zero"/>${bars}</svg></div>`;
+  const wd = (day) => { const t = new Date(String(day).slice(0, 10) + 'T12:00:00Z'); return isNaN(t) ? '' : 'SMTWTFS'[t.getUTCDay()]; };
+  const green = d.filter((x) => x[1] > 0).length, sum = d.reduce((s, x) => s + x[1], 0);
+  const tiles = d.map(([day, u, n]) => {
+    const k = Math.min(1, Math.abs(u) / mx), a = (0.18 + 0.72 * k).toFixed(2);
+    const bg = u > 0 ? `rgba(38,198,160,${a})` : u < 0 ? `rgba(240,74,75,${a})` : 'rgba(255,255,255,.06)';
+    return `<span class="tm-dy" title="${esc(day)} · ${n} trade${n === 1 ? '' : 's'} · ${T.fmtU(u)}"><i style="background:${bg}">${u > 0 ? '+' : u < 0 ? '−' : ''}${Math.abs(u).toFixed(1)}</i><small>${wd(day)}</small></span>`;
+  }).join('');
+  return `<div class="tm-rd"><div class="tm-rdh"><span class="tp-l">Your last ${d.length} trading days</span><span class="tm-rds"><b>${green}</b> of ${d.length} green · <b class="${sum >= 0 ? 'pos' : 'neg'}">${T.fmtU(sum)}</b></span></div>
+    <div class="tm-dts" role="img" aria-label="Result of your recent days">${tiles}</div></div>`;
 }
 
 const panel = (cls, label, title, body, right = '') => `<section class="card tp ${cls}"><div class="tp-h"><span class="tp-l">${label}</span>${right}</div>${title ? `<h2 class="tp-t">${title}</h2>` : ''}${body}</section>`;
@@ -146,7 +186,7 @@ function html(T, { news: N, money, cur, acctNote, market }) {
   ${upNext(N, T)}
   ${ruleTile(T, money)}
   ${panel('tm-fc" id="tm-fcp', 'Mistake forecast', T.level === 'High' ? 'Today looks like your bad days' : T.level === 'Medium' ? 'Today needs some care' : 'Today looks like your good days',
-    `<div class="tm-fcb">${gauge(T.score, T.level)}<div class="tm-drvs">${drivers}</div></div>${recent(T)}`, `<span class="tp-r">${esc(acctNote)}</span>`)}
+    `<div class="tm-fcb">${gauge(T.score, T.level)}<div class="tm-fcr"><div class="tm-drvs">${drivers}</div>${fcScale(T)}</div></div>${recent(T)}`, `<span class="tp-r">${esc(acctNote)}</span>`)}
   ${panel('tm-rules" id="tm-rulesp', "Today's rules", 'From your own leaks', `<div class="tm-rl">${rules}</div>`, '<span class="tp-r" title="KATANA can enforce these after its next update">reminders</span>')}
   ${panel('tm-wide tm-news" id="tm-newsp', 'News catalysts', '', `<div id="tm-news"></div><script id="tm-ndata" type="application/json">${ndata}</script>`,
     `<div class="seg tm-days" id="tm-days"><button type="button" data-d="0" aria-pressed="true">Today</button><button type="button" data-d="1" aria-pressed="false">Tomorrow</button><button type="button" data-d="w" aria-pressed="false">This week</button></div>`)}
@@ -155,8 +195,8 @@ function html(T, { news: N, money, cur, acctNote, market }) {
   ${panel('tm-gh', 'You vs your rules', '', `${ghost(G)}
     <div class="tm-facts">
       <div><span>Left on table</span><b class="${G.gap > 0 ? 'pos' : ''}">${T.fmtU(G.gap)}</b></div>
-      <div><span>Broke a rule</span><b>${G.broke}</b><small>${T.fmtU(G.brokeU)}</small></div>
-      ${G.types[0] ? `<div><span>Costliest habit</span><b class="sm">${esc(G.types[0].name)}</b><small>${G.types[0].n} · ${T.fmtU(G.types[0].u)}</small></div>` : ''}
+      <div><span>Broke a rule</span><b>${G.broke}</b><small>trades · ${T.fmtU(G.brokeU)}</small></div>
+      <div><span>Kept your rules</span><b>${G.kept + G.broke ? Math.round((G.kept / (G.kept + G.broke)) * 100) : 0}%</b><small>${G.kept} of ${G.kept + G.broke} trades</small></div>
     </div>`, `<span class="tp-r" title="R where your trades have a stop, otherwise the trade's money against your average loss. Rules: no trade within 15 min of a loss${T.check.cap ? `, max ${T.check.cap} a day` : ''}, none in your red hours.">last ${G.days} days ⓘ</span>`)}
 </div>
 <script src="/terminal.js"></script>`;

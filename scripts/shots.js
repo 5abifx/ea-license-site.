@@ -23,10 +23,12 @@ const oi = args.indexOf('--out');
 const out = oi >= 0 ? args[oi + 1] : path.join(os.tmpdir(), 'shots');
 const li = args.indexOf('--look');
 const look = li >= 0 ? args[li + 1] : '';
+const sdi = args.indexOf('--side');   // Customize > Layout side cards: pin / slide / one
+const sideL = sdi >= 0 ? args[sdi + 1] : '';
 const dnaDemo = args.includes('--dna');
 const copierDemo = args.includes('--copier');
 const dayDemo = args.includes('--dayplan');   // + Day plan demo (today's plan and review, past days, students)   // + 5ABI Copier demo (live board, planner, copy check)
-const pages = args.filter((a, i) => a.startsWith('/') && !['--out', '--look', '--upload', '--click', '--at', '--trades', '--video'].includes(args[i - 1]));
+const pages = args.filter((a, i) => a.startsWith('/') && !['--out', '--look', '--side', '--upload', '--click', '--at', '--trades', '--video'].includes(args[i - 1]));
 if (!pages.length) { console.log('usage: node scripts/shots.js [--public] [--out dir] /page [/page ...]'); process.exit(1); }
 fs.mkdirSync(out, { recursive: true });
 
@@ -41,7 +43,7 @@ const app = require('../src/server');
 const { db } = require('../src/db');
 
 const uid = db.prepare("SELECT id FROM users WHERE email = 'admin@test.com'").get().id;
-if (look) db.prepare('UPDATE users SET look = ? WHERE id = ?').run(JSON.stringify({ bg: look }), uid);
+if (look || sideL) db.prepare('UPDATE users SET look = ? WHERE id = ?').run(JSON.stringify({ ...(look ? { bg: look } : {}), ...(sideL ? { side: sideL } : {}) }), uid);
 // clean shots: an MT5 account for the demo trades, no welcome screen or tour on top
 db.prepare("INSERT INTO accounts (user_id, account_number, label) VALUES (?, '1234567', 'Demo')").run(uid);
 for (const sql of ["UPDATE users SET intro_welcome = 0, intro_reveal = 'never' WHERE id = ?", "UPDATE users SET tour = 'done' WHERE id = ?", "UPDATE users SET whatsnew_seen = '2999-01-01' WHERE id = ?"]) {
@@ -137,6 +139,8 @@ if (args.includes('--cot')) {
 if (args.includes('--longnames')) {   // real-looking long MT5 server names: the account dial must cut them, never overlap
   [['14379412', 'FundedNext-Server 2'], ['37198804', 'VantageMarkets-Live 13'], ['29451177', 'VantageMarkets-Live 21'], ['55102938', 'ICMarketsSC-MT5-4 Live']].forEach(([num, br], j) => {
     db.prepare("INSERT INTO accounts (user_id, account_number, label) VALUES (?, ?, 'Prop')").run(uid, num);
+    if (j < 2) db.prepare('UPDATE accounts SET prop_daily = 5, prop_max = 10, prop_target = 8, prop_start = ?, prop_firm = ?, prop_consistency = ? WHERE user_id = ? AND account_number = ?').run(j ? 50000 : 10000, j ? '' : 'fundednext', j ? 40 : null, uid, num);
+    db.prepare('INSERT OR REPLACE INTO journal_acct_meta (user_id, account_number, nick, icon, grp) VALUES (?, ?, ?, ?, ?)').run(uid, num, ['FundedNext 10K', 'Vantage 50K challenge', '', 'Swing account'][j], ['fundednext', 'crown', '', 'mountain'][j], ['funded', 'evals', 'cfd', 'live'][j]);
     for (let k = 0; k < 5; k++) { const t = new Date(Date.now() - (k + 1) * 864e5).toISOString().slice(0, 10) + 'T14:00:00', r = (k + j) % 3 ? 1.2 : -1;
       ins.run(uid, num, 'L' + n++, 'XAUUSD', 'BUY', 0.5, 2650, 2655, 2645, 2660, 2, t, t.replace(':00:00', ':30:00'), r * 90, r * 90, r, 'USD', br); }
   });
@@ -340,7 +344,7 @@ const server = app.listen(0, async () => {
         const m = await p.evaluate(() => {
           const res = {};
           const body = document.querySelector('.app-main > .app-body') || document.querySelector('main');
-          if (body) { const b = body.getBoundingClientRect(); res.left = Math.round(b.left); res.right = Math.round(innerWidth - b.right); }
+          if (body) { const b = body.getBoundingClientRect(), pg = document.documentElement.classList.contains('sc-one') && document.querySelector('.sc-pgr'); res.left = Math.round(b.left - (pg ? pg.getBoundingClientRect().right : 0)); res.right = Math.round(innerWidth - b.right); }
           res.sideways = document.documentElement.scrollWidth > innerWidth + 1;
           res.icons = [...document.querySelectorAll('.tb-round, .menu-btn')].filter((e) => e.offsetParent && e.querySelector('i, svg')).map((btn) => {
             const bb = btn.getBoundingClientRect(), is = [...btn.querySelectorAll(':scope > i, :scope > svg')].map((i) => i.getBoundingClientRect());

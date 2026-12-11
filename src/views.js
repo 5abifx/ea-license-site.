@@ -126,7 +126,7 @@ ${require('./seo').headTags(req, opts)}
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;700&family=Sora:wght@200;300;400;600&family=Manrope:wght@400;500;600;700&display=swap">
 <link rel="stylesheet" href="/style.css">
 ${u && !opts.wide ? swapHead() : ''}
-${u && !opts.wide ? '<link rel="stylesheet" href="/look.css"><link rel="stylesheet" href="/topbar.css"><link rel="stylesheet" href="/compact.css"><link rel="stylesheet" href="/dock.css"><link rel="stylesheet" href="/side.css"><link rel="stylesheet" href="/fit.css"><script src="/side.js" defer></script><link rel="stylesheet" href="/bug.css"><script src="/bug.js" defer></script><link rel="stylesheet" href="/select-ui.css"><script src="/select-ui.js" defer></script>' : ''}
+${u && !opts.wide ? '<link rel="stylesheet" href="/look.css"><link rel="stylesheet" href="/topbar.css"><link rel="stylesheet" href="/compact.css"><link rel="stylesheet" href="/dock.css"><link rel="stylesheet" href="/side.css"><link rel="stylesheet" href="/fit.css"><link rel="stylesheet" href="/polish.css"><script src="/scrolly.js" defer></script><script src="/side.js" defer></script><link rel="stylesheet" href="/bug.css"><script src="/bug.js" defer></script><link rel="stylesheet" href="/select-ui.css"><script src="/select-ui.js" defer></script>' : ''}
 <link rel="stylesheet" href="/guards.css">
 ${require('./look').a11yHead(u)}
 </head><body>
@@ -203,6 +203,11 @@ function appShell(req, u, flashHtml, body, title) {
   const acctOn = ['/settings', '/appearance', '/mentorship', '/pricing', '/profile', '/affiliate', '/password', '/faq', '/whats-new'].some(on);
   const ownOn = adminPage || on('/mentor');
   // phone dock tab (iPhone style): icon over a short label
+  // PC page bar: a floating pill at the bottom with the main pages (Appearance > Layout > Page bar turns it off, localStorage pcDock = 0)
+  const pb = (href, text, active) => `<a class="${active ? 'on' : ''}" href="${href}"${active ? ' aria-current="page"' : ''}>${text}</a>`;
+  const pcBar = `<script>try{if(localStorage.getItem('pcDock')!=='0')document.documentElement.classList.add('pcdock')}catch(e){document.documentElement.classList.add('pcdock')}</script><nav class="pc-dock" aria-label="Pages">${req.hasJournal
+    ? `${pb('/journal/desk', 'Desk', jOn.desk)}${pb('/journal', 'Journal', journalOn)}${pb('/journal/insights', 'Insights', jOn.ins)}${pb('/dashboard', 'My tools', on('/dashboard'))}`
+    : `${pb('/dashboard', 'My tools', on('/dashboard'))}${pb('/appearance', 'Customize', on('/appearance'))}`}</nav>`;
   const dock = (href, ic, text, active) => `<a class="tb-dk${active ? ' on' : ''}" href="${href}"${active ? ' aria-current="page"' : ''}>${icon(ic)}<span>${text}</span></a>`;
   const btn = (k, ic, text, active) => `<button type="button" class="tb-it${active ? ' on' : ''}" data-tbp="${k}" aria-expanded="false" aria-controls="tbp-${k}">${icon(ic)}<span>${text}</span><i class="tb-cv" aria-hidden="true"></i></button>`;
   const link = (href, ic, text, active, n) => `<a class="tb-it${active ? ' on' : ''}" href="${href}"${active ? ' aria-current="page"' : ''}>${icon(ic)}<span>${text}</span>${n ? `<em class="tb-c count">${n}</em>` : ''}</a>`;
@@ -246,6 +251,7 @@ function appShell(req, u, flashHtml, body, title) {
     <button type="button" class="tb-dk" data-tbp="m" aria-expanded="false" aria-controls="tbp-m"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="19" cy="12" r="1.7"/></svg><span>More</span></button>
   </nav>
   ${nt.panel}
+  ${pcBar}
   <div class="tb-scrim" data-tb-close></div>
   ${req.hasJournal && !req.noSide ? '<div class="sc" data-sc hidden></div>' : ''}
 </header>

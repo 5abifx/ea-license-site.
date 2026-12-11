@@ -45,7 +45,8 @@
   function corner() { root.classList.toggle('sc-nohelp', !document.querySelector('.sup:not([hidden]), body > .fr')); }
   addEventListener('sup:show', function () { setTimeout(corner, 0); });
   document.addEventListener('click', function (e) { if (e.target.closest && e.target.closest('.sup-hide')) setTimeout(corner, 0); }, true);
-  function mode() { root.classList.toggle('sc-wide', wide.matches && sidePref !== 'slide'); fit(); }
+  function mode() { root.classList.toggle('sc-wide', wide.matches && sidePref === 'pin'); oneSync(); fit(); }
+  var oneSync = function () {};
   mode(); wide.addEventListener && wide.addEventListener('change', mode);
   // Customize > Layout / Car: applies at once (public/look.js sends 'look:change' on every change)
   addEventListener('look:change', function (e) {
@@ -120,13 +121,137 @@
   });
   document.body.appendChild(el('span', 'sc-tab l')); document.body.appendChild(el('span', 'sc-tab r'));
   addEventListener('pointermove', function (e) {
-    if (root.classList.contains('sc-wide')) return;
+    if (root.classList.contains('sc-wide') || root.classList.contains('sc-one')) return;
     var x = e.clientX, w = innerWidth;
     if (x <= 6) { R.classList.remove('open'); L.classList.add('open'); }
     else if (x >= w - 7) { L.classList.remove('open'); R.classList.add('open'); }
     if (x > 460) L.classList.remove('open');
     if (x < w - 460) R.classList.remove('open');
   }, { passive: true });
+
+  // ---------- one column (Customize > Layout > One column) ----------
+  // a single column on the left with pages you swipe, dots under it like an iPhone home screen:
+  // 1 accounts (the accounts column of the journal pages), 2 today (focus goal, notes, sessions), 3 quote, share cards, garage
+  var ONE = null, PKEY = 'scPage';
+  function onePages() { return ONE ? [].slice.call(ONE.querySelectorAll('.sc-pg')).filter(function (p) { return !p.hidden; }) : []; }
+  function oneAdopt() {
+    if (!ONE) return;
+    var slot = ONE.querySelector('.sc-pg[data-pg="0"]'), r = document.querySelector('.app-body aside.acct-rail');
+    if (r) { [].slice.call(slot.children).forEach(function (x) { if (x !== r) x.remove(); }); slot.appendChild(r); }
+    else if (!document.querySelector('.app-body') || !slot.querySelector('aside.acct-rail') || !document.body.contains(slot)) { /* keep */ }
+    var has = !!slot.querySelector('aside.acct-rail') && !!document.querySelector('.app-body .accts, .app-body .ov, .app-body [data-ov]');
+    slot.hidden = !slot.querySelector('aside.acct-rail');
+    oneDots();
+  }
+  function oneDots() {
+    if (!ONE) return;
+    var ps = onePages(), d = ONE.querySelector('.sc-dots'), pages = ONE.querySelector('.sc-pages');
+    d.innerHTML = ps.map(function (p, i) { return '<button type="button" role="tab" aria-label="' + p.getAttribute('aria-label') + '" title="' + p.getAttribute('aria-label') + '" data-i="' + i + '"></button>'; }).join('');
+    oneMark();
+  }
+  function oneMark() {
+    if (!ONE) return;
+    var pages = ONE.querySelector('.sc-pages'), i = Math.round(pages.scrollLeft / Math.max(1, pages.clientWidth));
+    ONE.querySelectorAll('.sc-dots button').forEach(function (b, k) { b.classList.toggle('on', k === i); b.setAttribute('aria-selected', String(k === i)); });
+    var p = onePages()[i]; if (p) try { localStorage.setItem(PKEY, p.getAttribute('data-pg')); } catch (e) {}
+  }
+  function oneBuild() {
+    ONE = el('div', 'sc-pgr', '<div class="sc-pages"><section class="sc-pg" data-pg="0" aria-label="Accounts"></section><section class="sc-pg" data-pg="1" aria-label="Today"></section><section class="sc-pg" data-pg="2" aria-label="Quote, cards and garage"></section></div><div class="sc-dbar"><div class="sc-dots" role="tablist" aria-label="Side pages"></div></div>');
+    var pg = ONE.querySelectorAll('.sc-pg'), pages = ONE.querySelector('.sc-pages');
+    pg[1].appendChild(L); pg[2].appendChild(R);
+    document.body.appendChild(ONE);
+    wArrange(); wWire();
+    oneAdopt();
+    var want = null; try { want = localStorage.getItem(PKEY); } catch (e) {}
+    var idx = Math.max(0, onePages().findIndex(function (p) { return p.getAttribute('data-pg') === want; }));
+    pages.scrollLeft = idx * pages.clientWidth; oneMark();
+    var t = 0; pages.addEventListener('scroll', function () { clearTimeout(t); t = setTimeout(oneMark, 60); }, { passive: true });
+    ONE.querySelector('.sc-dots').addEventListener('click', function (e) {
+      var b = e.target.closest('button'); if (!b) return;
+      pages.scrollTo({ left: +b.getAttribute('data-i') * pages.clientWidth, behavior: 'smooth' });
+    });
+  }
+  function oneDrop() {
+    if (!ONE) return;
+    var r = ONE.querySelector('aside.acct-rail'), main = document.querySelector('.app-body');
+    if (r && main) main.insertBefore(r, main.firstElementChild);
+    wEdit(false);
+    [['L', L], ['R', R]].forEach(function (p) { DEF[p[0]].forEach(function (id) { var c = document.querySelector('.sc-card[data-w="' + id + '"]'); if (c) p[1].appendChild(c); }); });
+    var g = L.querySelector('.sc-gal'); if (g) L.insertBefore(g, L.children[1] || null);
+    var gr = R.querySelector('.sc-garage'), q = R.querySelector('[data-w="quote"]'); if (gr && q) R.insertBefore(gr, q.nextSibling);
+    document.body.appendChild(L); document.body.appendChild(R);
+    ONE.remove(); ONE = null;
+    window.dispatchEvent(new Event('resize'));
+  }
+  oneSync = function () {
+    var on = sidePref === 'one' && wide.matches;
+    root.classList.toggle('sc-one', on);
+    if (on && !ONE) oneBuild(); else if (!on && ONE) oneDrop();
+  };
+  addEventListener('swap:load', function () { setTimeout(oneAdopt, 0); });
+  // ---------- widgets (one column): the cards on the Today and Quote pages are widgets. "Edit" makes them wiggle like an
+  // iPhone home screen: drag to re-order, drag onto a dot to move one to that page. Saved per device (localStorage scWidgets).
+  var WKEY = 'scWidgets', DEF = { L: ['focus', 'sessions'], R: ['quote', 'gallery', 'garage', 'last', 'watch'] };
+  function wLoad() { try { var x = JSON.parse(localStorage.getItem(WKEY) || 'null'); if (x && Array.isArray(x.L) && Array.isArray(x.R)) return x; } catch (e) {} return DEF; }
+  function wSave() {
+    var ids = function (c) { return [].slice.call(c.querySelectorAll(':scope > .sc-card[data-w]')).map(function (x) { return x.getAttribute('data-w'); }); };
+    try { localStorage.setItem(WKEY, JSON.stringify({ L: ids(L), R: ids(R) })); } catch (e) {}
+  }
+  function wArrange() {
+    if (!ONE) return;
+    var lay = wLoad();
+    [['L', L], ['R', R]].forEach(function (p) { lay[p[0]].forEach(function (id) { var c = document.querySelector('.sc-card[data-w="' + id + '"]'); if (c) p[1].appendChild(c); }); });
+  }
+  var wDrag = null, wPh = null, flipT = 0;
+  function wEdit(on) {
+    root.classList.toggle('sc-edit', on);
+    document.querySelectorAll('.sc-pgr .sc-card[data-w]').forEach(function (c) { if (on) c.setAttribute('draggable', 'true'); else c.removeAttribute('draggable'); });
+    var b = ONE && ONE.querySelector('.sc-wed'); if (b) { b.textContent = on ? 'Done' : 'Edit'; b.setAttribute('aria-pressed', String(on)); }
+  }
+  function wWire() {
+    var bar = ONE.querySelector('.sc-dots');
+    var ed = el('button', 'sc-wed', 'Edit'); ed.type = 'button'; ed.title = 'Move your widgets'; ed.setAttribute('aria-pressed', 'false');
+    ONE.querySelector('.sc-dbar').appendChild(ed);
+    ed.addEventListener('click', function () { wEdit(!root.classList.contains('sc-edit')); });
+    ONE.addEventListener('dragstart', function (e) {
+      var c = e.target.closest && e.target.closest('.sc-card[data-w]'); if (!c || !root.classList.contains('sc-edit')) return;
+      wDrag = c; try { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', c.getAttribute('data-w')); } catch (x) {}
+      wPh = el('div', 'sc-wph'); wPh.style.height = c.offsetHeight + 'px';
+      setTimeout(function () { if (wDrag) c.classList.add('sc-wdrag'); }, 0);
+    });
+    ONE.addEventListener('dragover', function (e) {
+      if (!wDrag) return;
+      var dot = e.target.closest && e.target.closest('.sc-dots button');
+      if (dot) {
+        e.preventDefault();
+        if (!flipT) flipT = setTimeout(function () { flipT = 0; var pages = ONE.querySelector('.sc-pages'); pages.scrollTo({ left: +dot.getAttribute('data-i') * pages.clientWidth, behavior: 'smooth' }); }, 350);
+        return;
+      }
+      var col = e.target.closest && e.target.closest('.sc-pgr .sc-col'); if (!col) return;
+      e.preventDefault();
+      var cards = [].slice.call(col.querySelectorAll(':scope > .sc-card[data-w]')).filter(function (c) { return c !== wDrag && !c.hidden; }), before = null;
+      for (var i = 0; i < cards.length; i++) { var r = cards[i].getBoundingClientRect(); if (e.clientY < r.top + r.height / 2) { before = cards[i]; break; } }
+      col.insertBefore(wPh, before);
+    });
+    ONE.addEventListener('drop', function (e) {
+      if (!wDrag) return; e.preventDefault();
+      var dot = e.target.closest && e.target.closest('.sc-dots button');
+      if (dot) { var p = onePages()[+dot.getAttribute('data-i')], col = p && p.querySelector('.sc-col'); if (col) col.appendChild(wDrag); }
+      else if (wPh.parentNode) wPh.parentNode.insertBefore(wDrag, wPh);
+      wEnd(true);
+    });
+    document.addEventListener('dragend', function () { wEnd(false); });
+  }
+  function wEnd(saved) {
+    clearTimeout(flipT); flipT = 0;
+    if (!wDrag) return;
+    if (wPh && wPh.parentNode) wPh.parentNode.removeChild(wPh);
+    wDrag.classList.remove('sc-wdrag'); wDrag = null; wPh = null;
+    if (saved) wSave();
+  }
+  addEventListener('side:ready', function () { if (ONE) { wArrange(); if (root.classList.contains('sc-edit')) wEdit(true); } });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && root.classList.contains('sc-edit')) wEdit(false); });
+  oneSync();
 
   var D = null, F = null;
   var pad = function (n) { return String(n).padStart(2, '0'); };
@@ -348,26 +473,26 @@
 
   // ---------- right column ----------
   function right() {
-    var h = '<div class="sc-card"><div class="sc-lbl">Today\'s thought</div><div class="sc-quote">“' + D.quote + '”</div></div>';
+    var h = '<div class="sc-card" data-w="quote"><div class="sc-lbl">Today\'s thought</div><div class="sc-quote">“' + D.quote + '”</div></div>';
     // the car sits right under the quote so it is on screen without scrolling the column (owner, 2026-11-22)
-    h += '<div class="sc-card sc-garage"><canvas aria-label="3D car you can turn"></canvas><span class="sc-hint"></span></div>';
+    h += '<div class="sc-card sc-garage" data-w="garage"><canvas aria-label="3D car you can turn"></canvas><span class="sc-hint"></span></div>';
     if (D.last) {
       var dt = new Date(D.last.day + 'T12:00:00'), lab = dt.toLocaleString('en', { weekday: 'short' }) + ' ' + dt.getDate() + ' ' + dt.toLocaleString('en', { month: 'short' });
       var L0 = D.last, rr = L0.backR != null ? L0.backR : (L0.r != null && L0.r < 0 ? -L0.r : null);
       if (L0.net < 0) {
         // never a big red number: show the way back
-        h += '<div class="sc-card"><div class="sc-lbl">Bounce back · after ' + lab + '</div>'
+        h += '<div class="sc-card" data-w="last"><div class="sc-lbl">Bounce back · after ' + lab + '</div>'
           + (rr != null ? '<div class="sc-pl">+' + rr + 'R</div><div class="sc-sub">is all it takes at 1% risk to win back ' + esc(L0.lost) + '.' + (rr > 1.5 ? ' Two clean ' + Math.round(rr / 2 * 10) / 10 + 'R trades do it too.' : ' One good trade.') + '</div>'
             : '<div class="sc-pl">One good trade</div><div class="sc-sub">Small size, your best setup only. ' + esc(L0.lost) + ' comes back one trade at a time.</div>')
           + '<div class="sc-sub" style="margin-top:10px;color:#d4d4d8">Lost the battle, not the war. Trade your plan today.</div></div>';
       } else {
-        h += '<div class="sc-card"><div class="sc-lbl">Last session · ' + lab + '</div><div class="sc-pl sc-pos">' + esc(L0.text) + '</div>'
+        h += '<div class="sc-card" data-w="last"><div class="sc-lbl">Last session · ' + lab + '</div><div class="sc-pl sc-pos">' + esc(L0.text) + '</div>'
           + '<div class="sc-sub">' + L0.n + ' trade' + (L0.n > 1 ? 's' : '') + ' · ' + L0.wins + ' win' + (L0.wins === 1 ? '' : 's') + (L0.r != null ? ' · ' + (L0.r > 0 ? '+' : '') + L0.r + 'R' : '') + '</div>'
           + '<div class="sc-mini">' + L0.trades.map(function (t) { return '<span class="' + (t.net >= 0 ? 'sc-pos' : '') + '">' + (t.r != null ? (t.r > 0 ? '+' : '') + Math.round(t.r * 10) / 10 + 'R' : (t.net >= 0 ? 'Win' : 'Loss')) + '</span>'; }).join('') + '</div></div>';
       }
     }
     var w = D.watch || [];
-    h += '<div class="sc-card"><div class="sc-lbl">Watch out today</div>' + (w.length
+    h += '<div class="sc-card" data-w="watch"><div class="sc-lbl">Watch out today</div>' + (w.length
       ? '<div class="sc-wt"><div class="sc-lbl" style="color:#ffb08a">Your #1 repeat mistake</div><div class="sc-wt-h">' + esc(w[0].title) + '</div><p>' + esc(w[0].text) + '</p>' + (w[0].fix ? '<p class="sc-wt-fix">Today: ' + esc(w[0].fix) + '</p>' : '') + '</div>'
         + w.slice(1).map(function (m) { return '<div class="sc-mis"><span>' + esc(m.title) + (m.tag ? '<small>' + esc(m.tag) + '</small>' : '') + '</span>' + (m.cost ? '<b>' + esc(m.cost) + '</b>' : '') + '</div>'; }).join('')
       : '<p class="sc-sub" style="margin:10px 0 0">' + (D.watchNeed ? 'Log ' + D.watchNeed + ' more trades and your repeat mistakes show here.' : D.last ? 'No repeat mistakes in your last 90 days. Keep it that way.' : 'Connect your MT5 account and your repeat mistakes show here.') + '</p>') + '</div>';
@@ -378,16 +503,16 @@
     // wait while the journal P&L intro is on screen so it stays smooth
     var go = function () { if (document.querySelector('.plx')) { setTimeout(go, 400); return; } go2(); };
     var go2 = function () {
-      var card = R.querySelector('.sc-garage'); if (!card) return;
+      var card = document.querySelector('.sc-garage'); if (!card) return;
       import('/side/garage.js' + VER).then(function (m) { if (card.isConnected) GAR = m.default(card); }).catch(function () { card.remove(); });
     };
     // another car picked in Customize: take the old one out of the garage and roll the new one in
     newCar = function () {
-      var old = R.querySelector('.sc-garage'); if (!old) return;
+      var old = document.querySelector('.sc-garage'); if (!old) return;
       if (GAR && GAR.dispose) GAR.dispose();
       GAR = null;
       var card = el('div', 'sc-card sc-garage', '<canvas aria-label="3D car you can turn"></canvas><span class="sc-hint"></span>');
-      old.replaceWith(card); go2();
+      card.setAttribute('data-w', 'garage'); old.replaceWith(card); go2();
     };
     var idle = function () { setTimeout(function () { (window.requestIdleCallback || function (f) { setTimeout(f, 1); })(go, { timeout: 2500 }); }, 700); };
     var start = function () { if (document.readyState === 'complete') idle(); else addEventListener('load', idle, { once: true }); };
@@ -396,7 +521,7 @@
 
   // ---------- My gallery: the last cards saved in Share Studio, fanned out ----------
   function gallery() {
-    var g = L.querySelector('.sc-gal'); if (!g) return;
+    var g = document.querySelector('.sc-gal'); if (!g) return;
     fetch('/journal/studio/gallery.json', { credentials: 'same-origin' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (j) {
       if (!j) return;
       var c = (j.cards || []).filter(function (x) { return !x.w || x.h > x.w; }).slice(0, 3), n = (j.cards || []).length;
@@ -411,7 +536,7 @@
 
   fetch('/api/side', { credentials: 'same-origin' }).then(function (r) { return r.json(); }).then(function (d) {
     D = d; F = d.focus || { fixes: [], goals: [], notes: '' };
-    L.innerHTML = '<div class="sc-card sc-focus"></div><div class="sc-card sc-gal" hidden></div><div class="sc-card"><div class="sc-lbl sc-seslbl">Sessions · live</div><canvas class="sc-globe" aria-label="World map of the market sessions"></canvas><div class="sc-ses"></div></div>';
+    L.innerHTML = '<div class="sc-card sc-focus" data-w="focus"></div><div class="sc-card sc-gal" data-w="gallery" hidden></div><div class="sc-card" data-w="sessions"><div class="sc-lbl sc-seslbl">Sessions · live</div><canvas class="sc-globe" aria-label="World map of the market sessions"></canvas><div class="sc-ses"></div></div>';
     gallery(); addEventListener('gallery:change', gallery); drawFocus(); focusEvents(); (function g() { if (document.querySelector('.plx')) setTimeout(g, 400); else globe(); })(); right();
     window.dispatchEvent(new CustomEvent('side:ready'));
   }).catch(function () {});

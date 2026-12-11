@@ -90,6 +90,7 @@ function html(trades, accounts, opts) {
       <a class="ov-btn" href="/journal/studio">${ICON.share}Share</a>
       <a class="ov-btn" href="/journal/plan">${ICON.plan}Plan a trade</a>
       <a class="ov-btn" href="/journal/live">${ICON.live}Second screen</a>
+      <a class="ov-btn ov-addb" href="/dashboard" title="Add another MT5 account or a prop challenge to your journal">${ICON.plus}Add account</a>
     </div>
   </section>`;
 
@@ -119,7 +120,8 @@ function html(trades, accounts, opts) {
     return `<a class="ov-pn ov-acc" href="${a.href}"><div class="ov-nm"><i>${short}</i><span>${a.label}</span></div>
       <div class="ov-row"><div><div class="ov-n">${main}</div><div class="ov-s">${sub}</div></div>${spark([0, ...line], net < 0)}</div></a>`;
   }).join('');
-  const accRow = `<div class="ov-accs">${cards}<a class="ov-add" href="/dashboard"><span class="ov-plus">+</span><span>Add another <b>MT5 account</b> or a prop challenge to your journal.</span></a></div>`;
+  const nAcc = Math.min(accounts.length, 3);
+  const accRow = nAcc ? `<div class="ov-accs ov-n${nAcc}">${cards}</div>` : '';
 
   // ---------- month P&L chart: this month (white) vs last month (red), by day of month ----------
   const dim = (ym) => new Date(Date.UTC(+ym.slice(0, 4), +ym.slice(5), 0)).getUTCDate();
@@ -239,11 +241,24 @@ function html(trades, accounts, opts) {
     cells += `<a class="${c}${iso === today ? ' t' : ''}" href="/journal?month=${month}#d-${iso}"${tt ? ` title="${tt}"` : ''}>${d}</a>`;
   }
   const traded = Object.keys(byDay).length;
+  // month summary beside the calendar: only shown when the card runs full width (narrower screens), so the right side isn't empty
+  const dayList = Object.entries(byDay).map(([d, l]) => [d, sum(l), l.length]);
+  const greenD = dayList.filter((x) => x[1] > 0).length, redD = dayList.filter((x) => x[1] < 0).length;
+  const bestD = dayList.reduce((a, x) => (!a || x[1] > a[1] ? x : a), null), worstD = dayList.reduce((a, x) => (!a || x[1] < a[1] ? x : a), null);
+  const wdS = {}; dayList.forEach(([d, n]) => { const k = dowOf(d); wdS[k] = (wdS[k] || 0) + n; });
+  const wdBest = Object.entries(wdS).sort((a, b) => b[1] - a[1])[0];
+  const dd = (x) => (x ? `${+x[0].slice(8)} ${MON[+x[0].slice(5, 7) - 1].slice(0, 3)}` : '');
+  const calSide = dayList.length ? `<dl class="ov-cals">
+      <div><dt>Green days</dt><dd class="up">${greenD}</dd></div><div><dt>Red days</dt><dd class="${redD ? 'dn' : ''}">${redD}</dd></div>
+      <div><dt>Best day</dt><dd class="up">${money(bestD[1])}</dd><small>${dd(bestD)}</small></div><div><dt>Worst day</dt><dd class="${worstD[1] < 0 ? 'dn' : ''}">${money(worstD[1])}</dd><small>${dd(worstD)}</small></div>
+      <div><dt>Average day</dt><dd>${money(sum(mTrades) / dayList.length)}</dd><small>${(mTrades.length / dayList.length).toFixed(1)} trades a day</small></div><div><dt>Best weekday</dt><dd>${DOW[+wdBest[0]]}</dd><small>${money(wdBest[1])}</small></div>
+    </dl>` : '';
   const cal = `<section class="ov-pn ov-cal">
     <div class="ov-ph"><span class="ov-t">Days traded</span><span class="ov-r"><a class="ov-sel" href="/journal?month=${month}">${MON[+month.slice(5) - 1]}</a></span></div>
     <div class="ov-v">${traded} <small>of ${market} market day${market === 1 ? '' : 's'}</small></div>
-    <div class="ov-heat">${cells}</div>
-    <div class="ov-key"><span style="--c:#f2f2f2">Green day</span><span style="--c:#5b5b5e">Small</span><span style="--c:#ef3b36">Red day</span></div>
+    <div class="ov-calb"><div class="ov-calm"><div class="ov-heat">${cells}</div>
+    <div class="ov-key"><span style="--c:#f2f2f2">Green day</span><span style="--c:#5b5b5e">Small</span><span style="--c:#ef3b36">Red day</span></div></div>
+    ${calSide}</div>
   </section>`;
 
   return `<div class="ov" data-ov>
