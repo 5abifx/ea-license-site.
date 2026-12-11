@@ -193,3 +193,4 @@ html.pl-own .app-body .neg, html.pl-own .app-body .acct b.neg { color: var(--dan
 .ap-tabs button { flex: 1 0 auto; padding-left: 8px; padding-right: 8px; }
 .ap-link { width: 100%; margin: 0 0 10px; text-decoration: none; color: var(--text); background: rgba(255,255,255,.04); border: 1px solid rgba(255,255,255,.1); }
 .ap-link:hover { border-color: var(--accent-2, #ff5a1f); }
+.ap-opts[hidden] { display: none; }

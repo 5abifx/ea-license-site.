@@ -45,7 +45,7 @@ const app = require('../src/server');
 const { db } = require('../src/db');
 
 const uid = db.prepare("SELECT id FROM users WHERE email = 'admin@test.com'").get().id;
-if (look || sideL) db.prepare('UPDATE users SET look = ? WHERE id = ?').run(JSON.stringify({ ...(look ? { bg: look } : {}), ...(sideL ? { side: sideL } : {}) }), uid);
+if (look || sideL) db.prepare('UPDATE users SET look = ? WHERE id = ?').run(JSON.stringify({ ...(look ? { bg: look } : {}), ...(sideL ? (sideL === 'one-r' ? { side: 'one', oneR: true } : { side: sideL }) : {}) }), uid);
 // clean shots: an MT5 account for the demo trades, no welcome screen or tour on top
 db.prepare("INSERT INTO accounts (user_id, account_number, label) VALUES (?, '1234567', 'Demo')").run(uid);
 for (const sql of ["UPDATE users SET intro_welcome = 0, intro_reveal = 'never' WHERE id = ?", "UPDATE users SET tour = 'done' WHERE id = ?", "UPDATE users SET whatsnew_seen = '2999-01-01' WHERE id = ?"]) {

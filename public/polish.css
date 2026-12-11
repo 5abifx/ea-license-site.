@@ -497,3 +497,17 @@ html.ar-dragging .ar-g .ar-gl { min-height: 24px; }
   @keyframes sc-wig { from { transform: rotate(-.5deg); } to { transform: rotate(.5deg); } }
 }
 .sc-pgr a { text-decoration: none; }
+
+/* 20. One column on the right (Customize > Layout), and the accounts inside the left column when cards sit on both sides */
+@media (min-width: 1200px) and (pointer: fine) {
+  html.sc-one.sc-one-r .sc-pgr { left: auto; right: 16px; }
+  html.sc-one.sc-one-r body .app-main { padding-left: 0; padding-right: calc(var(--sc1w) + 16px); }
+  html.sc-pinrail .app-body .acct-rail, html.sc-pinrail .ar-open { display: none !important; }
+  html.sc-pinrail .sc-l > .acct-rail, html.sc-pinrail .sc-l > .acct-rail[hidden] { display: block !important; position: static; width: auto; flex: none; }
+  html.sc-pinrail .sc-l > .acct-rail .ar-in { position: static; max-height: none; overflow: visible; }
+  html.sc-pinrail .sc-l > .acct-rail .ar-list { overflow: visible; margin-right: 0; padding-right: 0; }
+  html.sc-pinrail .sc-l > .acct-rail .ar-x { display: none; }
+  html.sc-pinrail.has-rail body .app-main > main.app-body { padding-left: clamp(20px, 2.6vw, 40px); }
+  html.sc-pinrail.ar-closed .app-body .page-head { padding-left: 0; }
+  .sc-l a { text-decoration: none; }
+}

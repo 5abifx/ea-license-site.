@@ -30,7 +30,8 @@ function clean(raw) {
     g2: HEX.test(o.g2) ? o.g2 : '#1a1033',
     paint: PAINT.has(o.paint) ? o.paint : 'original',   // 3D garage car colour (wide PC side column)
     car: CAR.has(o.car) ? o.car : 'hyper',               // which garage car
-    side: SIDE.has(o.side) ? o.side : '',                 // PC side cards: 'pin' on screen, 'slide' hidden at the edges; '' = by screen size (public/side.js)
+    side: SIDE.has(o.side) ? o.side : '',
+    oneR: o.oneR === true,                                // One column on the right instead of the left                 // PC side cards: 'pin' on screen, 'slide' hidden at the edges; '' = by screen size (public/side.js)
     calm: o.calm === true,
     pos: HEX.test(o.pos) ? o.pos : '',                   // own profit colour (Appearance > Colours), '' = site default / accessibility choice
     at: Number.isFinite(Number(o.at)) && Number(o.at) > 0 ? Math.round(Number(o.at)) : 0,   // when it was saved (server clock): a page switch applies a newer copy saved on another device
@@ -168,6 +169,10 @@ module.exports = function setup(app, { db, page, requireUser }) {
         <button type="button" class="ap-opt" data-v="pin"><b>Cards on sides</b><small>Focus, gallery, quote and garage stay beside the page</small></button>
         <button type="button" class="ap-opt" data-v="slide"><b>Full width</b><small>Cards hide and slide in when the mouse touches the edge</small></button>
         <button type="button" class="ap-opt" data-v="one"><b>One column</b><small>One column on the left with pages you swipe: accounts, today, quote and garage</small></button>
+      </div>
+      <div class="ap-opts ap-two" id="apOneR">
+        <button type="button" class="ap-opt" data-v="0"><b>Column on the left</b><small>Accounts and side cards on the left</small></button>
+        <button type="button" class="ap-opt" data-v="1"><b>Column on the right</b><small>Accounts and side cards on the right</small></button>
       </div>
       <p class="ap-hint" id="apSideNote" hidden></p>
       <div class="ap-sub">Page bar <small>The floating Desk · Journal · Insights · My tools bar at the bottom, computer only, on this device</small></div>
