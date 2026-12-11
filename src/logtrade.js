@@ -3,6 +3,7 @@
 // The same chips are used on the Log trade page, on each trade page and in the quick "Tag trades" flow.
 const { esc } = require('./views');
 const TP = require('./tradeplans');
+const { rFromStop } = require('./rcalc');
 
 const FEEL_GOOD = [['Patient', '🧘'], ['Focused', '🎯'], ['Calm', '🌊'], ['Followed rules', '📋'], ['Confident', '🛡️'], ['Selective', '⏳']];
 const FEEL_BAD = [['FOMO', '🏃'], ['Revenge', '😤'], ['Impatient', '⚡'], ['Fearful', '😰'], ['Greedy', '💰'], ['Overconfident', '🎢'], ['Distracted', '📱'], ['Anxious', '😬'], ['Bored', '🥱']];
@@ -206,7 +207,7 @@ function routes(app, { db, page, flash, requireUser, requireJournal, money, free
     if (account !== MANUAL && !db.prepare('SELECT 1 FROM accounts WHERE user_id = ? AND account_number = ?').get(u.id, account)) return back('Pick one of your accounts, or Manual.');
     const symbol = String(b.symbol || '').trim().toUpperCase().replace(/[^A-Z0-9._#-]/g, '').slice(0, 20);
     if (!symbol) return back('Type the symbol, e.g. XAUUSD.');
-    const side = b.side === 'SELL' ? 'SELL' : 'BUY', dir = side === 'SELL' ? -1 : 1;
+    const side = b.side === 'SELL' ? 'SELL' : 'BUY';
     const entry = num(b.entry), exit = num(b.exit), net = num(b.net), lots = num(b.lots);
     let sl = num(b.sl), tp = num(b.tp);
     if (net === null) return back('Type the result in $ (for example 250 or -120).');
@@ -214,8 +215,9 @@ function routes(app, { db, page, flash, requireUser, requireJournal, money, free
     if (close < open) return back('The close time is before the open time.');
     if (!(sl > 0)) sl = null; if (!(tp > 0)) tp = null;
     // R from prices when the stop is on the losing side of the entry
-    let r = null, risk = null;
-    if (entry > 0 && exit > 0 && sl && (entry - sl) * dir > 0) { r = ((exit - entry) * dir) / Math.abs(entry - sl); risk = r ? Math.abs(net / r) : null; }
+    // R the same way the Journal EA counts it (src/rcalc.js)
+    const R0 = rFromStop({ side, entry, exit, lots, net, profit: net }, sl);
+    const r = R0 ? R0.r : null, risk = R0 ? R0.riskMoney : null;
     const digits = Math.min(5, Math.max(0, ...[b.entry, b.exit, b.sl, b.tp].map((v) => (String(v || '').split(/[.,]/)[1] || '').length)));
     const cur = account === MANUAL ? 'USD' : (db.prepare('SELECT MAX(currency) AS c FROM journal_trades WHERE user_id = ? AND account_number = ?').get(u.id, account).c || 'USD');
     const broker = account === MANUAL ? 'Manual' : (db.prepare('SELECT MAX(broker) AS b FROM journal_trades WHERE user_id = ? AND account_number = ?').get(u.id, account).b || '');

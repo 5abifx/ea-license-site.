@@ -228,4 +228,24 @@ db.exec(`CREATE TABLE IF NOT EXISTS news_events (
 db.exec('CREATE INDEX IF NOT EXISTS idx_news_t ON news_events(t)');
 db.exec('CREATE INDEX IF NOT EXISTS idx_news_ev ON news_events(event_id, t)');
 
+// One-off (2026-12-11): trades typed by hand, imported from CSV or with a stop typed in later had R from prices only
+// (no commission/swap, last exit only), so the trades list and the trade page could show different R. Recount them
+// the same way the Journal EA does (src/rcalc.js). Only those rows; EA-sent rows already use this R.
+db.exec('CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)');
+if (!db.prepare("SELECT 1 FROM settings WHERE key = 'r_money_v1'").get()) {
+  try {
+    const { rFromStop } = require('./rcalc');
+    const rows = db.prepare(`SELECT id, side, entry, exit, sl, lots, partials, profit, commission, swap, net, balance_after FROM journal_trades
+      WHERE sl IS NOT NULL AND (sl_edited = 1 OR manual = 1)`).all();
+    const up = db.prepare('UPDATE journal_trades SET r = ?, risk_money = ?, risk_pct = ? WHERE id = ?');
+    db.transaction(() => rows.forEach((t) => {
+      const R = rFromStop(t, t.sl);
+      if (!R) return;
+      const start = t.balance_after !== null && t.net !== null ? t.balance_after - t.net : null;
+      up.run(R.r, R.riskMoney, R.riskMoney && start > 0 ? (R.riskMoney / start) * 100 : null, t.id);
+    }))();
+    db.prepare("INSERT INTO settings (key, value) VALUES ('r_money_v1', ?)").run(String(rows.length));
+  } catch (e) { console.error('r_money_v1:', e.message); }
+}
+
 module.exports = { db, DATA_DIR, logSale, FILES_DIR: path.join(DATA_DIR, 'ea-files') };

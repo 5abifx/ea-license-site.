@@ -22,6 +22,8 @@
   const E = idx(toS(D.open)), X = Math.max(E, idx(toS(D.close)));
   const fmt = (v) => Number(v).toFixed(dg);
   const R = (v) => (entry !== null && sl !== null && sl !== entry ? ((v - entry) * dir) / Math.abs(entry - sl) : null);
+  // the result in R is the trade's own R (net after costs, every partial counted), the same number as the trades list
+  const finalR = num(D.r) !== null ? num(D.r) : exit !== null && sl !== null && entry !== null && (entry - sl) * dir > 0 ? R(exit) : null;
 
   const chart = LW.createChart(box, {
     autoSize: true,
@@ -38,12 +40,12 @@
   line(entry, ACC, 'Entry'); line(sl, BAD, 'SL'); line(tp, OK, 'TP');
 
   const partials = (D.partials || []).map((p) => ({ i: idx(toS(p.time)), price: num(p.price) })).filter((p) => p.i >= 0 && p.price !== null);
-  const rTxt = (v) => (v === null ? '' : ` ${v >= 0 ? '+' : '−'}${Math.abs(v).toFixed(1)}R`);
+  const rTxt = (v) => (v === null ? '' : ` ${v >= 0 ? '+' : '−'}${Math.abs(v).toFixed(2)}R`);
   function marks(n) {
     const m = [];
     if (E >= 0 && n > E) m.push({ time: bars[E].time, position: dir < 0 ? 'aboveBar' : 'belowBar', color: ACC, shape: dir < 0 ? 'arrowDown' : 'arrowUp', text: `${D.side === 'SELL' ? 'Sell' : 'Buy'}${entry !== null ? ' ' + fmt(entry) : ''}` });
     partials.forEach((p) => { if (n > p.i) m.push({ time: bars[p.i].time, position: dir < 0 ? 'belowBar' : 'aboveBar', color: MUT, shape: 'circle', text: 'Partial' }); });
-    if (n > X) m.push({ time: bars[X].time, position: dir < 0 ? 'belowBar' : 'aboveBar', color: '#fff', shape: dir < 0 ? 'arrowUp' : 'arrowDown', text: `Exit${exit !== null ? rTxt(R(exit)) : ''}` });
+    if (n > X) m.push({ time: bars[X].time, position: dir < 0 ? 'belowBar' : 'aboveBar', color: '#fff', shape: dir < 0 ? 'arrowUp' : 'arrowDown', text: `Exit${rTxt(finalR)}` });
     ser.setMarkers(m.sort((a, b) => a.time - b.time));
   }
   // what the trader saw at each step: worst and best move so far while in the trade
@@ -55,7 +57,7 @@
     const rw = sl !== null && entry !== null && sl !== entry ? Math.abs(entry - sl) : null;
     const asR = (v) => (rw ? (Math.abs(v / rw) < 0.05 ? '0R' : `${v >= 0 ? '+' : '−'}${Math.abs(v / rw).toFixed(1)}R`) : fmt(Math.abs(v)));
     if (n <= X) return `In the trade. Best so far ${asR(best)}, worst so far ${asR(worst)}.`;
-    return `Closed at ${exit !== null ? fmt(exit) : 'exit'}${exit !== null && R(exit) !== null ? ` for${rTxt(R(exit))}` : ''}. Best move during the trade ${asR(best)}, worst ${asR(worst)}. After the exit: what price did next.`;
+    return `Closed at ${exit !== null ? fmt(exit) : 'exit'}${finalR !== null ? ` for${rTxt(finalR)}` : ''}. Best move during the trade ${asR(best)}, worst ${asR(worst)}. After the exit: what price did next.`;
   }
   const full = () => { ser.setData(bars); marks(bars.length); pos.value = bars.length; story.textContent = 'Full trade shown. Press Replay to watch it form candle by candle.'; };
   pos.max = bars.length; full(); chart.timeScale().fitContent();
