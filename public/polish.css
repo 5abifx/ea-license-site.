@@ -239,3 +239,13 @@ html.ar-closed .app-body .page-head { padding-left: 110px; }
 .app-body .pz-tip.tm-leg { flex-wrap: nowrap; }
 .pz-tip.tm-leg i { flex: none; }
 .pz-tip.tm-leg i.nm { width: auto; height: auto; padding: 0 4px; margin-right: 6px; border-radius: 4px; background: rgba(255,255,255,.08); font: 700 10px Manrope; font-style: normal; color: #fff; }
+
+/* 9. links: no underlines in the members area (accent colour already marks a link) */
+.app-body a, .app-body a:hover { text-decoration: none; }
+.app-body p a:hover, .app-body li a:hover { color: #fff; }
+/* small raised action chip for "add / set up" links inside cards */
+.app-body a.pz-go { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 12px 0 9px; border-radius: 999px; font: 600 12px Manrope, sans-serif; color: #ececf0; white-space: nowrap;
+  background: linear-gradient(180deg, #2b2b31, #17171b); border: 1px solid rgba(255,255,255,.09); box-shadow: inset 0 1px 0 rgba(255,255,255,.13), inset 0 -1px 0 rgba(0,0,0,.5), 0 5px 12px rgba(0,0,0,.4); transition: transform .15s, border-color .15s; }
+.app-body a.pz-go:hover { transform: translateY(-1px); border-color: rgba(255,255,255,.16); color: #fff; }
+.app-body a.pz-go svg { width: 13px; height: 13px; fill: none; stroke: var(--accent, #ff5a1f); stroke-width: 2.4; stroke-linecap: round; }
+.tm-dl { align-items: center; }

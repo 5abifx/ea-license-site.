@@ -56,7 +56,7 @@ function todayTile(T, money) {
     <small class="muted">${n} trade${n === 1 ? '' : 's'} · usual ${usual}${n ? ` · ${won} won` : ''}</small>
     <div class="tm-bar tm-count${n > usual ? ' warn' : ''}" title="${n} trades today, you usually take ${usual}"><i style="width:${((n / top) * 100).toFixed(0)}%"></i><b style="left:${((usual / top) * 100).toFixed(0)}%"></b></div>
     <small class="${n > usual ? 'tm-warn' : 'muted'}">${n > usual ? 'Above your usual count' : n === usual ? 'At your usual count' : `${usual - n} left before your usual count`}</small>
-    <div class="tm-dl"><span>Daily loss used</span>${d ? `<b class="${used >= 0.8 ? 'neg' : ''}">${Math.round(used * 100)}% · ${money(d.left).replace(/^[+−]/, '')} left</b>` : '<a href="/journal/insights?tab=prop">Add firm rules</a>'}</div>
+    <div class="tm-dl"><span>Daily loss used</span>${d ? `<b class="${used >= 0.8 ? 'neg' : ''}">${Math.round(used * 100)}% · ${money(d.left).replace(/^[+−]/, '')} left</b>` : '<a class="pz-go" href="/journal/insights?tab=prop"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Add firm rules</a>'}</div>
   </section>`;
 }
 
