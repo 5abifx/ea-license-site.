@@ -111,6 +111,7 @@
   pdMark();
   $$('#apSide button').forEach((b) => { b.onclick = () => set({ side: b.dataset.v }); });
   $$('#apOneR button').forEach((b) => { b.onclick = () => set({ oneR: b.dataset.v === '1' }); });
+  $$('#apDial button').forEach((b) => { b.onclick = () => set({ dial: b.dataset.v === '1' }); });
   [['apDepth', 'depth'], ['apDim', 'dim'], ['apBlur', 'blur']].forEach(([id, k]) => { const el = $('#' + id); el.value = S[k]; el.oninput = () => set({ [k]: +el.value }); });
 
   // Side cards are saved on the account, but each screen can only show them when it has room (public/side.css):
@@ -210,6 +211,7 @@
     sideNote();
     $$('#apOneR button').forEach((b) => b.setAttribute('aria-pressed', String((b.dataset.v === '1') === !!S.oneR)));
     const oneRow = $('#apOneR'); if (oneRow) oneRow.hidden = (S.side || (screen.width >= 1920 ? 'one' : 'slide')) !== 'one';
+    $$('#apDial button').forEach((b) => b.setAttribute('aria-pressed', String((b.dataset.v === '1') === !!S.dial)));
     $$('#apCalm button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === (S.calm ? '1' : '0'))));
     [['apDepth', 'depth'], ['apDim', 'dim'], ['apBlur', 'blur']].forEach(([id, k]) => { const el = $('#' + id); $('#' + id + 'O').textContent = S[k]; el.style.setProperty('--v', (S[k] - el.min) / (el.max - el.min) * 100 + '%'); });
     if (S.bg === 'colour') $('#apColourTh').style.background = S.colour;

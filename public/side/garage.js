@@ -344,18 +344,31 @@ export default function garage(card) {
   });
 
   // ---------- size: canvas = card + room around it ----------
-  const col = card.closest('.sc-col'), root = document.documentElement;
-  let cw = 0, ch = 0, box = '';
+  const root = document.documentElement;
+  // soft liquid-glass blur behind the car while it rides up over the top bar: no box, the edges fade out (owner 2026-12-11)
+  const halo = document.createElement('div'); halo.className = 'sc-carhalo'; document.body.insertBefore(halo, cv);
+  let cw = 0, ch = 0, box = '', moved = false;
   function place() {
-    const shown = col && (root.classList.contains('sc-wide') || col.classList.contains('open'));
+    // the card can move: other column, one-column pages, taken off (side.js widgets), so look it up every frame
+    const col = card.isConnected && card.closest('.sc-col'), one = root.classList.contains('sc-one');
+    const shown = col && (root.classList.contains('sc-wide') || one || col.classList.contains('open'));
     const b = card.getBoundingClientRect();
-    if (!shown || !b.width || !b.height || b.bottom < 0 || b.top > innerHeight) { cv.style.display = 'none'; return false; }
+    let off = !shown || !b.width || !b.height || b.bottom < 0 || b.top > innerHeight;
+    if (!off && one) {   // one column: only on the page that is on screen, not while it is swiped past
+      const pg = card.closest('.sc-pages'), pr = pg && pg.getBoundingClientRect();
+      off = !pr || b.left < pr.left - 2 || b.right > pr.right + 2;
+    }
+    if (off) { cv.style.display = 'none'; halo.style.visibility = 'hidden'; return false; }
     cv.style.display = 'block';
+    // how far the card has gone up under the top bar (0 = not at all, 1 = a third of the card)
+    const up = Math.max(0, Math.min(1, (76 - b.top) / (b.height / 3)));
+    if (up > 0) Object.assign(halo.style, { left: (b.left - b.width * 0.15) + 'px', top: (b.top - b.height * 0.1) + 'px', width: (b.width * 1.3) + 'px', height: (b.height * 1.0) + 'px', opacity: String(up), visibility: 'visible' });
+    else halo.style.visibility = 'hidden';
     const L = b.width * OUT.l, R = Math.max(0, innerWidth - b.right), T = b.height * OUT.t, Bm = Math.max(0, innerHeight - b.bottom);
     const W = Math.round(b.width + L + R), H = Math.round(b.height + T + Bm);
     const k = `${b.left},${b.top},${W},${H}`;
     if (k === box) return true;
-    box = k;
+    box = k; moved = true;   // resizing clears the canvas: draw again in this same frame or it flickers
     Object.assign(cv.style, { left: (b.left - L) + 'px', top: (b.top - T) + 'px', width: W + 'px', height: H + 'px' });
     r.setSize(W, H, false);
     // the camera frames the card exactly as before; the extra canvas around it just shows what comes out
@@ -379,7 +392,8 @@ export default function garage(card) {
     // just turning slowly on its own: 30 frames a second is enough and halves the work; full rate while you drag,
     // zoom, rev or burn out
     const active = busyCtl || rev > 0 || burn > 0 || puffs.length;
-    if (!ready || (!active && t - lastR < 40)) return;   // keeps turning while the page scrolls (owner, 2026-11-22)
+    if (!ready || (!active && !moved && t - lastR < 40)) return;
+    moved = false;   // keeps turning while the page scrolls (owner, 2026-11-22)
     lastR = t;
     const dt = Math.min(0.05, (t - last) / 1000); last = t;
     // burnout: spin the rear tyres on the spot, then a full doughnut around the front axle with the tail sliding out,
@@ -424,7 +438,7 @@ export default function garage(card) {
   addEventListener('garage:burnout', onBurn);
   // Customize changes paint or car live (public/side.js): paint is swapped on the running car, a new car needs a new garage
   const dispose = () => {
-    if (dead) return; dead = true;
+    if (dead) return; dead = true; halo.remove();
     removeEventListener('garage:arrive', onArrive); removeEventListener('garage:burnout', onBurn);
     clearTimeout(tapTimer);
     try { ctl.dispose(); } catch (e) { /* ignore */ }

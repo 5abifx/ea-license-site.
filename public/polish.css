@@ -557,3 +557,7 @@ html.sc-edit .sc-col > [data-w]::after { pointer-events: none !important; }
 .sc-wpick button:hover:not([disabled]), .sc-wpick button:focus-visible { background: rgba(255,255,255,.06); }
 .sc-wpick button[disabled] { cursor: default; opacity: .45; }
 .sc-wpick button[disabled] em { background: none; color: #8a8a93; }
+
+/* 22. Account switcher (Customize > Layout): the button beside the P&L by default; the sliding strip only when picked (html.ad-on).
+   Hidden by CSS only, so the strip still does the in-place account switch behind the button. */
+html:not(.ad-on) .app-body .accts.ad { display: none !important; }

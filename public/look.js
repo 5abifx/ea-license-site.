@@ -252,7 +252,7 @@
     announce();
     plColours();
     if (!VALID.has(S.bg)) S.bg = 'none';
-    root.classList.toggle('calm', !!S.calm);
+    root.classList.toggle('calm', !!S.calm); root.classList.toggle('ad-on', !!S.dial);
     if (S.bg === 'none') {   // classic look: remove everything we added
       running = false; root.classList.remove('lk', 'lk-lightbg'); CLEAR.forEach((k) => root.style.removeProperty(k));
       const w = document.getElementById('lk-bg'); if (w) w.style.display = 'none';

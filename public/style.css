@@ -861,7 +861,8 @@ input:focus, select:focus, textarea:focus { border-color: rgba(var(--glowRGB),.7
 .app-top .crumb b { font-weight: 400; color: var(--text); }
 
 /* pages open with a short rise-in, one block after another */
-@keyframes cineRise { from { opacity: 0; transform: translateY(18px); filter: blur(6px); } to { opacity: 1; transform: none; filter: none; } }
+/* no blur in the rise: blurring every block of a big page re-draws it every frame and made page switches lag (2026-12-11) */
+@keyframes cineRise { from { opacity: 0; transform: translateY(18px); } to { opacity: 1; transform: none; } }
 .app-body > *, main.wrap > * { animation: cineRise .8s cubic-bezier(.2,.7,.2,1) both; }
 /* phones/tablets: same rise without the blur (a blur on every block repaints the whole page each frame on iPhone and
    held up touches for the first seconds of every page) */
