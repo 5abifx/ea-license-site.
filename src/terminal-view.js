@@ -41,11 +41,10 @@ function dayTile(T, N) {
   }).join('');
   const bands = SESS_BANDS.map(([n, a, b]) => `<span style="left:${((a / 24) * 100).toFixed(2)}%;width:${(((b - a) / 24) * 100).toFixed(2)}%">${n}</span>`).join('');
   return `<section class="card tp tm-day" aria-label="Your day">
-    <div class="tp-h"><span class="tp-l"><span class="tm-live"></span>Your day · New York time</span>
+    <div class="tp-h"><span class="tp-l"><span class="tm-live"></span>Your day · New York time<span class="pz-info" tabindex="0" role="button" aria-label="What the colours mean"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5"/><circle cx="12" cy="7.8" r=".6"/></svg><span class="pz-tip tm-leg" role="tooltip"><b>Reading your day</b><span><i class="up"></i>Hour you usually win</span><span><i class="dn"></i>Hour you usually lose</span><span><i class="bl"></i>Red hour: avoid trading</span><span><i class="wn"></i>Your trading window</span><span><i class="nw"></i>News event</span><span><i class="nm">3</i>Number = trades today</span></span></span></span>
       <span class="tm-sessn"><b id="tm-sess">${esc(T.sessNow)}</b> <span id="tm-sessnext" class="muted">&nbsp;</span><span class="tm-sessbar"><i id="tm-sessbar" style="width:0%"></i></span></span></div>
     <div class="tm-ss" aria-hidden="true">${bands}</div>
     <div class="tm-hrs">${cols}<i class="tm-hnow" aria-hidden="true"></i></div>
-    <div class="tm-leg"><span><i class="up"></i>usual win hour</span><span><i class="dn"></i>usual losing hour</span><span><i class="bl"></i>red hour</span><span><i class="wn"></i>your window</span><span><i class="nw"></i>news</span><span class="muted">number = trades today</span></div>
   </section>`;
 }
 
