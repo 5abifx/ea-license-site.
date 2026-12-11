@@ -1,0 +1,46 @@
+/* POLISH - calmer, grouped members pages (2026-12-11, after the LiquidJournal walkthrough study).
+   Loaded after fit.css, before guards.css. Members pages only.
+   1. Laptops: the page sits in one grouped column (max 1320px) instead of stretching to the screen edges.
+   2. One type family: labels and numbers in the body font (no monospace), small grey labels, calmer hero number.
+   3. Same buttons everywhere: 36px pills, one orange primary, dark filled secondaries, sentence case.
+   4. Same cards everywhere: soft dark tiles, 18px corners, faint edge, even gaps. */
+
+.app-body { --mono: Manrope, Inter, system-ui, sans-serif; --pz-mute: #8e8e98; --pz-tile: rgba(255,255,255,.035); --pz-edge: rgba(255,255,255,.07); }
+
+/* 1. grouped column */
+html body .app-main > main.app-body { max-width: 1320px; }
+@media (min-width: 1900px) { html body .app-main > main.app-body { max-width: 1440px; } }
+
+/* 2. type */
+.app-body, .app-body button, .app-body .btn { font-variant-numeric: tabular-nums; }
+.app-body .page-head h1 { font: 700 26px/1.15 Sora, Manrope, system-ui, sans-serif; letter-spacing: -.02em; }
+.app-body .ov-hero .ov-lbl, .app-body .ov-hstats dt {
+  font: 600 11px/1.2 Manrope, system-ui, sans-serif; letter-spacing: .08em; text-transform: uppercase; color: var(--pz-mute); }
+.app-body .ov-hero .ov-num { font-size: clamp(44px, 4.6vw, 72px); letter-spacing: -.04em; font-weight: 700; text-shadow: none; }
+.app-body .ov-hero .ov-subl { font-size: 13px; color: var(--pz-mute); }
+.app-body .ov-hstats dd { font: 700 19px/1.1 Sora, Manrope, system-ui, sans-serif; }
+.app-body .ov-hline { display: none; }   /* the glowing line ran through the numbers */
+
+/* hero stats become a row of small tiles under the number (like a dashboard), not loose text far right */
+@media (min-width: 761px) {
+  .app-body .ov-hero { display: grid; grid-template-columns: minmax(0, 1fr); padding: 18px 0 8px; }
+  .app-body .ov-hstats { position: static; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; margin: 18px 0 0; text-align: left; }
+  .app-body .ov-hstats > div { background: var(--pz-tile); border: 1px solid var(--pz-edge); border-radius: 14px; padding: 12px 14px; }
+  .app-body .ov-hstats dd { margin-top: 8px; }
+}
+@media (min-width: 761px) and (max-width: 1100px) { .app-body .ov-hstats { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+
+/* 3. buttons */
+.app-body button:not(.tb-round):not(.menu-btn):not(.day):not([class*="ad-"]):not(.link), .app-body .btn {
+  font-family: Manrope, system-ui, sans-serif; text-transform: none; letter-spacing: 0; }
+.app-body .head-btns { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.app-body .head-btns > .btn, .app-body .head-btns > button, .app-body .ov-btns > .btn, .app-body .ov-btns > a, .app-body .ov-btns > button {
+  height: 36px; padding: 0 16px; border-radius: 999px; font-size: 13.5px; font-weight: 600; display: inline-flex; align-items: center; gap: 7px; box-shadow: none; }
+.app-body .head-btns > .secondary, .app-body .head-btns > .btn.secondary, .app-body .ov-btns > .secondary {
+  background: rgba(255,255,255,.06); color: #ececf0; border: 1px solid var(--pz-edge); }
+.app-body .head-btns > .secondary:hover { background: rgba(255,255,255,.1); }
+.app-body .head-btns > .lt-logbtn { background: #fff; color: #0b0b0d; }
+
+/* 4. cards */
+.app-body .card { border-radius: 18px; border: 1px solid var(--pz-edge); }
+.app-body .cal-split { gap: 14px; }
