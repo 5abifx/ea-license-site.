@@ -20,11 +20,11 @@
     })(t0);
   }
   // after an account switch: no loading screen, the page's own net P&L counts up from 0 (Journal and Desk)
-  if (sw) { if (num && num.dataset.count != null && target) count(num, 1000); return; }
+  if (sw) { if (num && num.dataset.count != null && target) count(num, 550); return; }
   if (!num || num.dataset.count == null || hero.classList.contains('ov-hero')) return;   // Desk: only after an account switch
   let seen = false;
   try { seen = sessionStorage.getItem('plx') === '1'; sessionStorage.setItem('plx', '1'); } catch (e) { seen = true; }
-  if (seen || !target) { if (target) count(num, 1100); return; }
+  if (seen || !target) { if (target) count(num, 500); return; }   // short: a long count read as the page loading twice (2026-12-11)
 
   // the loading screen
   const unitEl = hero.querySelector('.pl-big .u');

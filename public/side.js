@@ -384,10 +384,11 @@
   function save(now) {
     clearTimeout(saveT);
     saveT = setTimeout(function () {
-      F.saved = today;
+      F.saved = today; touched = true;
       fetch('/api/focus', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify(F) })
         .then(function (r) { return r.json(); }).then(function (j) {
           j.fixes.forEach(function (f, i) { if (F.fixes[i]) F.fixes[i].id = f.id; });
+          if (D) { D.focus = F; keep(D); }
           if (goalDirty && j.goalAuto) { goalDirty = false; D.goalAuto = j.goalAuto; drawFocus(); }
           var b = document.querySelector('.sc-save'); if (b && now) { b.classList.add('ok'); b.textContent = 'Saved'; setTimeout(function () { b.classList.remove('ok'); b.textContent = 'Save today'; }, 1600); }
         }).catch(function () {});
@@ -591,7 +592,7 @@
   }
 
   // ---------- right column ----------
-  function right() {
+  function rightHtml() {
     var h = '<div class="sc-card" data-w="quote"><div class="sc-lbl">Today\'s thought</div><div class="sc-quote">“' + D.quote + '”</div></div>';
     // the car sits right under the quote so it is on screen without scrolling the column (owner, 2026-11-22)
     h += '<div class="sc-card sc-garage" data-w="garage"><canvas aria-label="3D car you can turn"></canvas><span class="sc-hint"></span></div>';
@@ -615,7 +616,10 @@
       ? '<div class="sc-wt"><div class="sc-lbl" style="color:#ffb08a">Your #1 repeat mistake</div><div class="sc-wt-h">' + esc(w[0].title) + '</div><p>' + esc(w[0].text) + '</p>' + (w[0].fix ? '<p class="sc-wt-fix">Today: ' + esc(w[0].fix) + '</p>' : '') + '</div>'
         + w.slice(1).map(function (m) { return '<div class="sc-mis"><span>' + esc(m.title) + (m.tag ? '<small>' + esc(m.tag) + '</small>' : '') + '</span>' + (m.cost ? '<b>' + esc(m.cost) + '</b>' : '') + '</div>'; }).join('')
       : '<p class="sc-sub" style="margin:10px 0 0">' + (D.watchNeed ? 'Log ' + D.watchNeed + ' more trades and your repeat mistakes show here.' : D.last ? 'No repeat mistakes in your last 90 days. Keep it that way.' : 'Connect your MT5 account and your repeat mistakes show here.') + '</p>') + '</div>';
-    PARK.insertAdjacentHTML('beforeend', h);
+    return h;
+  }
+  function right() {
+    PARK.insertAdjacentHTML('beforeend', rightHtml());
     var g = document.querySelector('.sc-garage canvas');
     // the 3D car is the heaviest thing on the page: start it only after the page has loaded and gone quiet,
     // so switching pages stays smooth, then fade it in
@@ -633,7 +637,7 @@
       var card = el('div', 'sc-card sc-garage', '<canvas aria-label="3D car you can turn"></canvas><span class="sc-hint"></span>');
       card.setAttribute('data-w', 'garage'); old.replaceWith(card); go2();
     };
-    var idle = function () { setTimeout(function () { (window.requestIdleCallback || function (f) { setTimeout(f, 1); })(go, { timeout: 2500 }); }, 700); };
+    var idle = function () { setTimeout(function () { (window.requestIdleCallback || function (f) { setTimeout(f, 1); })(go, { timeout: 600 }); }, 120); };   // was 700ms + up to 2.5s: the car came in last, seconds after the page (2026-12-11)
     var start = function () { if (document.readyState === 'complete') idle(); else addEventListener('load', idle, { once: true }); };
     if ('IntersectionObserver' in window) { var io = new IntersectionObserver(function (es) { if (es.some(function (e) { return e.isIntersecting; })) { io.disconnect(); start(); } }); io.observe(g); } else start();
   }
@@ -653,11 +657,32 @@
     }).catch(function () {});
   }
 
-  fetch('/api/side', { credentials: 'same-origin' }).then(function (r) { return r.json(); }).then(function (d) {
+  // the side columns used to stay empty until /api/side answered, so the page came in first and the columns after it.
+  // Now the last answer (kept for this browser tab) builds them at once; the fresh one then updates the cards (2026-12-11)
+  var SK = 'scSide', touched = false;
+  function build(d) {
     D = d; F = d.focus || { fixes: [], goals: [], notes: '' };
     PARK.insertAdjacentHTML('beforeend', '<div class="sc-card sc-focus" data-w="focus"></div><div class="sc-card sc-gal" data-w="gallery" hidden></div><div class="sc-card" data-w="sessions"><div class="sc-lbl sc-seslbl">Sessions · live</div><canvas class="sc-globe" aria-label="World map of the market sessions"></canvas><div class="sc-ses"></div></div>');
     gallery(); addEventListener('gallery:change', gallery); drawFocus(); focusEvents(); (function g() { if (document.querySelector('.plx')) setTimeout(g, 400); else globe(); })(); right();
     window.dispatchEvent(new CustomEvent('side:ready'));
+  }
+  function refresh(d) {
+    D = d;
+    if (!touched) { F = d.focus || { fixes: [], goals: [], notes: '' }; drawFocus(); }
+    var t = document.createElement('div'); t.innerHTML = rightHtml();
+    ['quote', 'last', 'watch'].forEach(function (k) {
+      var n = t.querySelector('[data-w="' + k + '"]'), o = document.querySelector('.sc-card[data-w="' + k + '"]');
+      if (n && o) o.replaceWith(n);
+    });
+  }
+  var keep = function (d) { try { sessionStorage.setItem(SK, JSON.stringify(d)); } catch (e) {} };
+  // a new person signing in on this tab never sees the last one's cards
+  document.addEventListener('submit', function (e) { if (/\/logout$/.test(e.target.getAttribute('action') || '')) try { sessionStorage.removeItem(SK); } catch (x) {} }, true);
+  var cached = null; try { cached = JSON.parse(sessionStorage.getItem(SK) || 'null'); } catch (e) {}
+  if (cached) build(cached);
+  fetch('/api/side', { credentials: 'same-origin' }).then(function (r) { return r.json(); }).then(function (d) {
+    keep(d);
+    if (!cached) build(d); else if (JSON.stringify(d) !== JSON.stringify(cached)) refresh(d);
   }).catch(function () {});
   }
 })();
