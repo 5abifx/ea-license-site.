@@ -25,7 +25,8 @@ html body .app-main > main.app-body { max-width: 1320px; }
 @media (min-width: 761px) {
   .app-body .ov-hero { display: grid; grid-template-columns: minmax(0, 1fr); padding: 18px 0 8px; }
   .app-body .ov-hstats { position: static; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; margin: 18px 0 0; text-align: left; }
-  .app-body .ov-hstats > div { background: var(--pz-tile); border: 1px solid var(--pz-edge); border-radius: 14px; padding: 12px 14px; }
+  .app-body .ov-hstats > div { background: linear-gradient(180deg, #1a1a1d, #101012); border: 1px solid var(--pz-edge); border-radius: 14px; padding: 12px 14px;
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.08), 0 10px 22px rgba(0,0,0,.35); }
   .app-body .ov-hstats dd { margin-top: 8px; }
 }
 @media (min-width: 761px) and (max-width: 1100px) { .app-body .ov-hstats { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
@@ -36,10 +37,7 @@ html body .app-main > main.app-body { max-width: 1320px; }
 .app-body .head-btns { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .app-body .head-btns > .btn, .app-body .head-btns > button, .app-body .ov-btns > .btn, .app-body .ov-btns > a, .app-body .ov-btns > button {
   height: 36px; padding: 0 16px; border-radius: 999px; font-size: 13.5px; font-weight: 600; display: inline-flex; align-items: center; gap: 7px; box-shadow: none; }
-.app-body .head-btns > .secondary, .app-body .head-btns > .btn.secondary, .app-body .ov-btns > .secondary {
-  background: rgba(255,255,255,.06); color: #ececf0; border: 1px solid var(--pz-edge); }
-.app-body .head-btns > .secondary:hover { background: rgba(255,255,255,.1); }
-.app-body .head-btns > .lt-logbtn { background: #fff; color: #0b0b0d; }
+.app-body .head-btns > .lt-logbtn { color: #0b0b0d; }
 
 /* 4. cards */
 .app-body .card { border-radius: 18px; border: 1px solid var(--pz-edge); }
@@ -51,5 +49,28 @@ html body .app-main > main.app-body { max-width: 1320px; }
 .app-body .tp-r { font: 500 12px Manrope, system-ui, sans-serif; letter-spacing: 0; text-transform: none; color: var(--pz-mute); }
 .app-body .tp-h, .app-body .ov-ph { margin-bottom: 14px; }
 /* Desk tiles and panels share one surface */
-.app-body .card.tp, .app-body .ov-pn { background: linear-gradient(180deg, rgba(255,255,255,.045), rgba(255,255,255,.02)); border: 1px solid var(--pz-edge); border-radius: 18px; box-shadow: none; }
+.app-body .card.tp, .app-body .ov-pn { background: linear-gradient(180deg, #19191c 0%, #0f0f11 100%); border: 1px solid var(--pz-edge); border-radius: 18px;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.07), 0 18px 36px rgba(0,0,0,.38); }
 .app-body .ov-sec { font: 700 18px/1.2 Sora, Manrope, system-ui, sans-serif; letter-spacing: -.01em; margin: 34px 0 14px; }
+
+/* 6. buttons with depth (owner 2026-12-11: "the old buttons had more 3D feel and dark depth"):
+      raised dark plates with a light top edge and a drop shadow; they lift on hover and press in on click */
+.app-body button.secondary, .app-body .btn.secondary, .app-body .ov-btn:not(.o), .app-body .cal-head .btn {
+  background: linear-gradient(180deg, #2b2b31 0%, #17171b 100%); color: #f0f0f3; border: 1px solid rgba(255,255,255,.09);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.13), inset 0 -1px 0 rgba(0,0,0,.55), 0 6px 14px rgba(0,0,0,.5);
+  transition: transform .15s, box-shadow .15s, background .15s; }
+.app-body button.secondary:hover, .app-body .btn.secondary:hover, .app-body .ov-btn:not(.o):hover {
+  background: linear-gradient(180deg, #34343b 0%, #1c1c21 100%); border-color: rgba(255,255,255,.14); transform: translateY(-1px);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.16), inset 0 -1px 0 rgba(0,0,0,.55), 0 10px 20px rgba(0,0,0,.55); }
+.app-body button.secondary:active, .app-body .btn.secondary:active { transform: translateY(0);
+  box-shadow: inset 0 2px 6px rgba(0,0,0,.6), 0 2px 6px rgba(0,0,0,.4); }
+/* orange main button: same plate, lit from above, soft orange glow */
+.app-body .head-btns > .btn:not(.secondary):not(.lt-logbtn), .app-body .ov-btn.o {
+  background: linear-gradient(180deg, #ff7a40 0%, #ff5a1f 55%, #e2470f 100%); color: #fff; border: 1px solid rgba(255,140,90,.5);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.35), inset 0 -1px 0 rgba(120,30,0,.5), 0 8px 20px rgba(255,90,31,.28), 0 4px 10px rgba(0,0,0,.45); }
+/* white Log trade: a light plate */
+.app-body .head-btns > .lt-logbtn { background: linear-gradient(180deg, #ffffff 0%, #dcdce2 100%); border: 1px solid #fff;
+  box-shadow: inset 0 -1px 0 rgba(0,0,0,.18), 0 8px 18px rgba(0,0,0,.5); }
+/* header buttons: one height and one text size (Planner / Share report were smaller) */
+html body .app-body .page-head .head-btns > .btn, html body .app-body .page-head .head-btns > button {
+  height: 36px; padding: 0 16px; font-size: 13.5px; font-weight: 600; line-height: 1; border-radius: 999px; display: inline-flex; align-items: center; gap: 6px; }
