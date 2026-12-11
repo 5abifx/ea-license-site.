@@ -43,7 +43,7 @@ const app = require('../src/server');
 const { db } = require('../src/db');
 
 const uid = db.prepare("SELECT id FROM users WHERE email = 'admin@test.com'").get().id;
-if (look || sideL) db.prepare('UPDATE users SET look = ? WHERE id = ?').run(JSON.stringify({ ...(look ? { bg: look } : {}), ...(sideL ? { side: sideL } : {}) }), uid);
+if (look || sideL) db.prepare('UPDATE users SET look = ? WHERE id = ?').run(JSON.stringify({ ...(look ? { bg: look } : {}), ...(sideL ? (sideL === 'one-r' ? { side: 'one', oneR: true } : { side: sideL }) : {}) }), uid);
 // clean shots: an MT5 account for the demo trades, no welcome screen or tour on top
 db.prepare("INSERT INTO accounts (user_id, account_number, label) VALUES (?, '1234567', 'Demo')").run(uid);
 for (const sql of ["UPDATE users SET intro_welcome = 0, intro_reveal = 'never' WHERE id = ?", "UPDATE users SET tour = 'done' WHERE id = ?", "UPDATE users SET whatsnew_seen = '2999-01-01' WHERE id = ?"]) {
@@ -344,7 +344,7 @@ const server = app.listen(0, async () => {
         const m = await p.evaluate(() => {
           const res = {};
           const body = document.querySelector('.app-main > .app-body') || document.querySelector('main');
-          if (body) { const b = body.getBoundingClientRect(), pg = document.documentElement.classList.contains('sc-one') && document.querySelector('.sc-pgr'); res.left = Math.round(b.left - (pg ? pg.getBoundingClientRect().right : 0)); res.right = Math.round(innerWidth - b.right); }
+          if (body) { const b = body.getBoundingClientRect(), pg = document.documentElement.classList.contains('sc-one') && document.querySelector('.sc-pgr'); const pr = document.documentElement.classList.contains('sc-one-r'); res.left = Math.round(b.left - (pg && !pr ? pg.getBoundingClientRect().right : 0)); res.right = Math.round((pg && pr ? pg.getBoundingClientRect().left : innerWidth) - b.right); }
           res.sideways = document.documentElement.scrollWidth > innerWidth + 1;
           res.icons = [...document.querySelectorAll('.tb-round, .menu-btn')].filter((e) => e.offsetParent && e.querySelector('i, svg')).map((btn) => {
             const bb = btn.getBoundingClientRect(), is = [...btn.querySelectorAll(':scope > i, :scope > svg')].map((i) => i.getBoundingClientRect());

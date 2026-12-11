@@ -108,6 +108,7 @@
   $$('#apPcDock button').forEach((b) => { b.onclick = () => { const v = b.dataset.v === '1'; try { localStorage.setItem('pcDock', v ? '1' : '0'); } catch (e) {} document.documentElement.classList.toggle('pcdock', v); pdMark(); }; });
   pdMark();
   $$('#apSide button').forEach((b) => { b.onclick = () => set({ side: b.dataset.v }); });
+  $$('#apOneR button').forEach((b) => { b.onclick = () => set({ oneR: b.dataset.v === '1' }); });
   [['apDepth', 'depth'], ['apDim', 'dim'], ['apBlur', 'blur']].forEach(([id, k]) => { const el = $('#' + id); el.value = S[k]; el.oninput = () => set({ [k]: +el.value }); });
 
   // Side cards are saved on the account, but each screen can only show them when it has room (public/side.css):
@@ -115,7 +116,7 @@
   const SIDE_FIT = matchMedia('(min-width: 1280px) and (pointer: fine)'), SIDE_ANY = matchMedia('(min-width: 1200px) and (pointer: fine)');
   function sideNote() {
     const el = $('#apSideNote'); if (!el) return;
-    const want = S.side || (screen.width >= 1920 ? 'pin' : 'slide'), w = innerWidth;
+    const want = S.side || (screen.width >= 1920 ? 'one' : 'slide'), w = innerWidth;
     const t = !SIDE_ANY.matches ? (matchMedia('(pointer: fine)').matches ? `This window is ${w}px wide. Side cards show from 1200px: make the window wider or zoom out (Ctrl or ⌘ and minus).` : 'Side cards are for computers. Phones and tablets keep the full page.')
       : (want === 'pin' || want === 'one') && !SIDE_FIT.matches ? `This window is ${w}px wide, too narrow to keep cards on both sides (needs 1280px), so here they slide in from the edge. Zoom out (Ctrl or ⌘ and minus) to pin them.` : '';
     el.textContent = t; el.hidden = !t;
@@ -129,8 +130,10 @@
     $('#apMotion').setAttribute('aria-checked', S.motion);
     $$('#apPaint button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.v === (S.paint || 'original')));
     $$('#apCar button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.v === (S.car || 'hyper')));
-    $$('#apSide button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.v === (S.side || (screen.width >= 1920 ? 'pin' : 'slide'))));
+    $$('#apSide button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.v === (S.side || (screen.width >= 1920 ? 'one' : 'slide'))));
     sideNote();
+    $$('#apOneR button').forEach((b) => b.setAttribute('aria-pressed', String((b.dataset.v === '1') === !!S.oneR)));
+    const oneRow = $('#apOneR'); if (oneRow) oneRow.hidden = (S.side || (screen.width >= 1920 ? 'one' : 'slide')) !== 'one';
     $$('#apCalm button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === (S.calm ? '1' : '0'))));
     [['apDepth', 'depth'], ['apDim', 'dim'], ['apBlur', 'blur']].forEach(([id, k]) => { const el = $('#' + id); $('#' + id + 'O').textContent = S[k]; el.style.setProperty('--v', (S[k] - el.min) / (el.max - el.min) * 100 + '%'); });
     if (S.bg === 'colour') $('#apColourTh').style.background = S.colour;

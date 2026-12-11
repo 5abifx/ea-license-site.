@@ -22,7 +22,7 @@
   // Appearance > Layout: 'pin' keeps the cards on screen, 'slide' gives the middle the full width and the cards slide in
   // default (owner 2026-11-28): laptops and tablets get the full-width page, cards slide in from the edge; only big
   // monitors (1920+ CSS px screen) start with them pinned. Customize > Layout changes it.
-  var sidePref = (window.__LOOK && window.__LOOK.side) || (screen.width >= 1920 ? 'pin' : 'slide');
+  var sidePref = (window.__LOOK && window.__LOOK.side) || (screen.width >= 1920 ? 'one' : 'slide');
   // the middle column's own width drives the page layout (public/fit.css): mid-m < 1180px, mid-s < 900px
   var edgeQ = [];
   function edge(c) {
@@ -45,13 +45,16 @@
   function corner() { root.classList.toggle('sc-nohelp', !document.querySelector('.sup:not([hidden]), body > .fr')); }
   addEventListener('sup:show', function () { setTimeout(corner, 0); });
   document.addEventListener('click', function (e) { if (e.target.closest && e.target.closest('.sup-hide')) setTimeout(corner, 0); }, true);
-  function mode() { root.classList.toggle('sc-wide', wide.matches && sidePref === 'pin'); oneSync(); fit(); }
+  root.classList.toggle('sc-one-r', !!(window.__LOOK && window.__LOOK.oneR));
+  function mode() { root.classList.toggle('sc-wide', wide.matches && sidePref === 'pin'); oneSync(); pinSync(); fit(); }
+  var pinSync = function () {};
   var oneSync = function () {};
   mode(); wide.addEventListener && wide.addEventListener('change', mode);
   // Customize > Layout / Car: applies at once (public/look.js sends 'look:change' on every change)
   addEventListener('look:change', function (e) {
     var l = e.detail.look, p = e.detail.prev || {};
-    var want = l.side || (screen.width >= 1920 ? 'pin' : 'slide');
+    var want = l.side || (screen.width >= 1920 ? 'one' : 'slide');
+    root.classList.toggle('sc-one-r', !!l.oneR);
     if (want !== sidePref) { sidePref = want; mode(); }
     if (l.car !== p.car) newCar(); else if (l.paint !== p.paint && GAR && GAR.setPaint) GAR.setPaint(l.paint);
   });
@@ -188,7 +191,16 @@
     root.classList.toggle('sc-one', on);
     if (on && !ONE) oneBuild(); else if (!on && ONE) oneDrop();
   };
-  addEventListener('swap:load', function () { setTimeout(oneAdopt, 0); });
+  // cards on both sides: the accounts sit at the top of the left column, never as a column of their own
+  pinSync = function () {
+    var on = root.classList.contains('sc-wide');
+    root.classList.toggle('sc-pinrail', on);
+    var inL = L.querySelector(':scope > aside.acct-rail'), main = document.querySelector('.app-body'), r = main && main.querySelector('aside.acct-rail');
+    if (on) { if (r) { if (inL && inL !== r) inL.remove(); L.insertBefore(r, L.firstChild); } }
+    else if (inL && main && !main.querySelector('aside.acct-rail')) main.insertBefore(inL, main.firstElementChild);
+  };
+  addEventListener('swap:load', function () { setTimeout(function () { oneAdopt(); pinSync(); }, 0); });
+  addEventListener('side:ready', function () { pinSync(); });
   // ---------- widgets (one column): the cards on the Today and Quote pages are widgets. "Edit" makes them wiggle like an
   // iPhone home screen: drag to re-order, drag onto a dot to move one to that page. Saved per device (localStorage scWidgets).
   var WKEY = 'scWidgets', DEF = { L: ['focus', 'sessions'], R: ['quote', 'gallery', 'garage', 'last', 'watch'] };
@@ -251,7 +263,7 @@
   }
   addEventListener('side:ready', function () { if (ONE) { wArrange(); if (root.classList.contains('sc-edit')) wEdit(true); } });
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && root.classList.contains('sc-edit')) wEdit(false); });
-  oneSync();
+  oneSync(); pinSync();
 
   var D = null, F = null;
   var pad = function (n) { return String(n).padStart(2, '0'); };
@@ -536,7 +548,9 @@
 
   fetch('/api/side', { credentials: 'same-origin' }).then(function (r) { return r.json(); }).then(function (d) {
     D = d; F = d.focus || { fixes: [], goals: [], notes: '' };
+    var keepRail = L.querySelector(':scope > aside.acct-rail');
     L.innerHTML = '<div class="sc-card sc-focus" data-w="focus"></div><div class="sc-card sc-gal" data-w="gallery" hidden></div><div class="sc-card" data-w="sessions"><div class="sc-lbl sc-seslbl">Sessions · live</div><canvas class="sc-globe" aria-label="World map of the market sessions"></canvas><div class="sc-ses"></div></div>';
+    if (keepRail) L.insertBefore(keepRail, L.firstChild);
     gallery(); addEventListener('gallery:change', gallery); drawFocus(); focusEvents(); (function g() { if (document.querySelector('.plx')) setTimeout(g, 400); else globe(); })(); right();
     window.dispatchEvent(new CustomEvent('side:ready'));
   }).catch(function () {});
