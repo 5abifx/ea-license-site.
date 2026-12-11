@@ -119,7 +119,9 @@ function html(trades, accounts, opts) {
     return `<a class="ov-pn ov-acc" href="${a.href}"><div class="ov-nm"><i>${short}</i><span>${a.label}</span></div>
       <div class="ov-row"><div><div class="ov-n">${main}</div><div class="ov-s">${sub}</div></div>${spark([0, ...line], net < 0)}</div></a>`;
   }).join('');
-  const accRow = `<div class="ov-accs">${cards}<a class="ov-add" href="/dashboard"><span class="ov-plus">+</span><span>Add another <b>MT5 account</b> or a prop challenge to your journal.</span></a></div>`;
+  const nAcc = Math.min(accounts.length, 3);
+  const accRow = `<div class="ov-acch"><a class="pz-go ov-addb" href="/dashboard" title="Add another MT5 account or a prop challenge to your journal"><svg viewBox="0 0 16 16"><path d="M8 3v10M3 8h10"/></svg>Add account</a></div>`
+    + (nAcc ? `<div class="ov-accs ov-n${nAcc}">${cards}</div>` : '');
 
   // ---------- month P&L chart: this month (white) vs last month (red), by day of month ----------
   const dim = (ym) => new Date(Date.UTC(+ym.slice(0, 4), +ym.slice(5), 0)).getUTCDate();

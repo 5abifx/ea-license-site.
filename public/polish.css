@@ -344,3 +344,11 @@ html.ar-closed .app-body .page-head { padding-left: 110px; }
 .app-body .c2-tabs label { margin: 0; }
 .c2-tabs { align-items: center; }
 .cot2.mc .cot-sub { margin: 0 0 14px; }
+
+/* 13. Desk account cards: compact "Add account" button instead of the dashed empty card */
+.ov-acch { display: flex; justify-content: flex-end; margin-top: 22px; }
+.ov-acch + .ov-accs { margin-top: 10px; }
+.ov-accs.ov-n1 { grid-template-columns: minmax(0, 1fr); }
+.ov-accs.ov-n2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.ov-accs.ov-n3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+@media (max-width: 860px) { .ov-accs.ov-n2, .ov-accs.ov-n3 { grid-template-columns: minmax(0, 1fr); } }
