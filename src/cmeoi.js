@@ -243,7 +243,7 @@ function html(snaps, { admin = false } = {}) {
       <span>When <em>both rise together</em>, new money committed that day, so that day's low or high often holds as the low or high of the week.</span>
       <span>Final numbers arrive the next morning, about 7 AM Chicago. Students only.</span>`)}<span class="bm-tag">Students</span></h2>`;
   if (!list.length) {
-    return `${head}<p class="cot-wait">CME volume and open interest load in the background. Check back in a few minutes.</p>${admin ? pasteForm() : ''}</section>`;
+    return `${head}<p class="cot-wait">CME volume and open interest load in the background. Check back in a few minutes.</p>${admin ? pasteForm(true) : ''}</section>`;
   }
   return `${head}
     ${list.length > 1 ? `<div class="bm-chips" role="tablist">${list.map((S, i) => `<button type="button" role="tab" data-prod="${esc(S.prod)}" aria-selected="${i ? 'false' : 'true'}"${i ? '' : ' class="on"'}>${esc(S.name)}</button>`).join('')}</div>` : ''}
@@ -251,10 +251,10 @@ function html(snaps, { admin = false } = {}) {
     ${admin ? pasteForm() : ''}
   </section><script src="/cmeoi.js"></script>`;
 }
-function pasteForm() {
+function pasteForm(open = false) {
   const st = `<p class="small muted">Last CME load: ${lastOk ? esc(lastOk.slice(0, 16).replace('T', ' ')) + ' UTC' : 'never'}${lastErr ? ` · last error: <b>${esc(lastErr)}</b>` : ''}${busy ? ' · loading now' : ''}</p>
     <form method="post" action="/journal/desk/cme-fetch" class="inline"><button class="small secondary">Load from CME now</button></form>`;
-  return `<details class="cot-help bm-paste" open><summary>Owner: CME status and add days by hand</summary>${st}
+  return `<details class="cot-help bm-paste"${open ? ' open' : ''}><summary>Owner: CME status and add days by hand</summary>${st}
     <form method="post" action="/journal/desk/cme-paste"><p class="small muted">Only needed if CME stops answering the server. One day per line: date, total volume, open interest, then open high low settle if you have them. Example: <code>2026-12-08 113094 352525</code></p>
     <select name="prod">${Object.entries(PRODUCTS).map(([k, p]) => `<option value="${k}">${esc(p.name)}</option>`).join('')}</select>
     <textarea name="rows" rows="4" placeholder="2026-12-08 113094 352525"></textarea><button class="small">Save days</button></form></details>`;
