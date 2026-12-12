@@ -40,20 +40,17 @@ const fetchFn = async (url) => {
   const key = cm.pushKey(db);
   assert.ok(cm.keyOk(db, key) && !cm.keyOk(db, key + 'x') && !cm.keyOk(db, ''));
   const js = decodeURIComponent(cm.bookmarklet('https://5abifx.com', key).slice('javascript:'.length));
-  let posted = null;
-  const mk = () => { const e = { children: [], appendChild(c) { this.children.push(c); }, submit() { posted = { action: e.action, f: Object.fromEntries(e.children.map((c) => [c.name, c.value])) }; } }; return e; };
+  const loc = { hostname: 'www.cmegroup.com', href: '' };
   const bfetch = async (u) => { const r = await fetchFn('https://www.cmegroup.com' + u); return { ok: true, json: async () => JSON.parse(await r.text()) }; };
-  vm.runInNewContext(js, { location: { hostname: 'www.cmegroup.com' }, fetch: bfetch, navigator: {}, alert() {}, encodeURIComponent, JSON, Number, String,
-    document: { title: '', createElement: mk, body: { appendChild() {} } } });
-  for (let i = 0; i < 50 && !posted; i++) await new Promise((r) => setTimeout(r, 5));
-  assert.ok(posted, 'bookmark posted a form');
-  assert.strictEqual(posted.action, 'https://5abifx.com/api/cme-push');
-  assert.strictEqual(posted.f.key, key);
+  vm.runInNewContext(js, { location: loc, fetch: bfetch, navigator: {}, alert() {}, encodeURIComponent, JSON, Number, String, document: { title: '' } });
+  for (let i = 0; i < 50 && !loc.href; i++) await new Promise((r) => setTimeout(r, 5));
+  assert.ok(loc.href.startsWith('https://5abifx.com/journal/desk#cmedata='), 'bookmark opens the Desk with the data in the hash');
+  const sent = decodeURIComponent(loc.href.split('#cmedata=')[1]);
   const db2 = new Database(':memory:'); cm.init(db2);
-  assert.ok(posted.f.data.length < 90000, 'fits the form body limit');
-  assert.strictEqual(cm.takePush(db2, JSON.parse(posted.f.data)), 60, '6 markets x 10 days');
+  assert.ok(sent.length < 60000, 'fits an address');
+  assert.strictEqual(cm.paste(db2, '', sent), 60, '6 markets x 10 days, saved through the paste route');
   assert.strictEqual(db2.prepare("SELECT COUNT(*) n FROM cme_days WHERE prod='SI' AND c = 102").get().n, 5, 'last 5 candles from settlements');
-  assert.strictEqual(cm.paste(db2, '', posted.f.data), 60, 'the copied text pastes too');
+  cm.takePush(db2, { GC: { v: [], c: { '01/05/2026': ['100', '110', '40A', '105'] } } });
 
   // CME blocks the server (403): stop asking CME, still fill older candles from Yahoo
   const db3 = new Database(':memory:'); cm.init(db3);
