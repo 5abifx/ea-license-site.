@@ -1081,7 +1081,7 @@ module.exports = function registerJournal(app, { db, page, flash, requireUser, i
     const cotHtml = cot.html(cot.forTrader(db, [...topSyms.map((x) => x.sym), ...Object.entries(allCnt).sort((a, b) => b[1] - a[1]).map(([k]) => k)]));
     // CME volume + open interest ("where big money stepped in"): students and admins only (owner, 2026-12-11)
     const bmOk = !!(u.is_admin || u.student || u.mentor_plan);
-    const bmHtml = bmOk ? cmeoi.html(cmeoi.marketsFor(db, [...topSyms.map((x) => x.sym), ...Object.keys(allCnt)]).map((k) => cmeoi.snapshot(db, k)), { admin: !!u.is_admin, bm: u.is_admin ? cmeoi.bookmarklet(`https://${req.get('host')}`, cmeoi.pushKey(db)) : '' }) : '';
+    const bmHtml = bmOk ? cmeoi.html(cmeoi.marketsFor(db, [...topSyms.map((x) => x.sym), ...Object.keys(allCnt)]).map((k) => cmeoi.snapshot(db, k))) : '';
     // graphite overview on top: balance, account cards, month chart, weekday, recent, sessions, days traded
     const ovAccts = (sel ? [sel] : liveAccts).map((a) => {
       const manual = a.account_number === LT.MANUAL;
@@ -1128,7 +1128,7 @@ module.exports = function registerJournal(app, { db, page, flash, requireUser, i
     try { n = await Promise.race([cmeoi.refresh(db, { gap: 800 }), new Promise((r) => setTimeout(() => r(-1), 60000))]); } catch (e) { /* shown in status */ }
     const st = cmeoi.status();
     flash(req, n > 0 ? 'ok' : 'error', n > 0 ? `Loaded ${n} day(s) from CME.` : n < 0 ? 'Still loading in the background, check again in a minute.' : `CME gave no data. ${st.lastErr || ''}`);
-    res.redirect('/journal/desk#bigmoney');
+    res.redirect('/admin/cme');
   });
 
   // the owner's "Send CME data" bookmark posts here from cmegroup.com (CME blocks this server, not the owner's browser).
@@ -1140,7 +1140,13 @@ module.exports = function registerJournal(app, { db, page, flash, requireUser, i
     if (n) cmeoi.refresh(db, { cme: false }).catch(() => {});
     page(req, res, 'CME data', `<div class="card" style="max-width:520px;margin:40px auto"><h2>${n ? `Saved ${n} days of CME data` : 'No CME data came through'}</h2>
       <p class="muted">${n ? 'Gold, silver, Nasdaq, S&amp;P, oil and Bitcoin volume and open interest are on your Desk now.' : 'Open a cmegroup.com page, wait for it to load, then click the bookmark again. If CME asks you to confirm you are human, do that first.'}</p>
-      <p><a class="btn" href="/journal/desk#bigmoney">Back to the Desk</a></p></div>`);
+      <p><a class="btn" href="/admin/cme">Back to CME data</a></p></div>`);
+  });
+
+  // Owner > CME data: status, the Send CME data bookmark, paste box (kept off the Desk, owner records videos there)
+  app.get('/admin/cme', requireUser, (req, res) => {
+    if (!req.user.is_admin) return res.status(403).send('Owner only');
+    page(req, res, 'CME data', cmeoi.ownerPage(db, cmeoi.bookmarklet(`https://${req.get('host')}`, cmeoi.pushKey(db))));
   });
 
   // CME volume + open interest by hand, only if CME stops answering the server (owner)
@@ -1149,7 +1155,7 @@ module.exports = function registerJournal(app, { db, page, flash, requireUser, i
     const n = cmeoi.paste(db, String(req.body.prod || '').toUpperCase(), String(req.body.rows || '').slice(0, 90000));
     if (n) cmeoi.refresh(db, { cme: false }).catch(() => {});
     flash(req, n ? 'ok' : 'error', n ? `Saved ${n} day${n === 1 ? '' : 's'}.` : 'No days found. One per line: date volume open-interest.');
-    res.redirect('/journal/desk#bigmoney');
+    res.redirect('/admin/cme');
   });
 
   // prop firm rules of one account (percent of the start balance)

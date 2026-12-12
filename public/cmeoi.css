@@ -50,3 +50,6 @@
 .bm-paste .bm-send .btn { cursor: grab; }
 .bm-paste form.inline { display: inline-block; margin: 0 0 8px; }
 .bm-paste form.inline button { width: auto; }
+.bm-own { width: 100%; border-collapse: collapse; margin: 10px 0 16px; font-size: 14px; }
+.bm-own th, .bm-own td { text-align: left; padding: 7px 10px; border-bottom: 1px solid rgba(255,255,255,.06); }
+.bm-own th { color: var(--muted, #8a8a94); font-weight: 600; }

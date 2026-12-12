@@ -1,16 +1,16 @@
 // Desk "Where big money stepped in" chart (src/cmeoi.js): daily candles, volume bars, open interest line.
 // Days when volume and open interest both rose glow orange (candle and bar). Hover or tap a candle: a small card
 // beside the cursor says what that day means. Market chips switch the panel.
-// Owner's "Send CME data" bookmark lands here with #cmedata=... : save it with the owner's login, then reload.
+// Owner's "Send CME data" bookmark lands on Owner > CME data with #cmedata=... : save it with the owner's login, then reload.
 (function () {
   function go() {
   var h = location.hash, form = document.querySelector('.bm-paste form[action="/journal/desk/cme-paste"]');
   if (h.indexOf('#cmedata=') !== 0 || !form || window.__cmeSent) return; window.__cmeSent = 1;
-  var data = decodeURIComponent(h.slice(9)); history.replaceState(null, '', location.pathname + '#bigmoney');
+  var data = decodeURIComponent(h.slice(9)); history.replaceState(null, '', location.pathname);
   var note = document.createElement('p'); note.className = 'small muted'; note.textContent = 'Saving CME data...'; form.parentNode.insertBefore(note, form);
   fetch('/journal/desk/cme-paste', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ prod: '', rows: data }) })
     .then(function (r) { return r.text(); })
-    .then(function (t) { var m = t.match(/Saved \d+ days?/); note.textContent = m ? m[0] + ' of CME data. Reloading...' : 'CME data was not saved. Paste it below (it is on your clipboard).'; if (m) setTimeout(function () { location.href = '/journal/desk?cme=' + Date.now() + '#bigmoney'; }, 900); })
+    .then(function (t) { var m = t.match(/Saved \d+ days?/); note.textContent = m ? m[0] + ' of CME data. Reloading...' : 'CME data was not saved. Paste it below (it is on your clipboard).'; if (m) setTimeout(function () { location.href = location.pathname + '?cme=' + Date.now(); }, 900); })
     .catch(function () { note.textContent = 'CME data was not saved. Paste it below (it is on your clipboard).'; });
   }
   go(); setTimeout(go, 400);
