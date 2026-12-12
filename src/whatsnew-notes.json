@@ -41,5 +41,7 @@
   { "id": "2026-12-11-one-column", "name": "One column layout", "line": "Swipe side pages and arrange your widgets", "link": "/appearance", "icon": "spark" },
   { "id": "2026-12-11-side-widgets", "name": "Your own side widgets", "line": "Add, remove and move widgets on both sides", "link": "/appearance", "icon": "star" },
   { "id": "2026-12-11-by-market", "name": "Trades by market", "line": "See Gold, NQ, BTC apart and compare them", "link": "/journal/insights?tab=markets", "icon": "chart" },
-  { "id": "2026-12-11-big-money", "name": "Where big money stepped in", "line": "CME volume and open interest on your Desk", "link": "/journal/desk#bigmoney", "icon": "chart", "audience": "students" }
+  { "id": "2026-12-11-big-money", "name": "Where big money stepped in", "line": "CME volume and open interest on your Desk", "link": "/journal/desk#bigmoney", "icon": "chart", "audience": "students" },
+  { "id": "2026-12-12-news-reminders", "name": "Red news reminders", "line": "Phone alert at week open and 1 hour before news", "link": "/settings#notifications", "icon": "spark" },
+  { "id": "2026-12-12-news-history", "name": "How gold moved on past news", "line": "Last 5 releases and the first 10 minutes", "link": "/journal/desk#tm-newsp", "icon": "chart" }
 ]

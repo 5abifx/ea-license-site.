@@ -8,7 +8,7 @@
 //| symbols and all EAs on that account.                             |
 //+------------------------------------------------------------------+
 #property copyright "5ABI.FX"
-#property version   "1.35"
+#property version   "1.36"
 #property description "Trade Journal: logs closed trades, partials and candles to your journal,"
 #property description "sends MT5's economic calendar for the Desk's news catalysts,"
 #property description "and a small live pulse (open trades, floating P&L) for the Live screen."
@@ -503,10 +503,11 @@ string CalGoldSymbol()
    return found;
   }
 
-// gold's range and direction in the 15 one-minute bars after a release (server time)
-void CalGoldMove(const datetime t, string &move, string &dir)
+// gold around a release (server time): range and direction in the 15 one-minute bars after it,
+// the signed move over the first 10 minutes, and the range of the hour before (how quiet it was)
+void CalGoldMove(const datetime t, string &move, string &dir, string &m10, string &pre)
   {
-   move = "null"; dir = "0";
+   move = "null"; dir = "0"; m10 = "null"; pre = "null";
    string g = CalGoldSymbol();
    if(g == "") return;
    MqlRates r[];
@@ -517,6 +518,17 @@ void CalGoldMove(const datetime t, string &move, string &dir)
    move = DoubleToString(hi - lo, 2);
    double d = r[n - 1].close - r[0].open;
    dir = d > 0 ? "1" : d < 0 ? "-1" : "0";
+   int k = -1;
+   for(int i = 0; i < n; i++) if(r[i].time < t + 10 * 60) k = i;
+   if(k >= 4) m10 = DoubleToString(r[k].close - r[0].open, 2);
+   MqlRates b[];
+   int nb = CopyRates(g, PERIOD_M1, t - 60 * 60, t - 1, b);
+   if(nb >= 20)
+     {
+      double ph = b[0].high, pl = b[0].low;
+      for(int i = 1; i < nb; i++) { ph = MathMax(ph, b[i].high); pl = MathMin(pl, b[i].low); }
+      pre = DoubleToString(ph - pl, 2);
+     }
   }
 
 // returns events sent, or -1 on a network problem
@@ -550,13 +562,13 @@ int CalSend(const datetime from, const datetime to, const int minImportance, con
          else if(e.multiplier == CALENDAR_MULTIPLIER_BILLIONS) { unit = "B"; }
          else if(e.multiplier == CALENDAR_MULTIPLIER_TRILLIONS) { unit = "T"; }
         }
-      string move = "null", dir = "0";
+      string move = "null", dir = "0", m10 = "null", pre = "null";
       if(imp == 3 && v[i].actual_value != LONG_MIN && v[i].time >= movesFrom && v[i].time + 15 * 60 <= now)
-         CalGoldMove(v[i].time, move, dir);
+         CalGoldMove(v[i].time, move, dir, m10, pre);
       long prev = v[i].revised_prev_value != LONG_MIN ? v[i].revised_prev_value : v[i].prev_value;
       string row = "[\"" + IntegerToString((long)e.id) + "\"," + IntegerToString((long)v[i].time - gmtShift) + ",\"" + cur + "\",\""
                    + JsonEscape(e.name) + "\"," + IntegerToString(imp) + "," + CalNum(v[i].actual_value, div) + ","
-                   + CalNum(v[i].forecast_value, div) + "," + CalNum(prev, div) + ",\"" + unit + "\"," + move + "," + dir + "]";
+                   + CalNum(v[i].forecast_value, div) + "," + CalNum(prev, div) + ",\"" + unit + "\"," + move + "," + dir + "," + m10 + "," + pre + "]";
       batch += (inBatch ? "," : "") + row;
       inBatch++;
       if(inBatch >= 400 || i == n - 1)
@@ -591,11 +603,14 @@ void CalendarOnTimer()
    g_calNext = now + 30 * 60;
    int sent = CalSend(now - 3 * 86400, now + 7 * 86400, 2, now - 3 * 86400);
    if(sent < 0) { g_calNext = now + 5 * 60; return; }
-   string gv = "TJ_NEWS_HIST_" + Login();
-   if(!GlobalVariableCheck(gv))
+   // ~13 months of high-impact history with gold's reaction; sent on the first 3 runs (MT5 loads old
+   // 1-minute bars in the background, so later runs fill releases the first one could not measure)
+   string gv = "TJ_NEWS_HIST2_" + Login();
+   double runs = GlobalVariableCheck(gv) ? GlobalVariableGet(gv) : 0;
+   if(runs < 3)
      {
-      int h = CalSend(now - 400 * 86400, now - 3 * 86400, 3, now - 120 * 86400);
-      if(h >= 0) GlobalVariableSet(gv, (double)TimeLocal());
+      int h = CalSend(now - 400 * 86400, now - 3 * 86400, 3, now - 400 * 86400);
+      if(h >= 0) GlobalVariableSet(gv, runs + 1);
      }
    g_calStatus = TimeToString(TimeLocal(), TIME_MINUTES) + " sent " + IntegerToString(sent) + " releases";
   }

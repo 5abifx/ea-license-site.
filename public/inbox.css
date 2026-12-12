@@ -60,3 +60,6 @@ a.nt-row:hover { background: rgba(255,255,255,.08); filter: none; }
 }
 /* wide PC: the side columns (public/side.css) sit above the whole members app, so they step back while the inbox is open */
 body:has(#tbp-n.open) .sc-col, body:has(#tbp-n.open) .sc-car3d, body:has(#tbp-n.open) .sc-tab { z-index: 0; }
+/* red-news reminders (src/newsalerts.js): the week card keeps room for its ✕ */
+.nt-news .nt-row { padding-right: 38px; }
+.nt-news .nt-row em { display: none; }

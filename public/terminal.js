@@ -110,6 +110,46 @@
       });
       return s + '</svg>';
     }
+    // past releases with gold's reaction: [t, actual, forecast, m10, pre, move15, dir15] newest first (src/news.js)
+    let span = '5';
+    function rels(e) {
+      const yr = new Date().getFullYear();
+      const all = e.rel, inYear = all.filter((r) => new Date(r[0]).getFullYear() === yr);
+      const list = span === 'y' && inYear.length > 5 ? inYear : all.slice(0, 5);
+      const has10 = list.filter((r) => r[3] !== null).length >= Math.min(3, list.length);
+      // signed move per release: 10 min (EA 1.36+), else the 15-min range with its direction
+      const mv = (r) => (has10 ? r[3] : r[5] !== null ? r[5] * (r[6] || 0) : null);
+      const ms = list.map(mv).filter((v) => v !== null), pres = list.map((r) => r[4]).filter((v) => v !== null);
+      const avg = ms.length ? ms.reduce((a, v) => a + Math.abs(v), 0) / ms.length : null;
+      const dn = ms.filter((v) => v < 0).length, up = ms.filter((v) => v > 0).length;
+      const pre = pres.length ? pres.reduce((a, v) => a + v, 0) / pres.length : null;
+      const mx = Math.max(1, ...ms.map(Math.abs), ...pres);
+      const usd = (v) => (v < 0 ? '−' : '+') + '$' + Math.abs(v).toFixed(1);
+      const lbl = has10 ? 'first 10 min' : '15 min';
+      const bf = (a, f) => (a === null || f === null ? '' : a > f ? '<i class="nwc b">above</i>' : a < f ? '<i class="nwc m">below</i>' : '<i class="nwc i">in line</i>');
+      const dt = (t) => new Date(t).toLocaleDateString('en-US', { timeZone: 'America/New_York', day: 'numeric', month: 'short', year: new Date(t).getFullYear() === yr ? undefined : '2-digit' });
+      const rows = list.map((r) => {
+        const v = mv(r), w = v === null ? 0 : (Math.abs(v) / mx) * 50, qw = r[4] === null ? 0 : (r[4] / mx) * 50;
+        return `<div class="nw-r"><span class="d">${esc(dt(r[0]))}</span><span class="a">${num(r[1], e.unit)} <small>vs ${num(r[2], e.unit)}</small>${bf(r[1], r[2])}</span>
+          <span class="bars"><i class="q" style="width:${qw}%"></i>${v === null ? '' : `<i class="bar ${v < 0 ? 'dn' : 'up'}" style="width:${w}%"></i>`}</span>
+          <b class="${v === null ? '' : v < 0 ? 'neg' : 'pos'}">${v === null ? '--' : usd(v)}</b></div>`;
+      }).join('');
+      // above-forecast releases and which way gold went
+      const hot = list.filter((r) => r[1] !== null && r[2] !== null && r[1] > r[2] && mv(r) !== null), hotDn = hot.filter((r) => mv(r) < 0).length;
+      const read = !ms.length ? 'Gold\'s reaction fills in after Trade Journal EA 1.36 has sent this news.'
+        : hot.length >= 2 && (hotDn >= hot.length * 0.7 || hotDn <= hot.length * 0.3)
+          ? `When it came in above forecast (${hot.length}×), gold ${hotDn >= hot.length * 0.7 ? 'fell' : 'rose'} ${hotDn >= hot.length * 0.7 ? hotDn : hot.length - hotDn} of ${hot.length} times.${pre !== null ? ` The hour before was quiet ($${pre.toFixed(1)} range), so a breakout before the number is a coin flip.` : ''}`
+          : `Gold moved about $${avg.toFixed(1)} in the ${lbl}, ${dn >= ms.length * 0.7 ? 'mostly down' : up >= ms.length * 0.7 ? 'mostly up' : 'either way'}. ${avg >= 8 ? 'Size down or wait for the first minutes to finish.' : 'A smaller mover: a normal stop usually holds.'}`;
+      return `<div class="nw">
+        <div class="nw-h"><span class="tp-l">Gold after the last ${list.length} releases</span>${inYear.length > 5 ? `<span class="seg nw-sp"><button type="button" data-sp="5" aria-pressed="${span === '5'}">Last 5</button><button type="button" data-sp="y" aria-pressed="${span === 'y'}">This year</button></span>` : ''}</div>
+        <div class="nw-t"><div><span>Avg ${lbl}</span><b>${avg === null ? '--' : '±$' + avg.toFixed(1)}</b></div>
+          <div><span>Direction</span><b>${ms.length ? `${dn >= up ? dn : up} of ${ms.length} ${dn >= up ? 'down' : 'up'}` : '--'}</b></div>
+          <div><span>Hour before</span><b>${pre === null ? '--' : '$' + pre.toFixed(1)}</b></div>
+          <div><span>Biggest</span><b>${ms.length ? '$' + Math.max(...ms.map(Math.abs)).toFixed(1) : '--'}</b></div></div>
+        <div class="nw-l">${rows}</div>
+        <div class="nw-lg"><span><i class="q"></i>Hour before</span><span><i class="up"></i>Up</span><span><i class="dn"></i>Down</span><span>Bar = size of the move</span></div>
+        <p class="nw-rd"><b>Read:</b> ${read}</p></div>`;
+    }
     function detail(e) {
       const when = e.released ? `<span class="tm-pill ${beatCls(e)}">${{ beat: 'Beat', miss: 'Missed', inl: 'In line', '': 'Done' }[beatCls(e)]}</span>` : `<span class="tm-pill soon" data-cd="${e.t}">--</span>`;
       const y = e.you;
@@ -118,9 +158,8 @@
           <div class="${e.released ? beatCls(e) : ''}"><span>Actual</span><b>${num(e.actual, e.unit)}</b></div>
           <div><span>Forecast</span><b>${num(e.forecast, e.unit)}</b></div>
           <div><span>Previous</span><b>${num(e.previous, e.unit)}</b></div></div>
-        <div class="tm-nh-w"><span class="tp-l">Last ${e.hist.length || ''} releases <i class="lg beat"></i>beat <i class="lg miss"></i>miss <i class="lg f"></i>forecast</span>${hist(e.hist, e.unit)}</div>
+        ${e.rel && e.rel.length ? rels(e) : `<div class="tm-nh-w"><span class="tp-l">Last ${e.hist.length || ''} releases <i class="lg beat"></i>beat <i class="lg miss"></i>miss <i class="lg f"></i>forecast</span>${hist(e.hist, e.unit)}</div>`}
         <div class="tm-facts">
-          <div><span>Gold in 15 min</span><b>${e.move !== null ? '±$' + e.move.toFixed(1) : '--'}</b><small>${e.bigMove !== null ? 'max ±$' + e.bigMove.toFixed(1) : 'no data yet'}</small></div>
           <div><span>When it beat</span><b>${e.beatN ? (e.beatUp >= e.beatN / 2 ? `<span class="pos">▲</span> ${e.beatUp}/${e.beatN}` : `<span class="neg">▼</span> ${e.beatN - e.beatUp}/${e.beatN}`) : '--'}</b><small>${e.beatN ? (e.beatUp >= e.beatN / 2 ? 'gold rose' : 'gold fell') : 'not enough yet'}</small></div>
           <div><span>Your trades near it</span><b class="${y ? (y.net >= 0 ? 'pos' : 'neg') : ''}">${y ? y.n : 0}</b><small>${y ? (y.hasR ? fmtU(y.r) : '') + ' within 15 min' : 'none within 15 min'}</small></div>
         </div>`;
@@ -155,7 +194,18 @@
         <div class="tm-nd">${detail(e)}</div></div>`;
       tick();
     }
-    nb.addEventListener('click', (ev) => { const r = ev.target.closest('.tm-nr'); if (r) { sel = r.dataset.id; render(); } });
+    nb.addEventListener('click', (ev) => {
+      const sp = ev.target.closest('[data-sp]'); if (sp) { span = sp.dataset.sp; render(); return; }
+      const r = ev.target.closest('.tm-nr'); if (r) { sel = r.dataset.id; render(); }
+    });
+    // Next 7 days card: tapping an event opens it in the news panel
+    document.addEventListener('click', (ev) => {
+      const w = ev.target.closest('[data-wk]'); if (!w) return;
+      const e = N.events.find((x) => x.id === w.dataset.wk); if (!e) return;
+      day = 'w'; sel = e.id;
+      const dd = $('tm-days'); if (dd) dd.querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', String(x.dataset.d === 'w')));
+      render();
+    });
     const days = $('tm-days');
     if (days) days.addEventListener('click', (ev) => {
       const b = ev.target.closest('button'); if (!b) return;

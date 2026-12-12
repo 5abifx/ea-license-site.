@@ -12,6 +12,7 @@
 //   node scripts/shots.js --dayplan /journal/day /mentor/plans   + Day plan demo (plan, review, students)
 //   node scripts/shots.js --invite --public /i/DEMO2345     + invite demo (link DEMO2345 for "John", used and waiting invites)
 //   node scripts/shots.js --cot /journal/desk          + COT report demo (made-up weekly reports for gold, euro, yen, Nasdaq + drivers; EURUSD/USDJPY/NAS100 trades)
+//   node scripts/shots.js --news /journal/desk /settings   + made-up red news (CPI, FOMC, NFP this week; 15 past releases each with gold's 10-min move)
 //   node scripts/shots.js --cme /journal/desk          + CME volume/open interest demo (45 made-up days for gold, Nasdaq; Big money panel + side card)
 //   node scripts/shots.js --story '/journal/insights?tab=story&account=510039871'   + FTMO 100K that breached at +7.5R (Account story)
 //   node scripts/shots.js --dna /journal/insights?tab=dna /mentor/journey   + Trader DNA demo (test, behaviour, students)
@@ -150,6 +151,21 @@ if (args.includes('--cme')) {   // made-up CME daily volume + open interest (gol
       oi = Math.round(oi * (0.985 + rn() * 0.03)); cm.store(db, k, d, { o, h: +h.toFixed(1), l: +l.toFixed(1), c, vol: Math.round(v0 * (0.5 + rn() * 1.3)), oi, final: 1 });
     });
   });
+}
+
+if (args.includes('--news')) {   // made-up calendar: this week's CPI/FOMC/NFP and their past releases with gold's reaction (EA 1.36 fields)
+  const nws = require('../src/news'); let sd = 7; const rn = () => (sd = (sd * 16807) % 2147483647) / 2147483647;
+  const now = Date.now(), ev = [];
+  [['840030016', 'CPI m/m', 2, 0.3, '%', 9, 13.5], ['840050014', 'Fed Interest Rate Decision', 3, 3.75, '%', 13, 18], ['840040012', 'Nonfarm Payrolls', 4, 75, 'K', 7.5, 15]].forEach(([id, name, inD, f, unit, hr, size], j) => {
+    ev.push([id, Math.round((now + inD * 864e5 - ((now / 3600e3) % 1) * 3600e3) / 1000 + hr * 0), 'USD', name, 3, null, f, f, unit]);
+    for (let k = 1; k <= 15; k++) {
+      const t = Math.round((now - k * 30 * 864e5) / 1000), a = +(f + (rn() - 0.45) * (unit === 'K' ? 80 : 0.3)).toFixed(unit === 'K' ? 0 : 2);
+      const m10 = +((a > f ? -1 : 1) * (rn() > 0.2 ? 1 : -1) * size * (0.6 + rn() * 0.8)).toFixed(1);
+      ev.push([id, t, 'USD', name, 3, a, f, f, unit, Math.abs(m10) * 1.3, Math.sign(m10), m10, +(2.5 + rn() * 2.5).toFixed(1)]);
+    }
+  });
+  ev.push(['840010001', Math.round((now + 864e5) / 1000), 'USD', 'ISM Services PMI', 2, null, 52, 51.4, '']);
+  nws.save(db, ev);
 }
 
 if (args.includes('--longnames')) {   // real-looking long MT5 server names: the account dial must cut them, never overlap

@@ -227,6 +227,9 @@ db.exec(`CREATE TABLE IF NOT EXISTS news_events (
 )`);
 db.exec('CREATE INDEX IF NOT EXISTS idx_news_t ON news_events(t)');
 db.exec('CREATE INDEX IF NOT EXISTS idx_news_ev ON news_events(event_id, t)');
+// Trade Journal EA 1.36+: gold's signed move over the first 10 minutes and the range of the hour before (price)
+if (!db.prepare('PRAGMA table_info(news_events)').all().some((c) => c.name === 'm10')) db.exec('ALTER TABLE news_events ADD COLUMN m10 REAL');
+if (!db.prepare('PRAGMA table_info(news_events)').all().some((c) => c.name === 'pre')) db.exec('ALTER TABLE news_events ADD COLUMN pre REAL');
 
 // One-off (2026-12-11): trades typed by hand, imported from CSV or with a stop typed in later had R from prices only
 // (no commission/swap, last exit only), so the trades list and the trade page could show different R. Recount them
