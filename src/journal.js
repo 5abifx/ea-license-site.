@@ -554,33 +554,31 @@ module.exports = function registerJournal(app, { db, page, flash, requireUser, i
       const href = (k) => { const n = new Set(keep); if (!symOn) { n.clear(); n.add(k); } else if (n.has(k)) n.delete(k); else n.add(k);
         return `/journal${qs({ sym: n.size && n.size < mkts.length ? [...n].join(',') : '' })}#mk`; };
       const fR = (v) => (v === null ? '—' : `${v < 0 ? '−' : '+'}${Math.abs(v).toFixed(1)}R`);
-      const mx = Math.max(1, ...allTrades.map((t) => Math.abs(t.net || 0)));
-      const rows = mkts.map((m) => { const on = !symOn || keep.has(m.key), last = m.nets.slice(-24);
-        return `<a class="mk-row${on ? '' : ' off'}" href="${href(m.key)}" aria-pressed="${symOn && on}" title="${esc(m.syms.join(', '))}">
-          <i class="mk-tick" aria-hidden="true"></i>
-          <span class="mk-n"><b>${esc(m.label)}</b><small>${m.n} trade${m.n > 1 ? 's' : ''} · ${Math.round((m.w / m.n) * 100)}% won${m.pf !== null ? ` · PF ${m.pf.toFixed(2)}` : ''}</small></span>
-          <span class="mk-bars" aria-hidden="true">${last.map((v) => `<i class="${v >= 0 ? 'up' : 'dn'}" style="height:${Math.max(3, Math.round(Math.abs(v) / mx * 18))}px"></i>`).join('')}</span>
-          <span class="mk-r ${m.rSum === null ? '' : cls(m.rSum)}">${fR(m.rSum)}</span>
-          <b class="mk-v ${cls(m.net)}">${money(m.net, cur)}</b></a>`; }).join('');
+      const gross = mkts.reduce((t, m) => t + Math.abs(m.net), 0) || 1;
+      const rows = mkts.map((m) => { const on = !symOn || keep.has(m.key);
+        return `<a class="mk-pill ${cls(m.net)}${on ? '' : ' off'}" href="${href(m.key)}" aria-pressed="${symOn && on}" title="${esc(m.syms.join(', '))}">
+          <span class="mk-l1"><i class="mk-tick" aria-hidden="true"></i><b>${esc(m.label)}</b><em>${money(m.net, cur)}</em></span>
+          <small>${m.n} trade${m.n > 1 ? 's' : ''} · ${Math.round((m.w / m.n) * 100)}% won${m.pf !== null ? ` · PF ${m.pf.toFixed(2)}` : ''}${m.rSum !== null ? ` · ${fR(m.rSum)}` : ''}</small>
+          <span class="mk-share" aria-hidden="true"><i style="width:${Math.max(4, Math.round(Math.abs(m.net) / gross * 100))}%"></i></span></a>`; }).join('');
       let foot;
       if (symOn) {
         const kept = sum(trades), diff = kept - allNet;
         foot = `<p class="mk-foot">Only ${esc(mkts.filter((m) => keep.has(m.key)).map((m) => m.label).join(' + '))}: <b class="${cls(kept)}">${money(kept, cur)}</b> in ${trades.length} trade${trades.length > 1 ? 's' : ''}
           · all markets <b class="${cls(allNet)}">${money(allNet, cur)}</b> · <b class="${cls(diff)}">${money(diff, cur)}</b> ${diff >= 0 ? 'better' : 'worse'} without the rest</p>`;
       } else {
-        const worst = mkts.slice().sort((a, b) => a.net - b.net)[0], best = mkts.slice().sort((a, b) => b.net - a.net)[0];
+        const worst = mkts.slice().sort((a, b) => a.net - b.net)[0];
         foot = worst.net < 0
-          ? `<p class="mk-foot">Without <b>${esc(worst.label)}</b> this month: <b class="${cls(allNet - worst.net)}">${money(allNet - worst.net, cur)}</b> instead of <b class="${cls(allNet)}">${money(allNet, cur)}</b>. Best market: <b>${esc(best.label)}</b> <b class="${cls(best.net)}">${money(best.net, cur)}</b>.</p>`
-          : `<p class="mk-foot">Every market is green this month. Best: <b>${esc(best.label)}</b> <b class="${cls(best.net)}">${money(best.net, cur)}</b>.</p>`;
+          ? `<p class="mk-foot">Without <b>${esc(worst.label)}</b> this month: <b class="${cls(allNet - worst.net)}">${money(allNet - worst.net, cur)}</b> instead of <b class="${cls(allNet)}">${money(allNet, cur)}</b></p>`
+          : `<p class="mk-foot">Every market is green this month</p>`;
       }
       return `<section class="card mk-card" id="mk">
-        <div class="row between"><h2>By market <span class="muted small">${esc(monthName)}</span></h2>${symOn ? `<a class="btn small secondary" href="/journal${qs({ sym: '' })}#mk">Show all markets</a>` : '<span class="muted small">Tap a market to see only it</span>'}</div>
-        <div class="mk-list">${rows}</div>${foot}</section>`;
+        <div class="mk-top"><h2>By market</h2>${foot}${symOn ? `<a class="btn small secondary" href="/journal${qs({ sym: '' })}#mk">Show all</a>` : ''}</div>
+        <div class="mk-pills">${rows}</div></section>`;
     })();
     // recap: the week of the latest trade, the last session, recent trades
     const recent = latest ? desk.prepRows(db.prepare(`SELECT ${DESK_COLS} FROM journal_trades WHERE ${where} ORDER BY close_time DESC LIMIT 300`).all(...args).reverse()) : [];
     const multi = !sel && liveAccts.length > 1;
-    const recentRows = latest ? db.prepare(`SELECT id, account_number, broker, symbol, side, lots, net, open_time, close_time, setup, still_open, entry, exit, sl, tp, digits FROM journal_trades WHERE ${where} ORDER BY close_time DESC LIMIT 8`).all(...args) : [];
+    const recentRows = latest ? db.prepare(`SELECT id, account_number, broker, symbol, side, lots, net, open_time, close_time, setup, still_open, entry, exit, sl, tp, digits FROM journal_trades WHERE ${where} ORDER BY close_time DESC LIMIT 6`).all(...args) : [];
     const recentList = TR.grouped(recentRows, { ...rowOpts, today });
     const recapHtml = deskView.recapHtml(desk.recap(recent), { money: (v) => money(v, cur), mask: (t) => (multi ? priv(esc(t.account_number), maskNum(t.account_number)) : esc(t.side)), list: recentList });
     // prop firm desk: accounts with rules
@@ -605,20 +603,20 @@ module.exports = function registerJournal(app, { db, page, flash, requireUser, i
     </section>` : ''}
 
     ${heroHtml}
-    ${symHtml}
     <div class="cal-split" id="cal">
       <section class="card">
-        <div class="row between cal-head"><h2>${esc(monthName)}</h2>
+        <div class="row between cal-head"><h2>${esc(monthName)}${calNote ? `<details class="cal-i"><summary aria-label="About this month">ⓘ</summary><div class="cal-i-pop">${calNote}</div></details>` : ''}</h2>
           <span>${accts.length ? '<span class="cal-unit" role="group" aria-label="Show results in"><button type="button" data-unit="r" aria-pressed="true">R</button><button type="button" data-unit="m" aria-pressed="false">$</button></span>' : ''}<a class="btn small secondary" href="/journal${qs({ month: shift(-1) })}" aria-label="Previous month">‹</a>
           <a class="btn small secondary" href="/journal${qs({ month: shift(1) })}" aria-label="Next month">›</a></span></div>
         ${accts.length ? `<div class="cal-grid cx" data-unit="r">${grid}</div>
         ${wkSums.length ? `<div class="cal-wks cx" data-unit="r">${wkSums.map(([n, l]) => `<div><small>Week ${n}</small><b>${both(l)}</b></div>`).join('')}</div>` : ''}
         <div class="cal-list cx" data-unit="r">${list || '<p class="muted">No trades this month.</p>'}</div>
-        ${calNote ? `<p class="cal-note">${calNote}</p>` : ''}`
+`
         : '<p class="muted">No trades yet. Connect the Trade Journal from <a href="/dashboard#platforms">My Tools</a>; every trade you close will appear here.</p>'}
       </section>
       <aside class="card day-panel" aria-live="polite">${panels || `<p class="muted">${accts.length ? 'No trades this month. Use ‹ › to change month.' : 'Tap a day to see its trades.'}</p>`}</aside>
     </div>
+    ${symHtml}
     <script src="/calendar.js"></script>
     <script src="/hero.js"></script>
     ${recapHtml}
