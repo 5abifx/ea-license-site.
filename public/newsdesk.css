@@ -1,0 +1,44 @@
+/* Desk: "Next 7 days" red-news card and gold's reaction to past releases (src/terminal-view.js weekAhead, public/terminal.js rels) */
+.tm-wk .tp-t { margin: 2px 0 10px; }
+.tm-wk .wk-hl { color: #ff5a1f; }
+.wk-g { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; }
+.wk-d { background: rgba(255,255,255,.035); border-radius: 12px; padding: 10px; display: grid; gap: 6px; align-content: start; min-width: 0; }
+.wk-d h4 { margin: 0 0 2px; font-size: 12.5px; font-weight: 600; color: var(--muted, #8a8a94); }
+.wk-e { display: grid; gap: 1px; padding: 7px 9px; border-radius: 9px; background: rgba(240,70,75,.12); box-shadow: inset 3px 0 0 #f0464b; color: #f2f2f4; text-decoration: none; font-size: 12.5px; line-height: 1.3; min-width: 0; }
+.wk-e b { font-weight: 600; overflow-wrap: anywhere; }
+.wk-e small { color: var(--muted, #8a8a94); font-size: 11.5px; }
+.wk-e.past { opacity: .55; }
+.wk-e:hover { background: rgba(240,70,75,.2); }
+.wk-tip { display: flex; gap: 10px; align-items: flex-start; margin-top: 10px; padding: 11px 12px; border-radius: 12px; background: rgba(255,255,255,.035); }
+.wk-tip i { flex: none; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; font-style: normal; font-weight: 700; font-size: 13px; background: rgba(255,90,31,.15); color: #ff5a1f; }
+.wk-tip p { margin: 0; font-size: 13px; color: #cfcfd6; }
+.wk-tip b { color: #fff; }
+
+.nw { display: grid; gap: 10px; min-width: 0; }
+.nw-h { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+.nw-h .tp-l { color: var(--muted, #8a8a94); text-transform: none; letter-spacing: 0; font-weight: 500; font-size: 12.5px; }
+.nw-sp button { font-size: 12px; padding: 4px 10px; }
+.nw-t { display: grid; grid-template-columns: repeat(auto-fit, minmax(118px, 1fr)); gap: 6px; }
+.nw-t > div { background: rgba(255,255,255,.04); border-radius: 10px; padding: 8px 10px; display: grid; gap: 1px; min-width: 0; }
+.nw-t span { color: var(--muted, #8a8a94); font-size: 11.5px; }
+.nw-t b { font-size: 16px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.nw-l { display: grid; }
+.nw-r { display: grid; grid-template-columns: 58px minmax(0, 1.1fr) minmax(0, 1fr) 62px; gap: 8px; align-items: center; padding: 7px 0; border-top: 1px solid rgba(255,255,255,.06); font-size: 12.5px; }
+.nw-r .d { color: var(--muted, #8a8a94); }
+.nw-r .a { font-variant-numeric: tabular-nums; min-width: 0; }
+.nw-r .a small { color: var(--muted, #8a8a94); }
+.nw-r b { text-align: right; font-variant-numeric: tabular-nums; }
+.nwc { display: inline-block; font-style: normal; font-size: 10.5px; font-weight: 700; border-radius: 5px; padding: 0 5px; margin-left: 4px; }
+.nwc.b { background: rgba(38,198,160,.15); color: #26c6a0; } .nwc.m { background: rgba(240,70,75,.15); color: #f0464b; } .nwc.i { background: rgba(255,255,255,.08); color: #c9c9d0; }
+.nw-r .bars { position: relative; height: 16px; }
+.nw-r .bars::before { content: ""; position: absolute; left: 50%; top: -3px; bottom: -3px; width: 1px; background: rgba(255,255,255,.18); }
+.nw-r .bars i { position: absolute; border-radius: 3px; }
+.nw-r .bars .q { right: 50%; top: 6px; height: 4px; background: rgba(255,255,255,.22); }
+.nw-r .bars .bar { top: 2px; height: 12px; }
+.nw-r .bars .up { left: 50%; background: #26c6a0; } .nw-r .bars .dn { right: 50%; background: #f0464b; }
+@media (max-width: 480px) { .nw-r { grid-template-columns: 50px minmax(0, 1fr) 58px; } .nw-r .a { grid-column: 1 / -1; order: -1; } }
+.nw-lg { display: flex; gap: 12px; flex-wrap: wrap; color: var(--muted, #8a8a94); font-size: 11.5px; }
+.nw-lg i { display: inline-block; width: 10px; height: 7px; border-radius: 2px; margin-right: 5px; vertical-align: middle; }
+.nw-lg .q { background: rgba(255,255,255,.3); } .nw-lg .up { background: #26c6a0; } .nw-lg .dn { background: #f0464b; }
+.nw-rd { margin: 0; font-size: 13px; color: #cfcfd6; padding: 10px 12px; border-radius: 10px; background: linear-gradient(90deg, rgba(255,90,31,.12), transparent 75%); }
+.nw-rd b { color: #fff; }

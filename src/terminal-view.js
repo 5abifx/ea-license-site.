@@ -154,6 +154,36 @@ function recent(T) {
     <div class="tm-dts" role="img" aria-label="Result of your recent days">${tiles}</div></div>`;
 }
 
+// red news of the next 7 days, one column per day, each with gold's usual reaction (Trade Journal EA 1.36 data)
+function weekAhead(N, T) {
+  if (!N || !N.has) return '';
+  const red = N.events.filter((e) => e.imp === 3 && e.day >= 0 && e.day < 7);
+  if (!red.length) return '';
+  const avgMove = (e) => {
+    const l = (e.rel || []).slice(0, 5);
+    const m10 = l.map((r) => r[3]).filter((v) => v !== null);
+    if (m10.length >= 3) return { v: m10.reduce((a, v) => a + Math.abs(v), 0) / m10.length, k: '10 min' };
+    const m15 = l.map((r) => r[5]).filter((v) => v !== null);
+    return m15.length >= 3 ? { v: m15.reduce((a, v) => a + v, 0) / m15.length, k: '15 min' } : null;
+  };
+  const short = (n) => n.replace(/\s*(m\/m|y\/y|q\/q|\(.*?\))$/i, '').trim();
+  const names = [...new Set(red.map((e) => short(e.name)))];
+  const days = [...new Set(red.map((e) => e.day))].sort((a, b) => a - b);
+  const dayLbl = (e) => (e.day === 0 ? 'Today' : e.day === 1 ? 'Tomorrow' : new Date(e.t).toLocaleDateString('en-US', { timeZone: 'America/New_York', weekday: 'long' }));
+  const cols = days.map((d) => {
+    const l = red.filter((e) => e.day === d);
+    return `<div class="wk-d"><h4>${esc(dayLbl(l[0]))}</h4>${l.slice(0, 4).map((e) => { const m = avgMove(e);
+      return `<a class="wk-e${e.released ? ' past' : ''}" href="#tm-newsp" data-wk="${esc(e.id)}"><b>${T.hhmm(e.nyMin)} ${esc(short(e.name))}</b><small>${e.released ? 'Out' : m ? `last 5: ±$${m.v.toFixed(1)} in ${m.k}` : esc(e.cur)}</small></a>`; }).join('')}
+      ${l.length > 4 ? `<small class="muted">+${l.length - 4} more</small>` : ''}</div>`;
+  }).join('');
+  const pres = red.flatMap((e) => (e.rel || []).slice(0, 5).map((r) => r[4])).filter((v) => v !== null);
+  const fut = red.filter((e) => !e.released);
+  const tip = fut.length ? `<div class="wk-tip"><i>!</i><p><b>Expect a quiet market before ${fut.slice(0, 2).map((e) => `${esc(dayLbl(e))} ${T.hhmm(e.nyMin)}`).join(' and ')}.</b> ${pres.length ? `In the hour before these releases gold's range was about $${(pres.reduce((a, v) => a + v, 0) / pres.length).toFixed(1)}: tight and choppy, then it moves.` : 'The hour before big news is often tight and choppy. Avoid forcing trades in it.'} <a href="/settings#notifications">Reminders on your phone ›</a></p></div>` : '';
+  return `<section class="card tp tm-wide tm-wk"><div class="tp-h"><span class="tp-l">Next 7 days · ${esc((N.curs || []).join(', '))} · New York time</span></div>
+    <h2 class="tp-t">${red.length} red event${red.length > 1 ? 's' : ''}: <span class="wk-hl">${esc(names.slice(0, 2).join(' and '))}</span>${names.length > 2 ? ` +${names.length - 2}` : ''}</h2>
+    <div class="wk-g">${cols}</div>${tip}</section>`;
+}
+
 const panel = (cls, label, title, body, right = '') => `<section class="card tp ${cls}"><div class="tp-h"><span class="tp-l">${label}</span>${right}</div>${title ? `<h2 class="tp-t">${title}</h2>` : ''}${body}</section>`;
 
 function html(T, { news: N, money, cur, acctNote, market }) {
@@ -188,6 +218,7 @@ function html(T, { news: N, money, cur, acctNote, market }) {
   ${panel('tm-fc" id="tm-fcp', 'Mistake forecast', T.level === 'High' ? 'Today looks like your bad days' : T.level === 'Medium' ? 'Today needs some care' : 'Today looks like your good days',
     `<div class="tm-fcb">${gauge(T.score, T.level)}<div class="tm-fcr"><div class="tm-drvs">${drivers}</div>${fcScale(T)}</div></div>${recent(T)}`, `<span class="tp-r">${esc(acctNote)}</span>`)}
   ${panel('tm-rules" id="tm-rulesp', "Today's rules", 'From your own leaks', `<div class="tm-rl">${rules}</div>`, '<span class="tp-r" title="KATANA can enforce these after its next update">reminders</span>')}
+  ${weekAhead(N, T)}
   ${panel('tm-wide tm-news" id="tm-newsp', 'News catalysts', '', `<div id="tm-news"></div><script id="tm-ndata" type="application/json">${ndata}</script>`,
     `<div class="seg tm-days" id="tm-days"><button type="button" data-d="0" aria-pressed="true">Today</button><button type="button" data-d="1" aria-pressed="false">Tomorrow</button><button type="button" data-d="w" aria-pressed="false">This week</button></div>`)}
   ${panel('tm-ckp', 'Next trade check', '', `<div class="tm-ck" id="tm-ck"><noscript><p class="muted">Turn on JavaScript to use the trade check.</p></noscript></div>
@@ -199,7 +230,7 @@ function html(T, { news: N, money, cur, acctNote, market }) {
       <div><span>Kept your rules</span><b>${G.kept + G.broke ? Math.round((G.kept / (G.kept + G.broke)) * 100) : 0}%</b><small>${G.kept} of ${G.kept + G.broke} trades</small></div>
     </div>`, `<span class="tp-r" title="R where your trades have a stop, otherwise the trade's money against your average loss. Rules: no trade within 15 min of a loss${T.check.cap ? `, max ${T.check.cap} a day` : ''}, none in your red hours.">last ${G.days} days ⓘ</span>`)}
 </div>
-<script src="/terminal.js"></script>`;
+<link rel="stylesheet" href="/newsdesk.css"><script src="/terminal.js"></script>`;
 }
 
 // MT5 symbol -> TradingView symbol for the free live chart widget (broker suffixes like .sc, .m, -pro, # are dropped)
