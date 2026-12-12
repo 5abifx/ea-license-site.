@@ -21,7 +21,7 @@
   }
   // after an account switch: no loading screen, the page's own net P&L counts up from 0 (Journal and Desk)
   if (sw) { if (num && num.dataset.count != null && target) count(num, 900); return; }
-  if (!num || num.dataset.count == null || hero.classList.contains('ov-hero')) return;   // Desk: only after an account switch
+  if (!num || num.dataset.count == null || (hero.classList.contains('ov-hero') && !hero.classList.contains('jv-hero'))) return;   // Desk: only after an account switch (the Journal's hero is .ov-hero.jv-hero: it gets the loading screen)
   let seen = false;
   try { seen = sessionStorage.getItem('plx') === '1'; sessionStorage.setItem('plx', '1'); } catch (e) { seen = true; }
   if (seen || !target) { if (target) count(num, 850); return; }
