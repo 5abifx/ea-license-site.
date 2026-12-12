@@ -45,3 +45,8 @@
 .bm-tip .g b .pos { color: #3fe0b8; } .bm-tip .g b .neg { color: #ff7a7e; }
 /* chart card: clean, solid near-black (owner 2026-12-11) */
 .bm-card.bm-chart { background: #060608; border-color: rgba(255,255,255,.05); backdrop-filter: none; -webkit-backdrop-filter: none; }
+/* owner box: Send CME data bookmark */
+.bm-paste .bm-send { display: flex; align-items: center; gap: 8px; margin: 6px 0 10px; }
+.bm-paste .bm-send .btn { cursor: grab; }
+.bm-paste form.inline { display: inline-block; margin: 0 0 8px; }
+.bm-paste form.inline button { width: auto; }
