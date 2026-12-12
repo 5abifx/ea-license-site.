@@ -577,10 +577,7 @@ module.exports = function registerJournal(app, { db, page, flash, requireUser, i
     })();
     // recap: the week of the latest trade, the last session, recent trades
     const recent = latest ? desk.prepRows(db.prepare(`SELECT ${DESK_COLS} FROM journal_trades WHERE ${where} ORDER BY close_time DESC LIMIT 300`).all(...args).reverse()) : [];
-    const multi = !sel && liveAccts.length > 1;
-    const recentRows = latest ? db.prepare(`SELECT id, account_number, broker, symbol, side, lots, net, open_time, close_time, setup, still_open, entry, exit, sl, tp, digits FROM journal_trades WHERE ${where} ORDER BY close_time DESC LIMIT 6`).all(...args) : [];
-    const recentList = TR.grouped(recentRows, { ...rowOpts, today });
-    const recapHtml = deskView.recapHtml(desk.recap(recent), { money: (v) => money(v, cur), mask: (t) => (multi ? priv(esc(t.account_number), maskNum(t.account_number)) : esc(t.side)), list: recentList });
+    const recapHtml = deskView.recapHtml(desk.recap(recent), { money: (v) => money(v, cur) });
     // prop firm desk: accounts with rules
     const dk = deskCards(u, sel ? (sel.ended ? [] : [sel]) : sc.activeAccts, cur, (a) => `/journal/insights?tab=prop&account=${encodeURIComponent(a.account_number)}`);
     const deskHtml = !sc.activeAccts.length ? '' : dk.some((x) => x.has)
