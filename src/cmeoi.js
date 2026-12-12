@@ -80,7 +80,10 @@ async function refresh(db, { fetchFn = globalThis.fetch, days = 45, gap = 1500, 
         try {
           const r = await fetchFn(SETTLE(PRODUCTS[k].id, d), { signal: ctl.signal, headers: { 'user-agent': UA, accept: 'application/json, text/plain, */*', referer: 'https://www.cmegroup.com/markets/metals/precious/gold.settlements.html' } });
           if (!r.ok) throw new Error('HTTP ' + r.status);
-          const v = parseSettlements(await r.json());
+          const txt = await r.text(); let j;
+          try { j = JSON.parse(txt); } catch (e) { throw new Error('not JSON: ' + txt.replace(/\s+/g, ' ').slice(0, 120)); }
+          const v = parseSettlements(j);
+          if (!v) lastErr = `${k} ${d}: no rows (${Object.keys(j || {}).slice(0, 6).join(',')})`;
           if (v) { store(db, k, d, v); got++; lastOk = new Date().toISOString(); } else if (++miss > 12) break;   // holidays give no rows
         } catch (e) { lastErr = `${k} ${d}: ${e.message}`; if (/HTTP 4\d\d/.test(e.message)) { console.error('CME volume/OI blocked:', lastErr); return got; } }
         finally { clearTimeout(tm); }
@@ -212,7 +215,9 @@ function html(snaps, { admin = false } = {}) {
   </section><script src="/cmeoi.js"></script>`;
 }
 function pasteForm() {
-  return `<details class="cot-help bm-paste"><summary>Owner: add days by hand</summary>
+  const st = `<p class="small muted">Last CME load: ${lastOk ? esc(lastOk.slice(0, 16).replace('T', ' ')) + ' UTC' : 'never'}${lastErr ? ` · last error: <b>${esc(lastErr)}</b>` : ''}${busy ? ' · loading now' : ''}</p>
+    <form method="post" action="/journal/desk/cme-fetch" class="inline"><button class="small secondary">Load from CME now</button></form>`;
+  return `<details class="cot-help bm-paste" open><summary>Owner: CME status and add days by hand</summary>${st}
     <form method="post" action="/journal/desk/cme-paste"><p class="small muted">Only needed if CME stops answering the server. One day per line: date, total volume, open interest, then open high low settle if you have them. Example: <code>2026-12-08 113094 352525</code></p>
     <select name="prod">${Object.entries(PRODUCTS).map(([k, p]) => `<option value="${k}">${esc(p.name)}</option>`).join('')}</select>
     <textarea name="rows" rows="4" placeholder="2026-12-08 113094 352525"></textarea><button class="small">Save days</button></form></details>`;

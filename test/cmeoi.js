@@ -15,7 +15,8 @@ assert.strictEqual(cm.parseSettlements({ settlements: [] }), null);
 const days = cm.weekdays(10);   // refresh asks newest first
 let i = 0;
 const fetchFn = async () => { const k = i++; const both = k === 5;
-  return { ok: true, json: async () => ({ settlements: [{ month: 'FEB 27', open: '100', high: '105', low: both ? '90' : '95', settle: '102', volume: String(both ? 9000 : 5000 + k), openInterest: '1' }, { month: 'Total', volume: String(both ? 9000 : 5000 + k), openInterest: String(both ? 2000 : 1000 + k) }] }) }; };
+  const body = ({ settlements: [{ month: 'FEB 27', open: '100', high: '105', low: both ? '90' : '95', settle: '102', volume: String(both ? 9000 : 5000 + k), openInterest: '1' }, { month: 'Total', volume: String(both ? 9000 : 5000 + k), openInterest: String(both ? 2000 : 1000 + k) }] });
+  return { ok: true, text: async () => JSON.stringify(body) }; };
 (async () => {
   const n = await cm.refresh(db, { fetchFn, days: 10, gap: 0, keys: ['GC'] });
   assert.strictEqual(n, 10);
