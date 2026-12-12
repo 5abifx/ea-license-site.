@@ -1127,7 +1127,7 @@ module.exports = function registerJournal(app, { db, page, flash, requireUser, i
   app.post('/journal/desk/cme-fetch', requireUser, async (req, res) => {
     if (!req.user.is_admin) return res.status(403).send('Owner only');
     let n = 0;
-    try { n = await Promise.race([cmeoi.refresh(db, { days: 10, gap: 800 }), new Promise((r) => setTimeout(() => r(-1), 60000))]); } catch (e) { /* shown in status */ }
+    try { n = await Promise.race([cmeoi.refresh(db, { gap: 800 }), new Promise((r) => setTimeout(() => r(-1), 60000))]); } catch (e) { /* shown in status */ }
     const st = cmeoi.status();
     flash(req, n > 0 ? 'ok' : 'error', n > 0 ? `Loaded ${n} day(s) from CME.` : n < 0 ? 'Still loading in the background, check again in a minute.' : `CME gave no data. ${st.lastErr || ''}`);
     res.redirect('/journal/desk#bigmoney');

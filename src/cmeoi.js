@@ -65,29 +65,66 @@ function store(db, prod, d, v, src = 'cme') {
     .run(prod, d, v.o ?? null, v.h ?? null, v.l ?? null, v.c ?? null, v.vol, v.oi, v.final ? 1 : 0, src);
 }
 
+// volume / open interest only (keeps any candle already stored)
+function storeVO(db, prod, d, vol, oi) {
+  db.prepare(`INSERT INTO cme_days (prod, d, vol, oi, final, src) VALUES (?, ?, ?, ?, 1, 'cme')
+    ON CONFLICT(prod, d) DO UPDATE SET vol = excluded.vol, oi = excluded.oi, final = 1, src = 'cme'`).run(prod, d, vol, oi);
+}
+// candle only, on a day that already has volume / open interest
+function storeOHLC(db, prod, d, o, h, l, c) {
+  db.prepare('UPDATE cme_days SET o = ?, h = ?, l = ?, c = ? WHERE prod = ? AND d = ?').run(o, h, l, c, prod, d);
+}
+
 let busy = false, lastErr = '', lastOk = '';
-// fills the last `days` weekdays that are missing or not final yet; one request at a time, spaced out
-async function refresh(db, { fetchFn = globalThis.fetch, days = 45, gap = 1500, keys = KEYS() } = {}) {
+const YAHOO = { GC: 'GC=F', SI: 'SI=F', NQ: 'NQ=F', ES: 'ES=F', CL: 'CL=F', BTC: 'BTC=F' };
+// Checked in a real browser on 2026-12-12: the Volume page's own call /CmeWS/mvc/Volume/LastTotals/{id} gives the last
+// 30 trade days of futures volume + open interest (futureVolume, futureOi). The Settlements page only keeps the last
+// 5 trade dates, and its "Total" open interest is the day BEFORE, so it is used for candles only. Older candles come
+// from Yahoo's daily futures chart (GC=F...).
+async function refresh(db, { fetchFn = globalThis.fetch, gap = 1500, keys = KEYS() } = {}) {
   if (busy) return 0; busy = true;
   let got = 0;
+  const get = async (url, ref, json = true) => {
+    const ctl = new AbortController(); const tm = setTimeout(() => ctl.abort(), 20000);
+    try {
+      const r = await fetchFn(url, { signal: ctl.signal, headers: { 'user-agent': UA, accept: 'application/json, text/plain, */*', 'accept-language': 'en-US,en;q=0.9', ...(ref ? { referer: ref } : {}) } });
+      if (!r.ok) throw new Error(url.split('/')[2] + ' HTTP ' + r.status);
+      const txt = await r.text();
+      try { return JSON.parse(txt); } catch (e) { throw new Error(url.split('/')[2] + ' sent a page, not data: ' + txt.replace(/\s+/g, ' ').slice(0, 100)); }
+    } finally { clearTimeout(tm); if (gap) await new Promise((res) => setTimeout(res, gap)); }
+  };
   try {
     for (const k of keys) {
-      const have = new Map(db.prepare('SELECT d, final FROM cme_days WHERE prod = ?').all(k).map((r) => [r.d, r.final]));
-      const todo = weekdays(days).filter((d, i) => !have.has(d) || (!have.get(d) && i < 5));
-      let miss = 0;
-      for (const d of todo) {
-        const ctl = new AbortController(); const tm = setTimeout(() => ctl.abort(), 20000);
+      const id = PRODUCTS[k].id, ref = 'https://www.cmegroup.com/markets/metals/precious/gold.volume.html';
+      // 1) volume + open interest, last 30 trade days
+      try {
+        const j = await get(`https://www.cmegroup.com/CmeWS/mvc/Volume/LastTotals/${id}`, ref);
+        const rows = (j && Array.isArray(j.vdate) ? j.vdate : []).map((x) => ({ d: String(x.formattedDate || ''), vol: num(x.futureVolume), oi: num(x.futureOi) }))
+          .filter((x) => /^\d{8}$/.test(x.d) && x.vol && x.oi);
+        db.transaction(() => rows.forEach((x) => storeVO(db, k, `${x.d.slice(0, 4)}-${x.d.slice(4, 6)}-${x.d.slice(6, 8)}`, Math.round(x.vol), Math.round(x.oi))))();
+        if (rows.length) { got += rows.length; lastOk = new Date().toISOString(); } else lastErr = `${k}: CME volume list was empty`;
+      } catch (e) { lastErr = `${k} volume: ${e.message}`; console.error('CME volume/OI:', lastErr); continue; }
+      // 2) candles for the last 5 trade dates from CME's settlements
+      const noC = new Set(db.prepare('SELECT d FROM cme_days WHERE prod = ? AND c IS NULL').all(k).map((r) => r.d));
+      try {
+        const td = await get(`https://www.cmegroup.com/CmeWS/mvc/Settlements/Futures/TradeDate/${id}`, ref);
+        for (const [mdy] of (Array.isArray(td) ? td : [])) {
+          const m = String(mdy).match(/^(\d{2})\/(\d{2})\/(\d{4})$/); if (!m) continue;
+          const d = `${m[3]}-${m[1]}-${m[2]}`; if (!noC.has(d)) continue;
+          const v = parseSettlements(await get(SETTLE(id, d), ref));
+          if (v && v.h !== null) { storeOHLC(db, k, d, v.o, v.h, v.l, v.c); noC.delete(d); }
+        }
+      } catch (e) { lastErr = `${k} candles: ${e.message}`; }
+      // 3) any older candle still missing: Yahoo daily futures chart
+      if (noC.size && YAHOO[k]) {
         try {
-          const r = await fetchFn(SETTLE(PRODUCTS[k].id, d), { signal: ctl.signal, headers: { 'user-agent': UA, accept: 'application/json, text/plain, */*', referer: 'https://www.cmegroup.com/markets/metals/precious/gold.settlements.html' } });
-          if (!r.ok) throw new Error('HTTP ' + r.status);
-          const txt = await r.text(); let j;
-          try { j = JSON.parse(txt); } catch (e) { throw new Error('not JSON: ' + txt.replace(/\s+/g, ' ').slice(0, 120)); }
-          const v = parseSettlements(j);
-          if (!v) lastErr = `${k} ${d}: no rows (${Object.keys(j || {}).slice(0, 6).join(',')})`;
-          if (v) { store(db, k, d, v); got++; lastOk = new Date().toISOString(); } else if (++miss > 12) break;   // holidays give no rows
-        } catch (e) { lastErr = `${k} ${d}: ${e.message}`; if (/HTTP 4\d\d/.test(e.message)) { console.error('CME volume/OI blocked:', lastErr); return got; } }
-        finally { clearTimeout(tm); }
-        if (gap) await new Promise((res) => setTimeout(res, gap));
+          const y = await get(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(YAHOO[k])}?interval=1d&range=3mo`);
+          const R = y && y.chart && y.chart.result && y.chart.result[0], q = R && R.indicators && R.indicators.quote && R.indicators.quote[0];
+          (R && R.timestamp || []).forEach((t, i) => {
+            const d = new Date((t + (R.meta && R.meta.gmtoffset || 0)) * 1000).toISOString().slice(0, 10);
+            if (noC.has(d) && q.high[i] != null) storeOHLC(db, k, d, q.open[i], q.high[i], q.low[i], q.close[i]);
+          });
+        } catch (e) { lastErr = `${k} older candles: ${e.message}`; }
       }
     }
     db.prepare("DELETE FROM cme_days WHERE d < date('now', '-400 days')").run();

@@ -11,18 +11,24 @@ const v = cm.parseSettlements({ settlementType: 'Final', settlements: [
 assert.deepStrictEqual([v.o, v.h, v.l, v.c, v.vol, v.oi], [3801, 3810.5, 3788, 3795.5, 113094, 352525]);
 assert.strictEqual(cm.parseSettlements({ settlements: [] }), null);
 
-// fake CME: 10 weekdays, OI and volume both up on the 6th
-const days = cm.weekdays(10);   // refresh asks newest first
-let i = 0;
-const fetchFn = async () => { const k = i++; const both = k === 5;
-  const body = ({ settlements: [{ month: 'FEB 27', open: '100', high: '105', low: both ? '90' : '95', settle: '102', volume: String(both ? 9000 : 5000 + k), openInterest: '1' }, { month: 'Total', volume: String(both ? 9000 : 5000 + k), openInterest: String(both ? 2000 : 1000 + k) }] });
-  return { ok: true, text: async () => JSON.stringify(body) }; };
+// fake CME: 10 trade days of volume + OI (both up on the 4th oldest), candles for the last 5 from settlements, older from Yahoo
+const days = cm.weekdays(10).reverse();   // oldest first
+const ymd = (d) => d.replace(/-/g, ''), mdy = (d) => `${d.slice(5, 7)}/${d.slice(8, 10)}/${d.slice(0, 4)}`;
+const fetchFn = async (url) => {
+  let body;
+  if (url.includes('/Volume/LastTotals/')) body = { vdate: days.map((d, k) => ({ formattedDate: ymd(d), futureVolume: String(k === 3 ? 9000 : 5000 + k), futureOi: String(k === 3 ? 2000 : 1000 + k) })) };
+  else if (url.includes('/Settlements/Futures/TradeDate/')) body = days.slice(-5).reverse().map((d) => [mdy(d), 'Final']);
+  else if (url.includes('/Settlements/Futures/Settlements/')) body = { settlements: [{ month: 'FEB 27', open: '100', high: '105', low: '95', settle: '102', volume: '5000', openInterest: '1' }, { month: 'Total', volume: '5000', openInterest: '1' }] };
+  else if (url.includes('yahoo')) { const ts = days.map((d) => Date.parse(d + 'T05:00:00Z') / 1000); body = { chart: { result: [{ meta: { gmtoffset: -18000 }, timestamp: ts, indicators: { quote: [{ open: ts.map(() => 100), high: ts.map(() => 105), low: days.map((d, k) => (k === 3 ? 90 : 95)), close: ts.map(() => 102) }] } }] } }; }
+  return { ok: true, text: async () => JSON.stringify(body) };
+};
 (async () => {
-  const n = await cm.refresh(db, { fetchFn, days: 10, gap: 0, keys: ['GC'] });
+  const n = await cm.refresh(db, { fetchFn, gap: 0, keys: ['GC'] });
   assert.strictEqual(n, 10);
+  assert.strictEqual(db.prepare("SELECT COUNT(*) n FROM cme_days WHERE prod='GC' AND c IS NOT NULL").get().n, 10, 'every day has a candle');
   const S = cm.snapshot(db, 'GC');
-  assert.ok(S.both.some((b) => b.d === days[5] && b.l === 90), 'both-up day found');
-  assert.strictEqual(S.both.find((b) => b.d === days[5]).held, true, 'its low held (later lows 95)');
+  assert.ok(S.both.some((b) => b.d === days[3] && b.l === 90), 'both-up day found');
+  assert.strictEqual(S.both.find((b) => b.d === days[3]).held, true, 'its low held (later lows 95)');
   assert.strictEqual(cm.readDay(true, true).t, 'New buyers coming in');
   assert.ok(cm.html([S]).includes('Where big money stepped in'));
   assert.ok(cm.widget(S).bars.length > 0);
