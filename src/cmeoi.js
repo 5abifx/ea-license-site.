@@ -5,6 +5,9 @@
 // open/high/low/settle of each contract month plus the day's total volume and open interest. Refreshed every 2 hours
 // into cme_days; CME posts final numbers about 7 AM Chicago the next morning, so the newest day may update once.
 // If CME ever blocks the server, an admin can paste days by hand on the Desk (POST /journal/desk/cme-paste).
+// 2026-12-12: CME DOES block the Render server (HTTP 403, every market). So the owner sends the data from their own
+// browser: a bookmark ("Send CME data") run on cmegroup.com reads the same CME data calls there and posts a compact
+// copy to /api/cme-push with the owner's private key. Older candles come from Yahoo / Stooq daily futures charts.
 const { esc } = require('./views');
 
 // CME product ids (the number in cmegroup.com's own data calls) and the broker symbols that map to each
@@ -29,6 +32,7 @@ function init(db) {
     final INTEGER NOT NULL DEFAULT 0,         -- 1 once CME marks the day final
     src TEXT NOT NULL DEFAULT 'cme',
     PRIMARY KEY (prod, d))`);
+  db.exec('CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)'); // owner push key lives here
 }
 
 // ---------- reading CME's JSON ----------
@@ -75,13 +79,13 @@ function storeOHLC(db, prod, d, o, h, l, c) {
   db.prepare('UPDATE cme_days SET o = ?, h = ?, l = ?, c = ? WHERE prod = ? AND d = ?').run(o, h, l, c, prod, d);
 }
 
-let busy = false, lastErr = '', lastOk = '';
+let busy = false, lastErr = '', lastOk = '', blocked = false;
 const YAHOO = { GC: 'GC=F', SI: 'SI=F', NQ: 'NQ=F', ES: 'ES=F', CL: 'CL=F', BTC: 'BTC=F' };
 // Checked in a real browser on 2026-12-12: the Volume page's own call /CmeWS/mvc/Volume/LastTotals/{id} gives the last
 // 30 trade days of futures volume + open interest (futureVolume, futureOi). The Settlements page only keeps the last
 // 5 trade dates, and its "Total" open interest is the day BEFORE, so it is used for candles only. Older candles come
 // from Yahoo's daily futures chart (GC=F...).
-async function refresh(db, { fetchFn = globalThis.fetch, gap = 1500, keys = KEYS() } = {}) {
+async function refresh(db, { fetchFn = globalThis.fetch, gap = 1500, keys = KEYS(), cme = !blocked } = {}) {
   if (busy) return 0; busy = true;
   let got = 0;
   const get = async (url, ref, json = true) => {
@@ -90,12 +94,14 @@ async function refresh(db, { fetchFn = globalThis.fetch, gap = 1500, keys = KEYS
       const r = await fetchFn(url, { signal: ctl.signal, headers: { 'user-agent': UA, accept: 'application/json, text/plain, */*', 'accept-language': 'en-US,en;q=0.9', ...(ref ? { referer: ref } : {}) } });
       if (!r.ok) throw new Error(url.split('/')[2] + ' HTTP ' + r.status);
       const txt = await r.text();
+      if (!json) return txt;
       try { return JSON.parse(txt); } catch (e) { throw new Error(url.split('/')[2] + ' sent a page, not data: ' + txt.replace(/\s+/g, ' ').slice(0, 100)); }
     } finally { clearTimeout(tm); if (gap) await new Promise((res) => setTimeout(res, gap)); }
   };
   try {
     for (const k of keys) {
       const id = PRODUCTS[k].id, ref = 'https://www.cmegroup.com/markets/metals/precious/gold.volume.html';
+      if (!cme) { got += await olderCandles(db, k, get); continue; }
       // 1) volume + open interest, last 30 trade days
       try {
         const j = await get(`https://www.cmegroup.com/CmeWS/mvc/Volume/LastTotals/${id}`, ref);
@@ -103,7 +109,11 @@ async function refresh(db, { fetchFn = globalThis.fetch, gap = 1500, keys = KEYS
           .filter((x) => /^\d{8}$/.test(x.d) && x.vol && x.oi);
         db.transaction(() => rows.forEach((x) => storeVO(db, k, `${x.d.slice(0, 4)}-${x.d.slice(4, 6)}-${x.d.slice(6, 8)}`, Math.round(x.vol), Math.round(x.oi))))();
         if (rows.length) { got += rows.length; lastOk = new Date().toISOString(); } else lastErr = `${k}: CME volume list was empty`;
-      } catch (e) { lastErr = `${k} volume: ${e.message}`; console.error('CME volume/OI:', lastErr); continue; }
+      } catch (e) {
+        lastErr = `${k} volume: ${e.message}`; console.error('CME volume/OI:', lastErr);
+        if (/HTTP 403/.test(e.message)) { blocked = true; cme = false; } // CME blocks this server: stop asking, the owner's bookmark sends it
+        got += await olderCandles(db, k, get); continue;
+      }
       // 2) candles for the last 5 trade dates from CME's settlements
       const noC = new Set(db.prepare('SELECT d FROM cme_days WHERE prod = ? AND c IS NULL').all(k).map((r) => r.d));
       try {
@@ -115,22 +125,86 @@ async function refresh(db, { fetchFn = globalThis.fetch, gap = 1500, keys = KEYS
           if (v && v.h !== null) { storeOHLC(db, k, d, v.o, v.h, v.l, v.c); noC.delete(d); }
         }
       } catch (e) { lastErr = `${k} candles: ${e.message}`; }
-      // 3) any older candle still missing: Yahoo daily futures chart
-      if (noC.size && YAHOO[k]) {
-        try {
-          const y = await get(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(YAHOO[k])}?interval=1d&range=3mo`);
-          const R = y && y.chart && y.chart.result && y.chart.result[0], q = R && R.indicators && R.indicators.quote && R.indicators.quote[0];
-          (R && R.timestamp || []).forEach((t, i) => {
-            const d = new Date((t + (R.meta && R.meta.gmtoffset || 0)) * 1000).toISOString().slice(0, 10);
-            if (noC.has(d) && q.high[i] != null) storeOHLC(db, k, d, q.open[i], q.high[i], q.low[i], q.close[i]);
-          });
-        } catch (e) { lastErr = `${k} older candles: ${e.message}`; }
-      }
+      await olderCandles(db, k, get);
     }
     db.prepare("DELETE FROM cme_days WHERE d < date('now', '-400 days')").run();
   } finally { busy = false; }
   return got;
 }
+// candles still missing on days that have volume / open interest: Yahoo daily futures chart, then Stooq
+const STOOQ = { GC: 'gc.f', SI: 'si.f', NQ: 'nq.f', ES: 'es.f', CL: 'cl.f' };
+async function olderCandles(db, k, get) {
+  const noC = new Set(db.prepare('SELECT d FROM cme_days WHERE prod = ? AND c IS NULL').all(k).map((r) => r.d));
+  if (!noC.size) return 0;
+  let n = 0;
+  const put = (d, o, h, l, c) => { if (noC.has(d) && h != null && l != null) { storeOHLC(db, k, d, o, h, l, c); noC.delete(d); n++; } };
+  if (YAHOO[k]) {
+    try {
+      const y = await get(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(YAHOO[k])}?interval=1d&range=3mo`);
+      const R = y && y.chart && y.chart.result && y.chart.result[0], q = R && R.indicators && R.indicators.quote && R.indicators.quote[0];
+      (R && R.timestamp || []).forEach((t, i) => put(new Date((t + (R.meta && R.meta.gmtoffset || 0)) * 1000).toISOString().slice(0, 10), q.open[i], q.high[i], q.low[i], q.close[i]));
+    } catch (e) { lastErr = `${k} older candles (Yahoo): ${e.message}`; }
+  }
+  if (noC.size && STOOQ[k]) {
+    try {
+      const csv = await get(`https://stooq.com/q/d/l/?s=${STOOQ[k]}&i=d`, null, false);
+      String(csv || '').split(/\r?\n/).forEach((line) => { const c = line.split(','); if (/^\d{4}-\d{2}-\d{2}$/.test(c[0])) put(c[0], num(c[1]), num(c[2]), num(c[3]), num(c[4])); });
+    } catch (e) { lastErr = `${k} older candles (Stooq): ${e.message}`; }
+  }
+  return n;
+}
+
+// ---------- the owner's browser sends CME data (bookmark run on cmegroup.com) ----------
+const crypto = require('crypto');
+function pushKey(db) {
+  const g = db.prepare("SELECT value FROM settings WHERE key = 'cme_push_key'").get();
+  if (g) return g.value;
+  const k = crypto.randomBytes(18).toString('base64url');
+  db.prepare("INSERT INTO settings (key, value) VALUES ('cme_push_key', ?)").run(k);
+  return k;
+}
+function keyOk(db, k) {
+  const g = db.prepare("SELECT value FROM settings WHERE key = 'cme_push_key'").get();
+  const a = Buffer.from(String(k || '')), b = Buffer.from(g ? g.value : '');
+  return !!g && a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+let lastPush = '';
+// data = { GC: { v: [[YYYYMMDD, volume, oi], ...], c: { 'MM/DD/YYYY': [open, high, low, settle] } }, ... }
+function takePush(db, data) {
+  let n = 0;
+  db.transaction(() => {
+    Object.entries(data && typeof data === 'object' ? data : {}).forEach(([k, x]) => {
+      if (!PRODUCTS[k] || !x) return;
+      (Array.isArray(x.v) ? x.v : []).slice(0, 60).forEach((r) => {
+        const d = String(r && r[0] || ''), vol = num(r[1]), oi = num(r[2]);
+        if (/^\d{8}$/.test(d) && vol && oi) { storeVO(db, k, `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6, 8)}`, Math.round(vol), Math.round(oi)); n++; }
+      });
+      Object.entries(x.c && typeof x.c === 'object' ? x.c : {}).slice(0, 10).forEach(([mdy, r]) => {
+        const m = String(mdy).match(/^(\d{2})\/(\d{2})\/(\d{4})$/); if (!m || !Array.isArray(r)) return;
+        const [o, h, l, c] = r.map(num); if (h !== null && l !== null) storeOHLC(db, k, `${m[3]}-${m[1]}-${m[2]}`, o ?? c, h, l, c);
+      });
+    });
+  })();
+  if (n) { lastPush = lastOk = new Date().toISOString(); lastErr = ''; db.prepare("INSERT INTO settings (key, value) VALUES ('cme_push_at', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(lastPush); }
+  return n;
+}
+// the bookmark itself: runs on cmegroup.com in the owner's own browser, reads CME's data calls there, then posts a
+// compact copy to this site (same tab; the clipboard gets a copy too, for the paste box if the post is refused)
+function bookmarklet(origin, key) {
+  const ids = JSON.stringify(Object.fromEntries(Object.entries(PRODUCTS).map(([k, p]) => [k, p.id])));
+  const js = `(async()=>{if(!/(^|\\.)cmegroup\\.com$/.test(location.hostname)){alert('Open cmegroup.com first, then click this bookmark.');return}
+const P=${ids},o={},n=s=>Number(String(s||'').replace(/[^0-9.]/g,''))||0,g=u=>fetch(u,{credentials:'include'}).then(r=>r.ok?r.json():null).catch(()=>null);
+document.title='Sending CME data...';
+for(const k in P){const id=P[k],v=await g('/CmeWS/mvc/Volume/LastTotals/'+id),td=await g('/CmeWS/mvc/Settlements/Futures/TradeDate/'+id)||[],c={};
+for(const t of td.slice(0,5)){const j=await g('/CmeWS/mvc/Settlements/Futures/Settlements/'+id+'/FUT?strategy=DEFAULT&tradeDate='+encodeURIComponent(t[0])+'&pageSize=500');
+const a=(j&&j.settlements||[]).filter(r=>!/total/i.test(r.month)).sort((x,y)=>n(y.volume)-n(x.volume))[0];if(a)c[t[0]]=[a.open,a.high,a.low,a.settle]}
+o[k]={v:(v&&v.vdate||[]).map(x=>[x.formattedDate,x.futureVolume,x.futureOi]),c}}
+const d=JSON.stringify(o);try{await navigator.clipboard.writeText(d)}catch(e){}
+const f=document.createElement('form');f.method='post';f.action='${origin}/api/cme-push';
+[['key','${key}'],['data',d]].forEach(([a,b])=>{const i=document.createElement('input');i.type='hidden';i.name=a;i.value=b;f.appendChild(i)});document.body.appendChild(f);f.submit()})()`;
+  return 'javascript:' + encodeURIComponent(js.replace(/\n/g, ''));
+}
+
 function schedule(db) {
   if (process.env.CME_OI_OFF === '1' || process.env.NODE_ENV === 'test') return;
   const run = () => refresh(db).catch((e) => console.error('CME volume/OI refresh failed:', e.message));
@@ -140,6 +214,7 @@ function schedule(db) {
 
 // admin fallback: lines "2026-12-08 113094 352525" (optionally o h l c after), tabs/commas fine
 function paste(db, prod, text) {
+  if (/^\s*\{/.test(String(text || ''))) { try { return takePush(db, JSON.parse(text)); } catch (e) { return 0; } }
   if (!PRODUCTS[prod]) return 0;
   let n = 0;
   String(text || '').split(/\r?\n/).forEach((line) => {
@@ -236,26 +311,29 @@ function panel(S) {
     </div>
   </div></div>`;
 }
-function html(snaps, { admin = false } = {}) {
+function html(snaps, { admin = false, bm = '' } = {}) {
   const list = (snaps || []).filter(Boolean);
   const head = `<link rel="stylesheet" href="/cmeoi.css"><section class="cot bm" id="bigmoney"><h2 class="c2-t">Where big money stepped in${INFO('About this panel', `<b>Volume and open interest</b>
       <span>Each day after the close, CME publishes how many futures traded (<em>volume</em>) and how many positions are still open (<em>open interest</em>).</span>
       <span>When <em>both rise together</em>, new money committed that day, so that day's low or high often holds as the low or high of the week.</span>
       <span>Final numbers arrive the next morning, about 7 AM Chicago. Students only.</span>`)}<span class="bm-tag">Students</span></h2>`;
   if (!list.length) {
-    return `${head}<p class="cot-wait">CME volume and open interest load in the background. Check back in a few minutes.</p>${admin ? pasteForm(true) : ''}</section>`;
+    return `${head}<p class="cot-wait">CME volume and open interest load in the background. Check back in a few minutes.</p>${admin ? pasteForm(true, bm) : ''}</section>`;
   }
   return `${head}
     ${list.length > 1 ? `<div class="bm-chips" role="tablist">${list.map((S, i) => `<button type="button" role="tab" data-prod="${esc(S.prod)}" aria-selected="${i ? 'false' : 'true'}"${i ? '' : ' class="on"'}>${esc(S.name)}</button>`).join('')}</div>` : ''}
     ${list.map((S, i) => (i ? panel(S).replace('<div class="bm-p"', '<div class="bm-p" hidden') : panel(S))).join('')}
-    ${admin ? pasteForm() : ''}
+    ${admin ? pasteForm(false, bm) : ''}
   </section><script src="/cmeoi.js"></script>`;
 }
-function pasteForm(open = false) {
-  const st = `<p class="small muted">Last CME load: ${lastOk ? esc(lastOk.slice(0, 16).replace('T', ' ')) + ' UTC' : 'never'}${lastErr ? ` · last error: <b>${esc(lastErr)}</b>` : ''}${busy ? ' · loading now' : ''}</p>
-    <form method="post" action="/journal/desk/cme-fetch" class="inline"><button class="small secondary">Load from CME now</button></form>`;
-  return `<details class="cot-help bm-paste"${open ? ' open' : ''}><summary>Owner: CME status and add days by hand</summary>${st}
-    <form method="post" action="/journal/desk/cme-paste"><p class="small muted">Only needed if CME stops answering the server. One day per line: date, total volume, open interest, then open high low settle if you have them. Example: <code>2026-12-08 113094 352525</code></p>
+function pasteForm(open = false, bm = '') {
+  const t = (x) => (x ? esc(x.slice(0, 16).replace('T', ' ')) + ' UTC' : 'never');
+  const st = `<p class="small muted">Last data: ${t(lastOk)}${lastPush ? ` · last sent from your browser: ${t(lastPush)}` : ''}${lastErr ? ` · last error: <b>${esc(lastErr)}</b>` : ''}${busy ? ' · loading now' : ''}</p>`;
+  const send = bm ? `<div class="bm-send"><a class="btn small" href="${esc(bm)}" onclick="event.preventDefault();alert('Drag this button to your bookmarks bar. Then open cmegroup.com and click the bookmark once a day.')">Send CME data</a>
+    <span class="pz-info" tabindex="0" aria-label="How it works">ⓘ<span class="pz-tip c2-tip">CME blocks the website's server, but not your browser. Drag the button to your bookmarks bar. Once a day (after about 8 AM Chicago, when CME posts the final numbers) open any cmegroup.com page and click the bookmark. It reads gold, silver, Nasdaq, S&amp;P, oil and Bitcoin volume and open interest there and sends them here. Keep the bookmark private: it holds your owner key.</span></span></div>` : '';
+  return `<details class="cot-help bm-paste"${open ? ' open' : ''}><summary>Owner: send CME data</summary>${st}${send}
+    <form method="post" action="/journal/desk/cme-fetch" class="inline"><button class="small secondary">Try loading from CME on the server</button></form>
+    <form method="post" action="/journal/desk/cme-paste"><p class="small muted">Or paste: what the bookmark copied, or one day per line (date, total volume, open interest, then open high low settle if you have them). Example: <code>2026-12-08 113094 352525</code></p>
     <select name="prod">${Object.entries(PRODUCTS).map(([k, p]) => `<option value="${k}">${esc(p.name)}</option>`).join('')}</select>
     <textarea name="rows" rows="4" placeholder="2026-12-08 113094 352525"></textarea><button class="small">Save days</button></form></details>`;
 }
@@ -268,4 +346,4 @@ function widget(S) {
     lastBoth: S.lastBoth ? { d: day(S.lastBoth.d), l: S.lastBoth.l, held: S.lastBoth.held !== false } : null };
 }
 
-module.exports = { PRODUCTS, init, refresh, schedule, store, paste, parseSettlements, weekdays, series, snapshot, marketsFor, readDay, html, widget, status: () => ({ lastOk, lastErr }) };
+module.exports = { PRODUCTS, init, refresh, pushKey, keyOk, takePush, bookmarklet, loadPushTime: (db) => { const g = db.prepare("SELECT value FROM settings WHERE key = 'cme_push_at'").get(); if (g && !lastPush) { lastPush = g.value; if (!lastOk) lastOk = g.value; } }, schedule, store, paste, parseSettlements, weekdays, series, snapshot, marketsFor, readDay, html, widget, status: () => ({ lastOk, lastErr }) };
