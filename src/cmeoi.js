@@ -189,8 +189,8 @@ function takePush(db, data) {
   if (n) { lastPush = lastOk = new Date().toISOString(); lastErr = ''; db.prepare("INSERT INTO settings (key, value) VALUES ('cme_push_at', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(lastPush); }
   return n;
 }
-// the bookmark itself: runs on cmegroup.com in the owner's own browser, reads CME's data calls there, then opens the
-// Desk with the data in the address #hash (never sent to any server); public/cmeoi.js saves it with the owner's own
+// the bookmark itself: runs on cmegroup.com in the owner's own browser, reads CME's data calls there, then opens
+// Owner > CME data (/admin/cme) with the data in the address #hash (never sent to any server); public/cmeoi.js saves it with the owner's own
 // login. 2026-12-12: the first version posted a form across sites and the owner saw "blocked". Clipboard gets a copy too.
 function bookmarklet(origin, key) {
   const ids = JSON.stringify(Object.fromEntries(Object.entries(PRODUCTS).map(([k, p]) => [k, p.id])));
@@ -202,7 +202,7 @@ for(const t of td.slice(0,5)){const j=await g('/CmeWS/mvc/Settlements/Futures/Se
 const a=(j&&j.settlements||[]).filter(r=>!/total/i.test(r.month)).sort((x,y)=>n(y.volume)-n(x.volume))[0];if(a)c[t[0]]=[a.open,a.high,a.low,a.settle]}
 o[k]={v:(v&&v.vdate||[]).map(x=>[x.formattedDate,x.futureVolume,x.futureOi]),c}}
 const d=JSON.stringify(o);try{await navigator.clipboard.writeText(d)}catch(e){}
-location.href='${origin}/journal/desk#cmedata='+encodeURIComponent(d)})()`;
+location.href='${origin}/admin/cme#cmedata='+encodeURIComponent(d)})()`;
   return 'javascript:' + encodeURIComponent(js.replace(/\n/g, ''));
 }
 
@@ -319,24 +319,37 @@ function html(snaps, { admin = false, bm = '' } = {}) {
       <span>When <em>both rise together</em>, new money committed that day, so that day's low or high often holds as the low or high of the week.</span>
       <span>Final numbers arrive the next morning, about 7 AM Chicago. Students only.</span>`)}<span class="bm-tag">Students</span></h2>`;
   if (!list.length) {
-    return `${head}<p class="cot-wait">CME volume and open interest load in the background. Check back in a few minutes.</p>${admin ? pasteForm(true, bm) : ''}</section>${admin ? '<script src="/cmeoi.js"></script>' : ''}`;
+    return `${head}<p class="cot-wait">CME volume and open interest load in the background. Check back in a few minutes.</p></section>`;
   }
   return `${head}
     ${list.length > 1 ? `<div class="bm-chips" role="tablist">${list.map((S, i) => `<button type="button" role="tab" data-prod="${esc(S.prod)}" aria-selected="${i ? 'false' : 'true'}"${i ? '' : ' class="on"'}>${esc(S.name)}</button>`).join('')}</div>` : ''}
     ${list.map((S, i) => (i ? panel(S).replace('<div class="bm-p"', '<div class="bm-p" hidden') : panel(S))).join('')}
-    ${admin ? pasteForm(false, bm) : ''}
   </section><script src="/cmeoi.js"></script>`;
 }
-function pasteForm(open = false, bm = '') {
+// Owner > CME data page (/admin/cme): what is stored per market + the Send CME data bookmark + paste box.
+// Kept off the Desk (owner records product videos there).
+function ownerPage(db, bm) {
+  const rows = db.prepare('SELECT prod, COUNT(*) n, MAX(d) last, SUM(c IS NOT NULL) wc FROM cme_days GROUP BY prod').all();
+  const by = Object.fromEntries(rows.map((r) => [r.prod, r]));
+  return `<h1>CME data</h1>
+    <section class="card"><h2>Where big money stepped in</h2>
+      <p class="muted">CME volume and open interest for the students' Desk panel. CME blocks the website's server, so your browser sends it: click the bookmark on cmegroup.com once a day.</p>
+      <table class="bm-own"><thead><tr><th>Market</th><th>Days</th><th>With candles</th><th>Newest day</th></tr></thead><tbody>
+      ${Object.entries(PRODUCTS).map(([k, p]) => { const r = by[k]; return `<tr><td>${esc(p.name)}</td><td>${r ? r.n : 0}</td><td>${r ? r.wc : 0}</td><td>${r ? esc(day(r.last)) : '–'}</td></tr>`; }).join('')}
+      </tbody></table>
+      ${pasteForm(true, bm, false)}
+    </section><link rel="stylesheet" href="/cmeoi.css"><script src="/cmeoi.js"></script>`;
+}
+function pasteForm(open = false, bm = '', wrap = true) {
   const t = (x) => (x ? esc(x.slice(0, 16).replace('T', ' ')) + ' UTC' : 'never');
   const st = `<p class="small muted">Last data: ${t(lastOk)}${lastPush ? ` · last sent from your browser: ${t(lastPush)}` : ''}${lastErr ? ` · last error: <b>${esc(lastErr)}</b>` : ''}${busy ? ' · loading now' : ''}</p>`;
   const send = bm ? `<div class="bm-send"><a class="btn small" href="${esc(bm)}" onclick="event.preventDefault();alert('Drag this button to your bookmarks bar. Then open cmegroup.com and click the bookmark once a day.')">Send CME data</a>
-    <span class="pz-info" tabindex="0" aria-label="How it works">ⓘ<span class="pz-tip c2-tip">CME blocks the website's server, but not your browser. Drag the button to your bookmarks bar. Once a day (after about 8 AM Chicago, when CME posts the final numbers) open any cmegroup.com page and click the bookmark. It reads gold, silver, Nasdaq, S&amp;P, oil and Bitcoin volume and open interest there, then opens this Desk and saves them. You need to be signed in here.</span></span></div>` : '';
-  return `<details class="cot-help bm-paste"${open ? ' open' : ''}><summary>Owner: send CME data</summary>${st}${send}
+    <span class="pz-info" tabindex="0" aria-label="How it works">ⓘ<span class="pz-tip c2-tip">CME blocks the website's server, but not your browser. Drag the button to your bookmarks bar. Once a day (after about 8 AM Chicago, when CME posts the final numbers) open any cmegroup.com page and click the bookmark. It reads gold, silver, Nasdaq, S&amp;P, oil and Bitcoin volume and open interest there, then opens this page and saves them. You need to be signed in here.</span></span></div>` : '';
+  return `${wrap ? `<details class="cot-help bm-paste"${open ? ' open' : ''}><summary>Owner: send CME data</summary>` : '<div class="bm-paste">'}${st}${send}
     <form method="post" action="/journal/desk/cme-fetch" class="inline"><button class="small secondary">Try loading from CME on the server</button></form>
     <form method="post" action="/journal/desk/cme-paste"><p class="small muted">Or paste: what the bookmark copied, or one day per line (date, total volume, open interest, then open high low settle if you have them). Example: <code>2026-12-08 113094 352525</code></p>
     <select name="prod">${Object.entries(PRODUCTS).map(([k, p]) => `<option value="${k}">${esc(p.name)}</option>`).join('')}</select>
-    <textarea name="rows" rows="4" placeholder="2026-12-08 113094 352525"></textarea><button class="small">Save days</button></form></details>`;
+    <textarea name="rows" rows="4" placeholder="2026-12-08 113094 352525"></textarea><button class="small">Save days</button></form>${wrap ? '</details>' : '</div>'}`;
 }
 // small version for the side card widget (public/side.js)
 function widget(S) {
@@ -347,4 +360,4 @@ function widget(S) {
     lastBoth: S.lastBoth ? { d: day(S.lastBoth.d), l: S.lastBoth.l, held: S.lastBoth.held !== false } : null };
 }
 
-module.exports = { PRODUCTS, init, refresh, pushKey, keyOk, takePush, bookmarklet, loadPushTime: (db) => { const g = db.prepare("SELECT value FROM settings WHERE key = 'cme_push_at'").get(); if (g && !lastPush) { lastPush = g.value; if (!lastOk) lastOk = g.value; } }, schedule, store, paste, parseSettlements, weekdays, series, snapshot, marketsFor, readDay, html, widget, status: () => ({ lastOk, lastErr }) };
+module.exports = { PRODUCTS, init, refresh, ownerPage, pushKey, keyOk, takePush, bookmarklet, loadPushTime: (db) => { const g = db.prepare("SELECT value FROM settings WHERE key = 'cme_push_at'").get(); if (g && !lastPush) { lastPush = g.value; if (!lastOk) lastOk = g.value; } }, schedule, store, paste, parseSettlements, weekdays, series, snapshot, marketsFor, readDay, html, widget, status: () => ({ lastOk, lastErr }) };

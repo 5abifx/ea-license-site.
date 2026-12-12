@@ -44,7 +44,7 @@ const fetchFn = async (url) => {
   const bfetch = async (u) => { const r = await fetchFn('https://www.cmegroup.com' + u); return { ok: true, json: async () => JSON.parse(await r.text()) }; };
   vm.runInNewContext(js, { location: loc, fetch: bfetch, navigator: {}, alert() {}, encodeURIComponent, JSON, Number, String, document: { title: '' } });
   for (let i = 0; i < 50 && !loc.href; i++) await new Promise((r) => setTimeout(r, 5));
-  assert.ok(loc.href.startsWith('https://5abifx.com/journal/desk#cmedata='), 'bookmark opens the Desk with the data in the hash');
+  assert.ok(loc.href.startsWith('https://5abifx.com/admin/cme#cmedata='), 'bookmark opens the Desk with the data in the hash');
   const sent = decodeURIComponent(loc.href.split('#cmedata=')[1]);
   const db2 = new Database(':memory:'); cm.init(db2);
   assert.ok(sent.length < 60000, 'fits an address');
