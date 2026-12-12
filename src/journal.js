@@ -578,7 +578,7 @@ module.exports = function registerJournal(app, { db, page, flash, requireUser, i
     // recap: the week of the latest trade, the last session, recent trades
     const recent = latest ? desk.prepRows(db.prepare(`SELECT ${DESK_COLS} FROM journal_trades WHERE ${where} ORDER BY close_time DESC LIMIT 300`).all(...args).reverse()) : [];
     const multi = !sel && liveAccts.length > 1;
-    const recentRows = latest ? db.prepare(`SELECT id, account_number, broker, symbol, side, lots, net, open_time, close_time, setup, still_open, entry, exit, sl, tp, digits FROM journal_trades WHERE ${where} ORDER BY close_time DESC LIMIT 8`).all(...args) : [];
+    const recentRows = latest ? db.prepare(`SELECT id, account_number, broker, symbol, side, lots, net, open_time, close_time, setup, still_open, entry, exit, sl, tp, digits FROM journal_trades WHERE ${where} ORDER BY close_time DESC LIMIT 6`).all(...args) : [];
     const recentList = TR.grouped(recentRows, { ...rowOpts, today });
     const recapHtml = deskView.recapHtml(desk.recap(recent), { money: (v) => money(v, cur), mask: (t) => (multi ? priv(esc(t.account_number), maskNum(t.account_number)) : esc(t.side)), list: recentList });
     // prop firm desk: accounts with rules
@@ -605,13 +605,13 @@ module.exports = function registerJournal(app, { db, page, flash, requireUser, i
     ${heroHtml}
     <div class="cal-split" id="cal">
       <section class="card">
-        <div class="row between cal-head"><h2>${esc(monthName)}</h2>
+        <div class="row between cal-head"><h2>${esc(monthName)}${calNote ? `<details class="cal-i"><summary aria-label="About this month">ⓘ</summary><div class="cal-i-pop">${calNote}</div></details>` : ''}</h2>
           <span>${accts.length ? '<span class="cal-unit" role="group" aria-label="Show results in"><button type="button" data-unit="r" aria-pressed="true">R</button><button type="button" data-unit="m" aria-pressed="false">$</button></span>' : ''}<a class="btn small secondary" href="/journal${qs({ month: shift(-1) })}" aria-label="Previous month">‹</a>
           <a class="btn small secondary" href="/journal${qs({ month: shift(1) })}" aria-label="Next month">›</a></span></div>
         ${accts.length ? `<div class="cal-grid cx" data-unit="r">${grid}</div>
         ${wkSums.length ? `<div class="cal-wks cx" data-unit="r">${wkSums.map(([n, l]) => `<div><small>Week ${n}</small><b>${both(l)}</b></div>`).join('')}</div>` : ''}
         <div class="cal-list cx" data-unit="r">${list || '<p class="muted">No trades this month.</p>'}</div>
-        ${calNote ? `<p class="cal-note">${calNote}</p>` : ''}`
+`
         : '<p class="muted">No trades yet. Connect the Trade Journal from <a href="/dashboard#platforms">My Tools</a>; every trade you close will appear here.</p>'}
       </section>
       <aside class="card day-panel" aria-live="polite">${panels || `<p class="muted">${accts.length ? 'No trades this month. Use ‹ › to change month.' : 'Tap a day to see its trades.'}</p>`}</aside>

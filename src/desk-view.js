@@ -62,17 +62,22 @@ function recapHtml(R, { money, mask, list }) {
   };
   let run = 0; const wk = W.list.map((t) => (run += t.net));
   const seq = S.list.map((t) => t.net);
+  // last session, trade by trade: one rounded bar per trade (up = win, down = loss) with the running total as a soft line over them
   const dots = () => {
     if (!seq.length) return '';
-    const Wd = 200, H = 70, mxs = Math.max(...seq.map(Math.abs), 1), step = Wd / Math.max(1, seq.length);
-    let r = 0; const pts = seq.map((v, i) => [+(step * i + step / 2).toFixed(1), (r += v)]);
-    const lo = Math.min(0, ...pts.map((p) => p[1])), hi = Math.max(0, ...pts.map((p) => p[1])), sp = hi - lo || mxs;
-    const yy = (v) => +(H - 6 - ((v - lo) / sp) * (H - 12)).toFixed(1);
-    return `<svg class="rc-seq" viewBox="0 0 ${Wd} ${H}" preserveAspectRatio="none" aria-hidden="true"><line x1="0" x2="${Wd}" y1="${yy(0)}" y2="${yy(0)}" class="z"/>
-      <polyline points="0,${yy(0)} ${pts.map((p) => `${p[0]},${yy(p[1])}`).join(' ')}" class="ln"/>${seq.length <= 30
-        ? pts.map((p, i) => `<circle cx="${p[0]}" cy="${yy(p[1])}" r="3.2" class="${seq[i] >= 0 ? 'up' : 'dn'}"/>`).join('')
-        // many trades: dots would pile up, so each trade is a thin win/loss tick along the bottom instead
-        : pts.map((p, i) => `<rect x="${(p[0] - step * 0.35).toFixed(2)}" width="${Math.max(0.3, step * 0.7).toFixed(2)}" y="${H - 4}" height="4" class="${seq[i] >= 0 ? 'up' : 'dn'}"/>`).join('')}</svg>`;
+    const Wd = 200, H = 70, n = seq.length, step = Wd / n, bw = Math.max(0.6, Math.min(7, step * 0.46));
+    let r = 0; const run = seq.map((v) => (r += v));
+    const lo = Math.min(0, ...seq, ...run), hi = Math.max(0, ...seq, ...run), sp = hi - lo || 1;
+    const yy = (v) => +(H - 5 - ((v - lo) / sp) * (H - 12)).toFixed(1), z = yy(0);
+    const xs = seq.map((v, i) => +(step * i + step / 2).toFixed(2));
+    const line = `0,${z} ` + xs.map((x, i) => `${x},${yy(run[i])}`).join(' ');
+    const end = run[n - 1] >= 0 ? 'up' : 'dn';
+    return `<svg class="rc-seq rc-seq2 ${end}" viewBox="0 0 ${Wd} ${H}" preserveAspectRatio="none" aria-hidden="true">
+      <defs><linearGradient id="rcsg" x1="0" x2="0" y1="0" y2="1"><stop offset="0" class="g0"/><stop offset="1" class="g1"/></linearGradient></defs>
+      <line x1="0" x2="${Wd}" y1="${z}" y2="${z}" class="z"/>
+      ${seq.map((v, i) => { const y = yy(v); return `<rect x="${(xs[i] - bw / 2).toFixed(2)}" width="${bw.toFixed(2)}" y="${Math.min(y, z)}" height="${Math.max(1, Math.abs(z - y)).toFixed(1)}" rx="${Math.min(2, bw / 2).toFixed(1)}" class="${v >= 0 ? 'up' : 'dn'}"/>`; }).join('')}
+      <polygon points="${line} ${xs[n - 1]},${z}" class="ar"/>
+      <polyline points="${line}" class="ln"/></svg>`;
   };
   return `<div class="recap">
     <div class="rc-left">
