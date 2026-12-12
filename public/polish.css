@@ -652,3 +652,6 @@ html.mid-m .app-body .dayp-scroll { max-height: 380px; }
 .sc-row .sc-dots { grid-column: 2; grid-row: 2; }
 .sc-row .sc-x { grid-column: 3; grid-row: 1 / span 2; }
 .sc-row .sc-dots span { flex: none !important; width: 9px !important; height: 9px !important; min-width: 0 !important; min-height: 0 !important; padding: 0 !important; }
+#mk.mk-busy .mk-pill { pointer-events: none; transition: opacity .15s; }
+#mk.mk-busy .mk-pill:not(.mk-pick) { opacity: .5; }
+#mk .mk-pill.mk-pick { border-color: rgba(255,90,31,.6); background: rgba(255,90,31,.08); }

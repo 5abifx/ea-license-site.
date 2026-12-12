@@ -614,6 +614,7 @@ module.exports = function registerJournal(app, { db, page, flash, requireUser, i
       <aside class="card day-panel" aria-live="polite">${panels || `<p class="muted">${accts.length ? 'No trades this month. Use ‹ › to change month.' : 'Tap a day to see its trades.'}</p>`}</aside>
     </div>
     ${symHtml}
+    <script src="/mkfilter.js"></script>
     <script src="/calendar.js"></script>
     <script src="/hero.js"></script>
     ${recapHtml}
